@@ -31,14 +31,15 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: rustup toolchain install --no-self-update
       - if: runner.os == 'Linux'
         run: |
           python3 tools/licences.py cutout --check
           mkdir -p cutout/target
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src/cutout rust:1.100.1-bookworm cargo build --release --locked --target ${{ matrix.target }}
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src/cutout rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d cargo build --release --locked --target ${{ matrix.target }}
       - if: runner.os != 'Linux'
         run: rustup target add ${{ matrix.target }} && cd cutout && cargo build --release --locked --target ${{ matrix.target }}
       - name: It starts, says its version and names the works of others
@@ -54,7 +55,7 @@ jobs:
           "pack/$FILE" no-model.onnx 1280 768 1 > said.txt 2> why.txt && exit 1
           head -n 1 said.txt | tr -d '\r' | grep -qx "postyframes-cutout 1"
           grep -q "the model can't be read" why.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.file }}
           path: pack/${{ matrix.file }}
@@ -64,7 +65,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           path: pack
           merge-multiple: true
@@ -76,7 +77,7 @@ jobs:
           for f in postyframes-cutout-*; do
             echo "$f: size $(stat -c %s "$f"), sum $(sha256sum "$f" | cut -d ' ' -f 1)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: all
           path: pack
@@ -84,11 +85,12 @@ jobs:
     if: inputs.tag != '' && github.ref == 'refs/heads/main'
     needs: sums
     runs-on: ubuntu-24.04
+    environment: cutout
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: all
           path: pack

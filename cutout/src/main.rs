@@ -87,3 +87,21 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn why(args: &[&str]) -> String {
+        Part::open(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()).err().unwrap()
+    }
+
+    #[test]
+    fn wrong_arguments_and_a_missing_model_are_said() {
+        assert!(why(&[]).contains("postyframes-cutout MODEL.onnx"));
+        assert!(why(&["m.onnx", "0", "8", "1"]).contains("0 is not a whole number from 1 to 4096"));
+        assert!(why(&["m.onnx", "8", "8", "513"]).contains("513 is not a whole number from 1 to 512"));
+        assert!(why(&["no-model.onnx", "8", "8", "1"]).starts_with("the model can't be read"));
+        assert!(LICENCES.starts_with("Works of others in postyframes-cutout") && OWN.contains("Apache License"));
+    }
+}

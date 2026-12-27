@@ -666,130 +666,20 @@ fn a_clip_with_a_clear_background_stands_over_the_words() {
     let _ = std::fs::remove_dir_all(d);
 }
 
-const STAND_IN: &str = r##"
-use std::io::{Read, Write};
-fn main() {
-    let a: Vec<String> = std::env::args().collect();
-    let kind = std::env::var("STAND_IN").unwrap_or_default();
-    let mut out = std::io::stdout();
-    if kind == "mute" { println!("hello"); return; }
-    if kind == "tells" {
-        let model = std::path::Path::new(&a[1]);
-        std::fs::write(model.with_file_name("told.txt"), format!("{} {} {}", model.file_name().unwrap().to_string_lossy(), a[2], a[3])).unwrap();
-    }
-    println!("postyframes-cutout {}", if kind == "old" { 0 } else { 1 });
-    println!("ready");
-    let (w, h): (usize, usize) = (a[2].parse().unwrap(), a[3].parse().unwrap());
-    let mut p = vec![0u8; w * h * 3];
-    while std::io::stdin().read_exact(&mut p).is_ok() {
-        if kind == "dies" { eprintln!("no more memory"); std::process::exit(3); }
-        let m: Vec<u8> = p.chunks_exact(3).map(|c| if c[0] > 128 && c[1] < 100 { 255 } else { 0 }).collect();
-        out.write_all(&m).unwrap();
-        out.flush().unwrap();
-    }
-}
-"##;
-
-fn stand_in(d: &std::path::Path) -> PathBuf {
-    let home = d.join("own");
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(d.join("stand_in.rs"), STAND_IN).unwrap();
-    let o = Command::new("rustc").args(["--edition", "2021", "-o"]).arg(home.join(format!("postyframes-cutout{}", std::env::consts::EXE_SUFFIX))).arg(d.join("stand_in.rs")).output().unwrap();
-    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    home
-}
-
-fn cutting(home: &std::path::Path, kind: &str, clip: &std::path::Path, out: &std::path::Path) -> (i32, String) {
-    let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("cutout").arg(clip).arg("-o").arg(out).env("PF_CUTOUT", home).env("STAND_IN", kind).output().unwrap();
-    (o.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
-}
-
 fn footage(to: &std::path::Path, ground: &str, person: &str) {
     let o = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("color=c={ground}:s=480x270:r=24000/1001:d=2"), "-f", "lavfi", "-i", "color=c=0xd02020:s=120x200:r=24000/1001:d=2", "-f", "lavfi", "-i", "sine=d=2", "-filter_complex", person, "-map", "[v]", "-map", "2:a", "-pix_fmt", "yuv420p"]).arg(to).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
 }
 
 #[test]
-fn a_person_cut_out_of_a_clip_lies_exactly_on_it() {
-    let d = temp("cutout");
-    let home = stand_in(&d);
-    let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
-    footage(&clip, "0x204080", "[0][1]overlay=x='100+150*t':y=70:shortest=1[v]");
-    let (code, text) = cutting(&home, "", &clip, &person);
-    assert_eq!(code, 0, "{text}");
-    let facts = |f: &std::path::Path| {
-        let o = Command::new("ffprobe").args(["-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate,nb_read_frames", "-of", "csv=p=0"]).arg(f).output().unwrap();
-        String::from_utf8_lossy(&o.stdout).trim().to_string()
-    };
-    assert_eq!(facts(&clip), facts(&person));
-    assert!(facts(&person).starts_with("480,270,24000/1001,"), "{}", facts(&person));
-    assert!(text.contains("480 x 270 px") && text.contains("No jumps") && !text.contains("separate shapes") && text.contains("PF_CUTOUT is set") && text.contains("do not allow commercial use"), "{text}");
-    let share: f64 = text.split("usually ").nth(1).unwrap().split('%').next().unwrap().parse().unwrap();
-    assert!((share - 100.0 * 120.0 * 200.0 / (480.0 * 270.0)).abs() < 1.6, "{text}");
-    let left: f64 = text.lines().find(|l| l.starts_with("place")).unwrap().split("left ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
-    assert!((left - 100.0).abs() < 6.0, "{text}");
-    let f = d.join("f.html");
-    let layer = "style=\"position: absolute; left: 0px; top: 0px; width: 480px; height: 270px\"";
-    std::fs::write(&f, format!(r##"<film width="480" height="270" fps="24"><scene duration="1.9s"><video src="clip.mp4" {layer}/><h1 style="position: absolute; left: 20px; top: 110px; font-size: 110px; color: #ffffff">BEHIND</h1><video src="person.webm" {layer}/></scene></film>"##)).unwrap();
-    for (at, near) in [("0.5", 175), ("1.5", 325)] {
-        let o = d.join("a.png");
-        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "-o", o.to_str().unwrap()]);
-        assert_eq!(code, 0, "{text}");
-        let p = image::open(&o).unwrap().to_rgb8();
-        let edge: Vec<u32> = (0..480).filter(|k| { let c = p.get_pixel(*k, 80).0; c[0] > 120 && c[1] < 90 }).collect();
-        let x = edge[0];
-        assert!(x.abs_diff(near) < 9 && edge.last().unwrap().abs_diff(x + 119) < 4, "clip and person are not at the same picture: {edge:?}");
-        let red = |x: u32| p.get_pixel(x, 170).0[0] > 180 && p.get_pixel(x, 170).0[1] < 70;
-        assert!((x + 8..x + 112).all(red), "the word shows through the person at {at} s");
-        let white = p.enumerate_pixels().filter(|(px, _, c)| (*px + 6 < x || *px > x + 126) && c.0.iter().all(|v| *v > 240)).count();
-        assert!(white > 2000, "{white}");
-    }
-    footage(&clip, "0x204080", "[0][1]overlay=x=60:y=70:shortest=1,drawbox=x=300:y=20:w=120:h=240:c=0xd02020:t=fill:enable='between(t,0.9,1.4)'[v]");
-    let (code, text) = cutting(&home, "", &clip, &person);
-    let at = text.lines().find(|l| l.starts_with("jumps")).unwrap_or_default().to_string();
-    assert!(code == 0 && at.contains("0.9") && at.contains("1.4") && text.contains("2 separate shapes"), "{text}");
-    let _ = std::fs::remove_dir_all(d);
-}
-
-#[test]
-fn square_and_tall_clips_are_cut_out_in_their_own_shape() {
-    let d = temp("cutout-shapes");
-    let home = stand_in(&d);
-    let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
-    for (w, x, model) in [(270, 60, "longpipe-xl-wide.onnx 1280 768"), (152, 90, "longpipe-xl-tall.onnx 768 1280")] {
-        footage(&clip, "0x204080", &format!("[0][1]overlay=x=100:y=70:shortest=1,crop={w}:270:{x}:0[v]"));
-        let (code, text) = cutting(&home, "tells", &clip, &person);
-        assert!(code == 0 && text.contains(&format!("{w} x 270 px")), "{text}");
-        assert_eq!(std::fs::read_to_string(home.join("told.txt")).unwrap(), model);
-        let o = Command::new("ffmpeg").args(["-v", "error", "-c:v", "libvpx-vp9", "-i"]).arg(&person).args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap().stdout;
-        assert_eq!(o.len(), w * 270 * 4);
-        let there: Vec<usize> = (0..w).filter(|k| o[(170 * w + k) * 4 + 3] > 127).collect();
-        assert!(there[0].abs_diff(100 - x) < 3 && there.len().abs_diff(120) < 5, "{there:?}");
-        let down = (0..270).filter(|k| o[(k * w + 160 - x) * 4 + 3] > 127).count();
-        assert!(down.abs_diff(200) < 5, "{down}");
-    }
-    let _ = std::fs::remove_dir_all(d);
-}
-
-#[test]
-fn cutting_out_says_what_is_wrong_and_leaves_nothing_behind() {
+fn cutting_out_takes_no_other_program_and_says_what_is_missing() {
     let d = temp("cutout-wrong");
-    let home = stand_in(&d);
     let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
     footage(&clip, "0x204080", "[0][1]overlay=x=100:y=70:shortest=1[v]");
-    for (kind, want) in [("old", "way 0, this program in way 1. Run `postyframes fetch cutout`"), ("mute", "did not say its version"), ("dies", "stopped: no more memory")] {
-        let (code, text) = cutting(&home, kind, &clip, &person);
-        assert!(code != 0 && text.contains(want), "{kind}: {text}");
-    }
-    let (code, text) = cutting(&home, "", &clip, &d.join("person.mp4"));
-    assert!(code != 0 && text.contains("has to end in .webm"), "{text}");
-    let (code, text) = cutting(&d.join("nothing"), "", &clip, &person);
-    assert!(code != 0 && text.contains("could not be started"), "{text}");
-    footage(&clip, "0x204080", "[0][1]overlay=x=900:y=70:shortest=1[v]");
-    let (code, text) = cutting(&home, "", &clip, &person);
-    assert!(code != 0 && text.contains("no person was found"), "{text}");
+    let program = std::fs::read(env!("CARGO_BIN_EXE_postyframes")).unwrap();
+    assert!(!program.windows(9).any(|w| w == b"PF_CUTOUT"), "the released program must not know PF_CUTOUT");
     let bare = |args: &[&str]| {
-        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env_remove("PF_CUTOUT").env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env("PF_CUTOUT", d.join("own")).env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
         (o.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
     };
     let (code, text) = bare(&["cutout", clip.to_str().unwrap(), "-o", person.to_str().unwrap()]);
@@ -802,6 +692,20 @@ fn cutting_out_says_what_is_wrong_and_leaves_nothing_behind() {
     let got = mcp(&d, &[serde_json::json!({"name": "cutout", "arguments": {}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "none.mp4", "out": "p.webm"}})]);
     assert!(said(&got[0]).contains("fetch: true") && said(&got[1]).contains("none.mp4\" was not found"), "{got:?}");
     let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_cutout_workflows_are_fixed_to_what_was_read() {
+    let read = |p: &str| std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(p)).unwrap().replace('\r', "");
+    let release = read(".github/workflows/cutout.yml");
+    let pinned = |text: &str| text.lines().filter_map(|l| l.split_once("uses: ")).all(|(_, a)| a.split_once('@').is_some_and(|(_, sha)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())));
+    assert!(release.contains("uses: ") && pinned(&release), "an action in cutout.yml is not fixed to a commit");
+    assert!(release.split("rust:").skip(1).all(|t| t.split_whitespace().next().is_some_and(|i| i.contains("@sha256:"))), "the image is not fixed by its digest");
+    let draft = release.split_once("\n  draft:\n").unwrap().1;
+    assert!(draft.contains("environment: cutout\n") && release.matches("contents: write").count() == 1 && draft.contains("contents: write"), "{draft}");
+    let test = read(".github/workflows/test.yml");
+    let job = test.split_once("\n  cutout:\n").expect("test.yml does not test cutout/").1.split("\n  test:\n").next().unwrap();
+    assert!(["git diff --quiet", "-- cutout", "tools/licences.py cutout --check", "--manifest-path cutout/Cargo.toml"].iter().all(|w| job.contains(w)) && pinned(job), "{job}");
 }
 
 #[test]
