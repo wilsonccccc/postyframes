@@ -17683,8 +17683,8 @@ fn the_words_a_brief_opens_with_do_not_become_the_close() {
     assert!(said.contains("the close: \"Cold tea again?\"") && !said.contains("Your name\""), "{said}");
     let (_, said) = start("A 20 second advert. It ends with \"Cold tea no more\".\n");
     assert!(said.contains("the close: \"Cold tea no more\"") && said.contains("0.0–16.6 s has no words (16.6 of 20 s)"), "{said}");
-    let (_, said) = start("A 20 second advert for the Tidemug. It opens with the question \"Cold tea again?\". Then \"Hot for six hours\".\n");
-    assert!(!said.contains("0.0–16.6 s") && !said.contains("stands for") && said.contains("\"Cold tea again?\""), "{said}");
+    let (_, said) = start("A 20 second advert for the Tidemug. It opens with the question \"Cold tea again?\". Then \"Hot for six hours\". Then \"Tidemug\".\n");
+    assert!(said.contains("0.0–8.3 s  \"Cold tea again?\"") && !said.contains("stands for"), "{said}");
     let (_, said) = start("A 9 second advert. Words: \"One\" \"Two\" \"Harbor\"\n");
     assert!(!said.contains("has no words"), "{said}");
     let _ = std::fs::remove_dir_all(d);
