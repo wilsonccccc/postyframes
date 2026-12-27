@@ -180,9 +180,13 @@ pub fn brief(film: &Film, src: &str, text: &str, pick: Option<usize>) -> Result<
         fine = false;
         out += &format!("error  the brief asks for a {} film, this one is {}×{}\n", crate::asked::shape(size), film.w, film.h);
     }
-    if let Some(l) = asked.long.filter(|l| (film.dur - l).abs() > l * 0.2 + 0.5) {
-        fine = false;
-        out += &format!("error  the brief asks for about {l} s, this film is {:.1} s\n", film.dur);
+    if let Some(l) = asked.long {
+        if (film.dur - l).abs() > l * 0.2 + 0.5 {
+            fine = false;
+            out += &format!("error  the brief asks for about {l} s, this film is {:.1} s\n", film.dur);
+        } else {
+            out += &format!("ok     length {:.1} s, the brief asks for {l} s\n", film.dur);
+        }
     }
     let words = asked.words;
     let step = 0.1;
