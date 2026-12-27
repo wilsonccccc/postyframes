@@ -300,6 +300,19 @@ fn lengths(all: &[String], bare: bool) -> Vec<(f64, String, usize, usize)> {
     out
 }
 
+fn unread(text: &str) -> Option<(f64, String)> {
+    let timely = |w: &str| ["seco", "secu", "seku", "segu", "sani", "minu"].iter().any(|s| w.starts_with(s));
+    text.split(['.', ',', ';', ':', '!', '?', '\n', '(', ')', '"']).find_map(|part| {
+        let all: Vec<&str> = part.split_whitespace().filter(|w| !w.chars().all(|c| "-*#>_".contains(c))).collect();
+        all.windows(2).find_map(|w| {
+            let v = w[0].parse::<f64>().ok().filter(|v| (1.0..=180.0).contains(v))?;
+            let low = w[1].to_lowercase();
+            let word = low.chars().count() > 2 && low.chars().all(char::is_alphabetic) && unit(&low).is_none();
+            (word && (timely(&low) || all.len() == 2 && v >= 5.0)).then(|| (v, format!("{} {}", w[0], w[1])))
+        })
+    })
+}
+
 fn noun(w: &str) -> bool {
     NOUNS.contains(&w) || ["film", "video", "vidéo", "vídeo", "spot", "clip"].iter().any(|n| w.ends_with(n))
 }
@@ -747,7 +760,10 @@ fn ask(common: &str, part: &Part, whole: &str) -> Asked {
     match (&long, &fits) {
         (None, _) => guessed.push(match lengths(&tokens(&outside(&text)), false).into_iter().next() {
             Some(l) => format!("10 s, because \"{}\" is not clearly the length of the film (`Length: 15 s`)", l.1),
-            None => "10 s, no length is named (`Length: 15 s`)".into(),
+            None => match unread(&outside(&text)) {
+                Some((v, said)) => format!("10 s, because \"{said}\" was not understood as a length. Write the seconds as \"{v} s\" (`Length: {v} s`)"),
+                None => "10 s, no length is named (`Length: 15 s`)".into(),
+            },
         }),
         (Some(l), None) => guessed.push(format!("10 s, because start drafts 3 to 120 s and the brief says \"{}\": change the duration of the scenes", l.1)),
         _ => {}

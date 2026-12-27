@@ -17679,3 +17679,23 @@ fn the_words_a_brief_opens_with_do_not_become_the_close() {
     assert!(!said.contains("has no words"), "{said}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_length_in_an_unknown_word_is_said_to_be_not_understood() {
+    let d = temp("unit");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let start = |brief: &str| {
+        std::fs::write(&b, brief).unwrap();
+        let _ = std::fs::remove_file(&f);
+        run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]).1
+    };
+    for (brief, shown) in [("30 seconden. \"Hallo\"", "30 seconden"), ("30 sekunder. \"Hej\"", "30 sekunder"), ("Een film van 30 seconden, 9:16. \"Hallo\"", "30 seconden"), ("30 sekuntia. \"Hei\"", "30 sekuntia"), ("45 saniye. \"Merhaba\"", "45 saniye")] {
+        let said = start(brief);
+        assert!(said.contains(&format!("\"{shown}\" was not understood as a length")) && said.contains(&format!("\"{} s\"", &shown[..2])) && !said.contains("no length is named"), "{brief}: {said}");
+    }
+    for brief in ["An advert for the harbour ferry. \"Hello\"", "We pack 12 eggs in every box. \"Hello\"", "Read 3 secrets of good coffee. \"Hello\""] {
+        let said = start(brief);
+        assert!(said.contains("no length is named"), "{brief}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
