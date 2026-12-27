@@ -315,7 +315,35 @@ fn exact(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+fn number_of(body: &str) -> bool {
+    let zeros = |s: &str| !s.is_empty() && s.chars().all(|c| c == '0');
+    let grouped = |s: &str, by: char| {
+        let mut parts = s.split(by);
+        parts.next() == Some("0") && parts.all(|g| g == "000")
+    };
+    let (whole, part) = body.split_once('.').map_or((body, None), |x| (x.0, Some(x.1)));
+    grouped(whole, ',') && part.is_none_or(zeros) || body.split_once(',').is_some_and(|(w, p)| w.contains('.') && grouped(w, '.') && zeros(p))
+}
+
+fn strange(form: &str) -> bool {
+    let Some(a) = form.find('0') else { return false };
+    let len = form[a..].find(|c| !matches!(c, '0' | ',' | '.')).unwrap_or(form.len() - a);
+    let body = form[a..a + len].trim_end_matches(['.', ',']);
+    let (before, after) = (&form[..a], &form[a + body.len()..]);
+    let mut rest = after.chars();
+    let goes_on = rest.next().is_some_and(|c| c == '#' || (c.is_whitespace() || "'’_.,".contains(c)) && rest.next().is_some_and(|c| c == '0' || c == '#'));
+    !number_of(body) || goes_on || ["##", "#.", "#,", "# #"].iter().any(|x| before.contains(x))
+}
+
 fn written(raw: &str, form: &str, times: f64, round: Option<usize>) -> Result<String, String> {
+    let shown = patterned(raw, form, times, round)?;
+    if strange(form) {
+        SAID.with_borrow_mut(|s| s.push(("source".into(), format!("as=\"{form}\" is not a pattern that is understood, so {raw} is written \"{shown}\". Write as=\"0,000\" for 1,840, as=\"0.000,00\" for 1.840,00 or as=\"0\" for 1840; a sign or a word stays around it, like as=\"0,000 MWh\""))));
+    }
+    Ok(shown)
+}
+
+fn patterned(raw: &str, form: &str, times: f64, round: Option<usize>) -> Result<String, String> {
     let a = form.find('0').ok_or(format!("as=\"{form}\" needs a 0 where the number goes, like as=\"$0\", as=\"$0,000.00\" or as=\"0%\""))?;
     let body: String = form[a..].chars().take_while(|c| matches!(c, '0' | ',' | '.')).collect();
     let body = body.trim_end_matches(['.', ',']);
@@ -324,7 +352,7 @@ fn written(raw: &str, form: &str, times: f64, round: Option<usize>) -> Result<St
         let large = v.fract() == 0.0 && v.abs() >= 1000.0;
         if body != "0.000" || large && SIDE.get() == Some(Side::Comma) {
             let swap = |s: &str| s.chars().map(|c| match c { '.' => ',', ',' => '.', c => c }).collect::<String>();
-            let shown = written(raw, &swap(body), times, round)?;
+            let shown = patterned(raw, &swap(body), times, round)?;
             MADE.with_borrow_mut(|m| m.push(swap(shown.trim_start_matches('-'))));
             return Ok(format!("{}{}{}{}", if shown.starts_with('-') { "-" } else { "" }, &form[..a], swap(shown.trim_start_matches('-')), &form[a + body.len()..]));
         }

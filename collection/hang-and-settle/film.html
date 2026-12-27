@@ -1,0 +1,22 @@
+<film width="1080" height="1920" fps="30">
+  <style id="take">
+    .hang { transform-origin: 50% 0%; animation: hang 2.2s both }
+    @keyframes hang { 0% { transform: translateY(-34vh) rotate(0deg) } 16% { transform: translateY(0vh) rotate(0deg) } 30% { transform: translateY(0vh) rotate(5deg) } 48% { transform: translateY(0vh) rotate(-3.5deg) } 66% { transform: translateY(0vh) rotate(2deg) } 84% { transform: translateY(0vh) rotate(-1deg) } 100% { transform: translateY(0vh) rotate(0deg) } }
+  </style>
+  <style>
+    film { background: #f3c64b; color: #23180f }
+    .wall { padding: 0px; display: block }
+    .hook { position: absolute; left: 510px; top: 90px; width: 60px; height: 60px; border-radius: 50%; background: #23180f }
+    .sign { position: absolute; left: 70px; top: 120px; width: 940px; height: 1640px }
+    .board { position: absolute; left: 0px; top: 380px; width: 940px; height: 1240px; border-radius: 48px; background: #23180f; color: #fff3d6; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center }
+    .board h1 { margin: 0px; font-size: 330px; line-height: 0.95 }
+    .board p { margin: 30px 0px 0px; font-size: 100px; font-weight: 600 }
+  </style>
+  <scene id="open" class="wall" duration="4s">
+    <div id="sign" class="sign hang">
+      <svg viewBox="0 0 940 400" decorative style="position: absolute; left: 0px; top: 0px; width: 940px; height: 400px" fill="none" stroke="#23180f" stroke-width="14"><path d="M470 10L110 396M470 10L830 396"/></svg>
+      <div class="board"><h1>Open late</h1><p>Fridays until ten</p></div>
+    </div>
+    <div class="hook" decorative></div>
+  </scene>
+</film>

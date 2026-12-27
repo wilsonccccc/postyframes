@@ -180,9 +180,13 @@ pub fn brief(film: &Film, src: &str, text: &str, pick: Option<usize>) -> Result<
         fine = false;
         out += &format!("error  the brief asks for a {} film, this one is {}×{}\n", crate::asked::shape(size), film.w, film.h);
     }
-    if let Some(l) = asked.long.filter(|l| (film.dur - l).abs() > l * 0.2 + 0.5) {
-        fine = false;
-        out += &format!("error  the brief asks for about {l} s, this film is {:.1} s\n", film.dur);
+    if let Some(l) = asked.long {
+        if (film.dur - l).abs() > l * 0.2 + 0.5 {
+            fine = false;
+            out += &format!("error  the brief asks for about {l} s, this film is {:.1} s\n", film.dur);
+        } else {
+            out += &format!("ok     length {:.1} s, the brief asks for {l} s\n", film.dur);
+        }
     }
     let words = asked.words;
     let step = 0.1;
@@ -540,10 +544,18 @@ pub fn problems(film: &Film, src: &str, text: &str, pick: Option<usize>) -> Vec<
     if !lost.is_empty() {
         let mut names: Vec<&str> = vec![];
         lost.iter().for_each(|n| if !names.contains(n) { names.push(n) });
-        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place, time: None });
+        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place: place.clone(), time: None });
+    }
+    let lines: Vec<&str> = said.lines().skip_while(|l| !l.starts_with("Movements")).collect();
+    let bare: Vec<(&str, &str)> = lines.windows(2).filter_map(|l| Some((l[0].strip_prefix("look   ")?.trim_end_matches(".\"").trim_end_matches('"'), l[1].trim().strip_prefix("nothing in the film is called ")?.split(", so this is not counted").next()?))).collect();
+    if let Some((first, names)) = bare.first() {
+        let more = match bare.len() - 1 { 0 => ".".to_string(), n => format!(", and {n} more.") };
+        out.push(crate::film::Problem { error: false, code: UNNAMED, text: format!("The brief names a movement that was not counted, because nothing in the film is called {names}: {first}\"{more} Look whether the film shows it; `postyframes brief` lists each"), place, time: None });
     }
     out
 }
+
+pub const UNNAMED: &str = "brief-unnamed";
 
 pub fn name(part: &str) -> String {
     let head = part.lines().find(|l| l.starts_with("## ")).or(part.lines().next()).unwrap_or("").trim_start_matches(['#', ' ']).trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ');
@@ -690,12 +702,19 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let best = |from: &[String]| from.iter().cloned().max_by(|a, b| apart(a, &ground).total_cmp(&apart(b, &ground)));
     let ink = best(&hues[1..]).filter(|x| apart(x, &ground) >= 4.5).or(best(&["ffffff".to_string(), "16161a".to_string()])).unwrap_or("16161a".into());
     let accent = hues[1..].iter().find(|x| **x != ink).cloned().unwrap_or(ink.clone());
+    let opens = words.len() == 1 && plain(&words[0]) != plain(&brand) && crate::asked::opens(text, &words[0]);
+    let told_close = if opens && brand.is_empty() { crate::asked::closing(&part) } else { None };
+    let price = told_close.as_ref().and_then(|x| x.1.clone());
     let brand = if brand.is_empty() && words.is_empty() { "Your name".to_string() } else { brand };
     let has = |x: &String| plain(x).contains(&plain(&brand));
     let told = words.last().and_then(|l| l.split_once(['.', ':', '!'])).filter(|(a, b)| words.len() > 1 && plain(a) == plain(&brand) && b.trim().chars().count() > 2).map(|(a, b)| (a.trim().to_string(), b.trim().to_string()));
     let n = words.len();
     let (title, tag, body): (String, Option<String>, Vec<String>) = match n {
         0 => (brand.clone(), None, vec![]),
+        1 if opens => {
+            let (title, tag) = told_close.unwrap_or_else(|| (if brand.is_empty() { words[0].clone() } else { brand.clone() }, None));
+            (title, tag, words.clone())
+        }
         1 => (words[0].clone(), None, vec![]),
         _ if told.is_some() => { let (a, b) = told.unwrap_or_default(); (a, Some(b), words[..n - 1].to_vec()) }
         _ if plain(&words[n - 1]) == plain(&brand) => (words[n - 1].clone(), None, words[..n - 1].to_vec()),
@@ -705,6 +724,11 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     };
     let close = (dur * 0.24).clamp(2.4, 3.4);
     let main = dur - close;
+    let silent = match (opens, body.first()) {
+        (true, Some(q)) if main > 5.0 => format!("  \"{q}\" stands for {main:.1} of {dur} s: the middle needs a second thought, a number or a picture that changes (`Words: \"First\" \"Second\"`)\n"),
+        (false, None) if main > 5.0 => format!("  0.0–{main:.1} s has no words ({main:.1} of {dur} s): add lines, like `Words: \"First\" \"Second\"`\n"),
+        _ => String::new(),
+    };
     let apps = crate::asked::apps(text, pick);
     let free = crate::zones::talk(w, h, &apps).filter(|_| !apps.is_empty());
     let goes = free.map_or(String::new(), |_| format!(" for=\"{}\"", apps.join(" ")));
@@ -769,10 +793,11 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let across = |t: &str| room / (t.chars().count().max(1) as f64 * 0.5);
     let halves = title.match_indices(' ').map(|(i, _)| across(&title[..i]).min(across(&title[i + 1..]))).fold(0.0, f64::max).min(if w == h { w * 0.17 } else { most });
     let named_size = across(&title).max(halves).min(most).max(48.0).round();
-    let inside = free.map_or(String::new(), |b| format!(" style=\"padding: {:.0}px {:.0}px {:.0}px {:.0}px\"", b.y0, w - b.x1, h - b.y1, b.x0));
+    let above = |b: &vello_cpu::kurbo::Rect| if found.is_some() { b.y0 * 0.2 } else { b.y0 };
+    let inside = free.map_or(String::new(), |b| format!(" style=\"padding: {:.0}px {:.0}px {:.0}px {:.0}px\"", above(&b), w - b.x1, h - b.y1, b.x0));
     let mark = free.map_or("100%".to_string(), |b| format!("{:.0}px", {
         let lines = if title.trim().contains(' ') && title.chars().count() as f64 * named_size * 0.5 > w * 0.82 { 2.0 } else { 1.0 };
-        (b.height() - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
+        (b.y1 - above(&b) - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
     }));
     let mut plan = String::new();
     let slot = if body.is_empty() { main } else { main / body.len() as f64 };
@@ -785,8 +810,13 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
         film += &format!("    <h1{id} class=\"word\" fit=\"{}\"{when}{gone}>{}</h1>\n", if free.is_some() { 3 } else { 2 }, safe(word));
         plan += &format!("  {from:>4.1}–{to:.1} s  \"{word}\"\n");
     }
-    film += &format!("  </scene>\n  <scene id=\"close\" duration=\"{close:.1}s\" enter=\"{}\"{inside}>\n    <ending name=\"{}\"{} font=\"film\" style=\"font-size: {named_size}px\">\n{}    </ending>\n  </scene>\n</film>\n", if found.is_some() { "open #stage 0.6s" } else { "wipe 0.6s" }, safe(&title), tag.as_ref().map_or(String::new(), |t| format!(" line=\"{}\"", safe(t))), found.map_or(String::new(), |(_, name)| format!("      <svg viewBox=\"0 0 100 100\" style=\"width: {mark}\"><thing name=\"{name}\" x=\"50\" y=\"50\" size=\"100\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\"/></svg>\n")));
+    let apart = price.filter(|_| free.is_none()).map(|p| {
+        let size = (named_size * 0.7).max(w.min(h) * 0.055).round();
+        format!("    <p class=\"word\" style=\"left: 0px; width: {w}px; margin: 0px; text-align: center; top: {:.0}px; height: {:.0}px; font-size: {size}px; font-weight: 700; animation: rise 0.4s soft 0.6s both\">{}</p>\n", h * 0.8, size * 1.3, safe(&p))
+    });
+    film += &format!("  </scene>\n  <scene id=\"close\" duration=\"{close:.1}s\" enter=\"{}\"{inside}>\n    <ending name=\"{}\"{} font=\"film\" style=\"font-size: {named_size}px\">\n{}    </ending>\n{}  </scene>\n</film>\n", if found.is_some() { "open #stage 0.6s" } else { "wipe 0.6s" }, safe(&title), tag.as_ref().filter(|_| apart.is_none()).map_or(String::new(), |t| format!(" line=\"{}\"", safe(t))), found.map_or(String::new(), |(_, name)| format!("      <svg viewBox=\"0 0 100 100\" style=\"width: {mark}\"><thing name=\"{name}\" x=\"50\" y=\"50\" size=\"100\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\"/></svg>\n")), apart.clone().unwrap_or_default());
     plan += &format!("  {main:>4.1}–{dur:.1} s  the close: \"{title}\"{}\n", tag.as_ref().map_or(String::new(), |t| format!(" with \"{t}\" under it")));
+    plan += &silent;
     let drawn = found.map_or(String::new(), |(_, name)| format!(" It holds a drawn {name} from the library (postyframes things): keep it, change it or use another"));
     let said = format!("{brand}: {w}×{h}, {dur} s, ground #{ground}, words #{ink}, accent #{accent}. Stage: <svg id=\"stage\"> viewBox 0 0 {w} {stage_high}.{drawn}\n{plan}");
     Ok(if blank {

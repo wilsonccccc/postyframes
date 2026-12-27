@@ -300,6 +300,19 @@ fn lengths(all: &[String], bare: bool) -> Vec<(f64, String, usize, usize)> {
     out
 }
 
+fn unread(text: &str) -> Option<(f64, String)> {
+    let timely = |w: &str| ["seco", "secu", "seku", "segu", "sani", "minu"].iter().any(|s| w.starts_with(s));
+    text.split(['.', ',', ';', ':', '!', '?', '\n', '(', ')', '"']).find_map(|part| {
+        let all: Vec<&str> = part.split_whitespace().filter(|w| !w.chars().all(|c| "-*#>_".contains(c))).collect();
+        all.windows(2).find_map(|w| {
+            let v = w[0].parse::<f64>().ok().filter(|v| (1.0..=180.0).contains(v))?;
+            let low = w[1].to_lowercase();
+            let word = low.chars().count() > 2 && low.chars().all(char::is_alphabetic) && unit(&low).is_none();
+            (word && (timely(&low) || all.len() == 2 && v >= 5.0)).then(|| (v, format!("{} {}", w[0], w[1])))
+        })
+    })
+}
+
 fn noun(w: &str) -> bool {
     NOUNS.contains(&w) || ["film", "video", "vidéo", "vídeo", "spot", "clip"].iter().any(|n| w.ends_with(n))
 }
@@ -747,7 +760,10 @@ fn ask(common: &str, part: &Part, whole: &str) -> Asked {
     match (&long, &fits) {
         (None, _) => guessed.push(match lengths(&tokens(&outside(&text)), false).into_iter().next() {
             Some(l) => format!("10 s, because \"{}\" is not clearly the length of the film (`Length: 15 s`)", l.1),
-            None => "10 s, no length is named (`Length: 15 s`)".into(),
+            None => match unread(&outside(&text)) {
+                Some((v, said)) => format!("10 s, because \"{said}\" was not understood as a length. Write the seconds as \"{v} s\" (`Length: {v} s`)"),
+                None => "10 s, no length is named (`Length: 15 s`)".into(),
+            },
         }),
         (Some(l), None) => guessed.push(format!("10 s, because start drafts 3 to 120 s and the brief says \"{}\": change the duration of the scenes", l.1)),
         _ => {}
@@ -756,7 +772,7 @@ fn ask(common: &str, part: &Part, whole: &str) -> Asked {
         guessed.push(format!("no words but {}, the brief has none in quotes (`Words: \"First line\" \"Second line\"`)", if own.is_empty() { "a stand-in name".to_string() } else { format!("\"{own}\"") }));
     }
     if own.is_empty() {
-        guessed.push(if n.words.is_empty() { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
+        guessed.push(if n.words.is_empty() { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else if n.words.len() == 1 && opens(&part.text, &n.words[0]) && closing(&part.text).is_some() { "a close from what the brief says besides, no name is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
     }
     if count == 0 {
         guessed.push("cream, brown and red, no colour is named (`Colours: #101828 #ff6a3d`)".into());
@@ -796,6 +812,44 @@ fn lent(w: &Whole, i: usize) -> String {
     let wants = ["same colo", "same palette", "same look", "same style"].iter().any(|k| own.contains(k)) && hexes(&own).is_empty();
     let from = w.parts[..i].iter().rev().flat_map(|p| p.text.lines()).filter(|l| !hexes(l).is_empty()).map(|l| l.split_once(':').filter(|(k, _)| kind(k.trim_matches(['-', '*', ' ']), false) == Some(Kind::Colours)).map_or(l, |x| x.1).trim_matches(['-', '*', ' '])).next().filter(|_| wants);
     from.map_or(w.common.clone(), |l| format!("{}\nColours: {l}\n", w.common))
+}
+
+pub fn closing(part: &str) -> Option<(String, Option<String>)> {
+    let lines: Vec<String> = part.lines().map(str::to_string).collect();
+    let facts = said_facts(&lines);
+    let site = facts.iter().find(|f| !f.contains(' ') && f.contains('.') && f.rsplit('.').next().is_some_and(|e| e.starts_with(char::is_alphabetic))).cloned();
+    let price = facts.iter().find(|f| f.contains(['€', '$', '£', '¥']) || f.split_once(' ').is_some_and(|x| ["euro", "euros", "dollar", "dollars", "pound", "pounds", "eur", "usd", "gbp"].contains(&x.1.to_lowercase().as_str()))).cloned();
+    if let Some(site) = site {
+        return Some((site, price));
+    }
+    let named = || lines.iter().find_map(|l| {
+        let bare = outside(l);
+        let words: Vec<&str> = bare.split_whitespace().collect();
+        (0..words.len()).filter(|i| words[*i] == "for").find_map(|i| {
+            let rest = words[i + 1..].iter().skip_while(|w| ["the", "a", "an", "our", "my"].contains(&w.to_lowercase().as_str()));
+            let mut name = vec![];
+            for w in rest {
+                let bare = w.trim_matches(|c: char| !c.is_alphanumeric());
+                if !bare.starts_with(char::is_uppercase) || ["Instagram", "TikTok", "YouTube", "Shorts", "Reels", "LinkedIn", "Facebook"].contains(&bare) {
+                    break;
+                }
+                name.push(bare);
+                if !w.ends_with(char::is_alphanumeric) {
+                    break;
+                }
+            }
+            (!name.is_empty()).then(|| name.join(" "))
+        })
+    });
+    price.map(|p| (p, None)).or_else(|| named().map(|n| (n, None)))
+}
+
+pub fn opens(text: &str, word: &str) -> bool {
+    let low = text.replace(['“', '”', '„', '«', '»'], "\"").replace("\" ", "\"").replace(" \"", " \"").to_lowercase();
+    let Some(at) = low.find(&format!("\"{}", word.to_lowercase())) else { return false };
+    let before = low[..at].trim_end();
+    let sentence = before.rsplit(['.', '!', '?', '\n', '"']).next().unwrap_or("");
+    ["opens with", "opens on", "open with", "starts with", "start with", "begins with", "begin with"].iter().any(|k| sentence.split_once(k).is_some_and(|x| x.1.split_whitespace().count() <= 4))
 }
 
 pub fn one(text: &str, n: Option<usize>) -> Result<Asked, String> {
@@ -848,7 +902,8 @@ pub fn apps(text: &str, n: Option<usize>) -> Vec<&'static str> {
     let Ok(i) = pick(&w, n) else { return vec![] };
     let bare = |t: &str| t.replace(['“', '”'], "\"").lines().map(|l| l.split('"').step_by(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n");
     let own = crate::zones::meant(&bare(&w.parts[i].text));
-    if own.is_empty() { crate::zones::meant(&bare(&w.common)) } else { own }
+    let apps = if own.is_empty() { crate::zones::meant(&bare(&w.common)) } else { own };
+    if apps.is_empty() && crate::zones::instagram(&bare(&format!("{}\n{}", w.common, w.parts[i].text))) { vec!["reels"] } else { apps }
 }
 
 pub fn count(text: &str) -> usize {
@@ -889,8 +944,11 @@ pub fn told(file: &str, text: &str, jobs: &[(Option<usize>, String)]) -> Result<
     let mut out = format!("Read from {file}: {many} film{}{}.\n", if many == 1 { "" } else { "s" }, if jobs.len() < many { format!(", {} of them now", jobs.len()) } else { String::new() });
     let mut open = false;
     for (n, to) in jobs {
-        let a = one(text, *n)?;
+        let mut a = one(text, *n)?;
         out += &format!("{to}: {}\n", a.said);
+        if a.size.is_none_or(|s| s.1 >= s.0 * 1.5) && !text.to_lowercase().contains("reel") && apps(text, *n) == ["reels"] {
+            a.guessed.push("Instagram Reels, because the film is tall, so the words keep away from its buttons (`Instagram Stories`, or `1080x1350` for the feed)".to_string());
+        }
         if !a.guessed.is_empty() {
             open = true;
             out += &format!("  Assumed: {}.\n", a.guessed.join("; "));
@@ -915,5 +973,8 @@ mod tests {
         assert_eq!(super::apps(two, Some(2)), ["tiktok"]);
         assert_eq!(super::apps("# Bun\n- **Shape:** Tall. For TikTok.\n- **Words:** \"Made for Reels\"\n", None), ["tiktok"]);
         assert!(super::apps("# Bun\n- **Shape:** Tall.\n- **Words:** \"Made for Reels\"\n", None).is_empty());
+        assert_eq!(super::apps("Make a 10 second vertical video for Instagram for our app, Dewly.\n", None), ["reels"]);
+        assert_eq!(super::apps("A vertical film for Instagram Stories.\n", None), ["stories"]);
+        assert!(super::apps("A vertical video about how people met on Instagram.\n", None).is_empty());
     }
 }

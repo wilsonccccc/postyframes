@@ -1,0 +1,13 @@
+{
+  "name": "Hang and settle",
+  "kind": "movement",
+  "for": "Something drops onto a hook, swings, and comes to rest. For a sign, a tag, a medal or a lamp.",
+  "by": "[xhusnain](https://github.com/xhusnain)",
+  "source": "made for this collection",
+  "licence": "Apache-2.0",
+  "engine": "0.9.38",
+  "change": {
+    "class=\"hang\"": "put it on the thing that hangs; its hook is the middle of its top edge",
+    "animation: hang 2.2s": "longer for something heavy, shorter for something light"
+  }
+}
