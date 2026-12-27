@@ -18135,3 +18135,93 @@ fn a_mirror_image_under_a_floor_is_not_named_as_cut_off() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_number_pattern_that_is_not_understood_is_said() {
+    let d = temp("pattern");
+    let f = d.join("f.html");
+    let file = f.to_str().unwrap();
+    std::fs::write(d.join("prices.json"), r#"{"pro":{"monthly":1840}}"#).unwrap();
+    let warned = |form: &str| {
+        std::fs::write(&f, PRICED.replace(r##"as="$0""##, &format!("as=\"{form}\""))).unwrap();
+        run(&["check", file]).1.lines().filter(|l| l.contains("warning") && l.contains("is not a pattern")).collect::<Vec<_>>().join("\n")
+    };
+    for form in ["#.##0", "#,##0", "0 000", "0'000", "0.000.000", "0.##", "0,0,00", "0,00", "00", "0,00,000"] {
+        let said = warned(form);
+        assert!(said.contains(&format!("as=\"{form}\"")) && said.contains("as=\"0,000\"") && said.contains("as=\"0.000,00\""), "{form}: {said}");
+    }
+    for form in ["0", "$0", "0,000", "0.00", "0.000,00", "$0,000.00", "#0", "0%", "0 MWh", "0 of 100", "No. 0", "0,000,000.00", "0.000.000,0", "0.000", "0 %"] {
+        assert_eq!(warned(form), "", "{form}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_words_a_brief_opens_with_do_not_become_the_close() {
+    let d = temp("opens-with");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let start = |brief: &str| {
+        std::fs::write(&b, brief).unwrap();
+        let _ = std::fs::remove_file(&f);
+        run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()])
+    };
+    let mug = "A 20 second advert in 9:16 for the Tidemug, a travel mug. It opens with the question \"Cold tea again?\". It holds 57 °C for 6 hours. It ends with the price, 49 euros, and the address tidemug.example.\n";
+    let (code, said) = start(mug);
+    assert!(code == 0 && said.contains("0.0–16.6 s  \"Cold tea again?\"") && said.contains("the close: \"tidemug.example\" with \"49 euros\" under it"), "{said}");
+    assert!(said.contains("\"Cold tea again?\" stands for 16.6 of 20 s: the middle needs a second thought") && !said.contains("has no words") && !said.contains("the last text as the close"), "{said}");
+    let film = std::fs::read_to_string(&f).unwrap();
+    let price = film.split(">49 euros</p>").next().filter(|x| x.len() < film.len()).and_then(|x| x.rsplit("font-size: ").next()?.split("px").next()?.parse::<f64>().ok());
+    assert!(price.is_some_and(|size| size >= 59.0), "{price:?}\n{film}");
+    let (code, checked) = run(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{checked}");
+    let (_, said) = start(&format!("Brand: Tidemug\n{mug}"));
+    assert!(said.contains("\"Cold tea again?\"\n") && said.contains("the close: \"Tidemug\""), "{said}");
+    assert!(!std::fs::read_to_string(&f).unwrap().contains("Your name"));
+    let (_, said) = start("A 20 second advert for the Tidemug. It opens with \"Cold tea again?\".\n");
+    assert!(said.contains("the close: \"Tidemug\""), "{said}");
+    let (_, said) = start("A 20 second advert. It opens with \"Cold tea again?\".\n");
+    assert!(said.contains("the close: \"Cold tea again?\"") && !said.contains("Your name\""), "{said}");
+    let (_, said) = start("A 20 second advert. It ends with \"Cold tea no more\".\n");
+    assert!(said.contains("the close: \"Cold tea no more\"") && said.contains("0.0–16.6 s has no words (16.6 of 20 s)"), "{said}");
+    let (_, said) = start("A 20 second advert for the Tidemug. It opens with the question \"Cold tea again?\". Then \"Hot for six hours\". Then \"Tidemug\".\n");
+    assert!(said.contains("0.0–8.3 s  \"Cold tea again?\"") && !said.contains("stands for"), "{said}");
+    let (_, said) = start("A 9 second advert. Words: \"One\" \"Two\" \"Harbor\"\n");
+    assert!(!said.contains("has no words"), "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_length_in_an_unknown_word_is_said_to_be_not_understood() {
+    let d = temp("unit");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let start = |brief: &str| {
+        std::fs::write(&b, brief).unwrap();
+        let _ = std::fs::remove_file(&f);
+        run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]).1
+    };
+    for (brief, shown) in [("30 seconden. \"Hallo\"", "30 seconden"), ("30 sekunder. \"Hej\"", "30 sekunder"), ("Een film van 30 seconden, 9:16. \"Hallo\"", "30 seconden"), ("30 sekuntia. \"Hei\"", "30 sekuntia"), ("45 saniye. \"Merhaba\"", "45 saniye")] {
+        let said = start(brief);
+        assert!(said.contains(&format!("\"{shown}\" was not understood as a length")) && said.contains(&format!("\"{} s\"", &shown[..2])) && !said.contains("no length is named"), "{brief}: {said}");
+    }
+    for brief in ["An advert for the harbour ferry. \"Hello\"", "We pack 12 eggs in every box. \"Hello\"", "Read 3 secrets of good coffee. \"Hello\""] {
+        let said = start(brief);
+        assert!(said.contains("no length is named"), "{brief}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn brief_says_the_length_it_compared() {
+    let d = temp("brief-length");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    std::fs::write(&f, r#"<film width="320" height="320" fps="10"><scene duration="10.5s"><h1>Hello</h1></scene></film>"#).unwrap();
+    let said = |brief: &str| {
+        std::fs::write(&b, brief).unwrap();
+        run(&["brief", b.to_str().unwrap(), f.to_str().unwrap()]).1
+    };
+    let text = said("Make a 10 second advert. \"Hello\"\n");
+    assert!(text.contains("ok     length 10.5 s, the brief asks for 10 s"), "{text}");
+    let text = said("Make an advert. \"Hello\"\n");
+    assert!(!text.contains("ok     length"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
