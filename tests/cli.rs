@@ -17659,3 +17659,18 @@ fn brief_reads_a_drop_of_water_as_the_drop_and_leaves_the_order_for_the_video_al
     assert!(low.contains("falls or drops: \"then a drop of 30%") && low.contains("falls or drops: \"we watch the fall of the leaves") && low.contains("spins: \"the coin makes a spin"), "{said}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_coat_of_cloth_shines_like_the_same_cloth_on_a_shape() {
+    let d = temp("coat-cloth");
+    let coat = |name: &str, more: &str| {
+        world_pixel(&d, name, &format!(r##"light="studio" {FULL}<mesh id="b" shape="sphere" size="2" color="#8a1030"/><coat on="b" color="#8a1030" {more} at="0s" over="0.1s"/>"##), "0.5", 160, 160);
+        std::fs::read(d.join(format!("{name}-0.5.png"))).unwrap()
+    };
+    for (surface, shine) in [("knit", "0.05"), ("velvet", "0.05"), ("silk", "0.5"), ("fabric", "0.35")] {
+        let plain = coat("default", &format!("surface=\"{surface}\""));
+        assert!(plain == coat("said", &format!("surface=\"{surface}\" shine=\"{shine}\"")), "a coat of {surface} does not have shine {shine}");
+        assert!(plain != coat("other", &format!("surface=\"{surface}\" shine=\"0.9\"")), "shine does nothing on a coat of {surface}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
