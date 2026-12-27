@@ -1009,6 +1009,37 @@ mod tests {
     }
 
     #[test]
+    fn a_long_still_hold_is_drawn_once_and_is_the_same_as_a_full_redraw() {
+        use super::*;
+        let film = crate::film::read(r##"<film width="320" height="568" fps="30"><scene duration="4s" style="padding: 0px; background: linear-gradient(160deg, #12263a, #ef8354)"><div style="position: absolute; left: 30px; top: 150px; width: 260px; height: 200px; border-radius: 16px; background: #fff; box-shadow: 0px 12px 30px rgba(0,0,0,0.4)"></div><h1 style="position: absolute; left: 50px; top: 190px; font-size: 32px; color: #12263a; animation: rise 0.5s both">A still hold</h1></scene></film>"##, Path::new("f.html")).unwrap().0;
+        let set = Set { blur: true, draft: false, small: false, light: false, part: None, only: None, plain: false };
+        let (_, made, _) = plan(&film, Path::new(""), &set, "mp4");
+        let open = film.widest() / film.fps as f64;
+        let full = |f: usize, n: usize| Canvas::new(&film).picture(&film, f as f64 / 30.0, n, open, &mut vec![]).to_vec();
+        let (mut seen, mut drawn, mut reused, mut f) = (HashSet::new(), 0, 0, 0);
+        for (frames, path) in &made {
+            let first = seen.insert(path.clone());
+            let mut held: Option<((u64, usize), Vec<u8>)> = None;
+            for key in frames {
+                match &held {
+                    Some((k, picture)) if k == key => {
+                        reused += 1;
+                        assert!(*picture == full(f, key.1), "frame {f} is not what a full redraw gives");
+                    }
+                    _ => {
+                        drawn += first as usize;
+                        reused += !first as usize;
+                        held = Some((*key, full(f, key.1)));
+                    }
+                }
+                f += 1;
+            }
+        }
+        assert_eq!((f, drawn + reused), (120, 120));
+        assert!(drawn <= 20, "{drawn} of {f} frames are drawn");
+    }
+
+    #[test]
     fn a_piece_made_with_other_encoder_settings_has_another_name() {
         use super::*;
         let film = crate::film::read("<film width=\"64\" height=\"64\" fps=\"30\"><scene duration=\"1s\"><h1>Hi</h1></scene></film>", Path::new("f.html")).unwrap().0;
