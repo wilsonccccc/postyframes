@@ -17646,11 +17646,11 @@ fn a_number_pattern_that_is_not_understood_is_said() {
         std::fs::write(&f, PRICED.replace(r##"as="$0""##, &format!("as=\"{form}\""))).unwrap();
         run(&["check", file]).1.lines().filter(|l| l.contains("warning") && l.contains("is not a pattern")).collect::<Vec<_>>().join("\n")
     };
-    for form in ["#.##0", "#,##0", "0 000", "0'000", "0.000.000", "0.##"] {
+    for form in ["#.##0", "#,##0", "0 000", "0'000", "0.000.000", "0.##", "0,0,00", "0,00", "00", "0,00,000"] {
         let said = warned(form);
         assert!(said.contains(&format!("as=\"{form}\"")) && said.contains("as=\"0,000\"") && said.contains("as=\"0.000,00\""), "{form}: {said}");
     }
-    for form in ["0", "$0", "0,000", "0.00", "0.000,00", "$0,000.00", "#0", "0%", "0 MWh", "0 of 100", "No. 0"] {
+    for form in ["0", "$0", "0,000", "0.00", "0.000,00", "$0,000.00", "#0", "0%", "0 MWh", "0 of 100", "No. 0", "0,000,000.00", "0.000.000,0", "0.000", "0 %"] {
         assert_eq!(warned(form), "", "{form}");
     }
     let _ = std::fs::remove_dir_all(d);

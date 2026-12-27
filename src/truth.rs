@@ -315,16 +315,24 @@ fn exact(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+fn number_of(body: &str) -> bool {
+    let zeros = |s: &str| !s.is_empty() && s.chars().all(|c| c == '0');
+    let grouped = |s: &str, by: char| {
+        let mut parts = s.split(by);
+        parts.next() == Some("0") && parts.all(|g| g == "000")
+    };
+    let (whole, part) = body.split_once('.').map_or((body, None), |x| (x.0, Some(x.1)));
+    grouped(whole, ',') && part.is_none_or(zeros) || body.split_once(',').is_some_and(|(w, p)| w.contains('.') && grouped(w, '.') && zeros(p))
+}
+
 fn strange(form: &str) -> bool {
     let Some(a) = form.find('0') else { return false };
     let len = form[a..].find(|c| !matches!(c, '0' | ',' | '.')).unwrap_or(form.len() - a);
     let body = form[a..a + len].trim_end_matches(['.', ',']);
     let (before, after) = (&form[..a], &form[a + body.len()..]);
-    let digit = |c: Option<char>| c.is_some_and(|c| c == '0' || c == '#');
     let mut rest = after.chars();
-    let split = rest.next().is_some_and(|c| c.is_whitespace() || "'’_.,".contains(c)) && digit(rest.next());
-    let hashed = before.ends_with(['.', ',']) && before.trim_end_matches(['.', ',']).ends_with('#') || before.ends_with("##");
-    split || hashed || body.matches('.').count() > 1 && !body.contains(',') || body.split_once('.').is_some_and(|b| b.1.contains(',') && b.0.contains(','))
+    let goes_on = rest.next().is_some_and(|c| c == '#' || (c.is_whitespace() || "'’_.,".contains(c)) && rest.next().is_some_and(|c| c == '0' || c == '#'));
+    !number_of(body) || goes_on || ["##", "#.", "#,", "# #"].iter().any(|x| before.contains(x))
 }
 
 fn written(raw: &str, form: &str, times: f64, round: Option<usize>) -> Result<String, String> {
