@@ -16290,3 +16290,45 @@ fn glass_that_moves_or_turns_under_focus_is_drawn_alike_by_the_chip_and_the_proc
     assert!(far < 0.005, "{far}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_sky_picture_lies_all_around_a_world_and_turns() {
+    let d = temp("sky-around");
+    let (f, p) = (d.join("f.html"), d.join("p.png"));
+    image::RgbImage::from_fn(512, 256, |x, y| image::Rgb(if y > 128 { [30, 160, 40] } else if (128..384).contains(&x) { [200, 30, 30] } else { [20, 40, 210] })).save(d.join("pano.png")).unwrap();
+    let film = |turn: &str| format!("<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"1s\"><world background=\"sky:pano.png\" {turn} camera=\"0 1 5\" look=\"0 1 0\" fov=\"40\" style=\"position: absolute; inset: 0px\"><mesh shape=\"sphere\" size=\"0.2\" pos=\"0 1 0\"/></world></scene></film>");
+    let colour = |turn: &str, at: (u32, u32)| {
+        std::fs::write(&f, film(turn)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&p).unwrap().to_rgb8().get_pixel(at.0, at.1).0
+    };
+    let [r, g, b] = colour("", (100, 20));
+    assert!(r > 170 && g < 60 && b < 60, "ahead is the middle of the picture: {r} {g} {b}");
+    let [r, g, b] = colour("", (100, 190));
+    assert!(g > 130 && r < 70 && b < 70, "below is the lower half: {r} {g} {b}");
+    let [r, _, b] = colour("sky-turn=\"180\"", (100, 20));
+    assert!(b > 180 && r < 60, "turned, the back of the picture is ahead: {r} {b}");
+}
+
+#[test]
+fn a_sky_or_planet_that_is_missing_or_unknown_is_explained() {
+    let d = temp("sky-missing");
+    let (f, store) = (d.join("f.html"), d.join("store"));
+    let said = |world: &str| {
+        std::fs::write(&f, format!("<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"1s\">{world}</scene></film>")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["check", f.to_str().unwrap()]).env("PF_STORE", &store).output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
+    };
+    for (world, words) in [
+        ("<world background=\"sky:dusk\"><mesh shape=\"box\"/></world>", "postyframes fetch sky dusk"),
+        ("<world><mesh shape=\"sphere\" texture=\"planet:mars\"/></world>", "postyframes fetch planet mars"),
+        ("<world background=\"sky:moonrise\"><mesh shape=\"box\"/></world>", "there is no sky called \"moonrise\""),
+        ("<world><mesh shape=\"sphere\" texture=\"planet:pluto\"/></world>", "earth, moon, mars, jupiter"),
+    ] {
+        let (code, text) = said(world);
+        assert!(code == 1 && text.contains(words), "{words}: {text}");
+    }
+    let (code, text) = run(&["things", "sky"]);
+    assert!(code == 0 && text.contains("sky:dusk") && text.contains("planet:mars") && text.contains("polyhaven.com/a/"), "{text}");
+}

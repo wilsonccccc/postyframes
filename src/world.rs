@@ -2027,11 +2027,11 @@ impl Pano {
         Ok(Pano::new(value.trim(), tex))
     }
 
-    fn seen(&self, d: V3, turn: f32) -> V3 {
+    fn seen(&self, d: V3, turn: f32, blur: f32) -> V3 {
         let d = norm(d);
         let u = 0.5 + (d[0].atan2(-d[2]) + turn.to_radians()) / std::f32::consts::TAU;
         let v = d[1].clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
-        self.tex.level([u, v.min(0.99999)], 0).map(|c| unroll(c * 0.995))
+        self.tex.seen([u, v.min(0.99999)], blur * blur * self.tex.w as f32 / 4.0).map(|c| unroll(c * 0.995))
     }
 
     fn sun_after(&self, turn: f32) -> Option<V3> {
@@ -2160,7 +2160,7 @@ impl Air {
 
     fn toward(&self, d: V3, panos: &[Pano]) -> Option<V3> {
         if let Some((k, turn)) = self.pano {
-            return Some(panos[k as usize].seen(d, turn));
+            return Some(panos[k as usize].seen(d, turn, 0.0));
         }
         let Some(z) = self.zenith else { return self.back };
         let up = norm(d)[1];
@@ -6054,6 +6054,9 @@ impl World {
 
     fn studio(&self, air: &Air, bright: f32, rig: &Rig, r: V3, shine: f32) -> [f32; 3] {
         let blur = (1.0 - shine).clamp(0.0, 1.0);
+        if let Some((k, turn)) = air.pano {
+            return self.panos[k as usize].seen(r, turn, blur);
+        }
         let up = r[1];
         let horizon = smooth(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
         let Rig { key, side, home, lamp } = *rig;
