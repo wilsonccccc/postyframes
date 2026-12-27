@@ -694,14 +694,19 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let best = |from: &[String]| from.iter().cloned().max_by(|a, b| apart(a, &ground).total_cmp(&apart(b, &ground)));
     let ink = best(&hues[1..]).filter(|x| apart(x, &ground) >= 4.5).or(best(&["ffffff".to_string(), "16161a".to_string()])).unwrap_or("16161a".into());
     let accent = hues[1..].iter().find(|x| **x != ink).cloned().unwrap_or(ink.clone());
-    let opening = words.len() == 1 && plain(&words[0]) != plain(&brand) && crate::asked::opens(text, &words[0]);
-    let brand = if brand.is_empty() && (words.is_empty() || opening) { "Your name".to_string() } else { brand };
+    let opens = words.len() == 1 && plain(&words[0]) != plain(&brand) && crate::asked::opens(text, &words[0]);
+    let told_close = if opens && brand.is_empty() { crate::asked::closing(&part) } else { None };
+    let opening = opens && (!brand.is_empty() || told_close.is_some());
+    let brand = if brand.is_empty() && words.is_empty() { "Your name".to_string() } else { brand };
     let has = |x: &String| plain(x).contains(&plain(&brand));
     let told = words.last().and_then(|l| l.split_once(['.', ':', '!'])).filter(|(a, b)| words.len() > 1 && plain(a) == plain(&brand) && b.trim().chars().count() > 2).map(|(a, b)| (a.trim().to_string(), b.trim().to_string()));
     let n = words.len();
     let (title, tag, body): (String, Option<String>, Vec<String>) = match n {
         0 => (brand.clone(), None, vec![]),
-        1 if opening => (brand.clone(), None, words.clone()),
+        1 if opening => {
+            let (title, tag) = told_close.unwrap_or_else(|| (brand.clone(), None));
+            (title, tag, words.clone())
+        }
         1 => (words[0].clone(), None, vec![]),
         _ if told.is_some() => { let (a, b) = told.unwrap_or_default(); (a, Some(b), words[..n - 1].to_vec()) }
         _ if plain(&words[n - 1]) == plain(&brand) => (words[n - 1].clone(), None, words[..n - 1].to_vec()),

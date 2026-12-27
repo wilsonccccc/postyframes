@@ -772,7 +772,7 @@ fn ask(common: &str, part: &Part, whole: &str) -> Asked {
         guessed.push(format!("no words but {}, the brief has none in quotes (`Words: \"First line\" \"Second line\"`)", if own.is_empty() { "a stand-in name".to_string() } else { format!("\"{own}\"") }));
     }
     if own.is_empty() {
-        guessed.push(if n.words.is_empty() || n.words.len() == 1 && opens(&part.text, &n.words[0]) { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
+        guessed.push(if n.words.is_empty() { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else if n.words.len() == 1 && opens(&part.text, &n.words[0]) && closing(&part.text).is_some() { "a close from what the brief says besides, no name is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
     }
     if count == 0 {
         guessed.push("cream, brown and red, no colour is named (`Colours: #101828 #ff6a3d`)".into());
@@ -812,6 +812,36 @@ fn lent(w: &Whole, i: usize) -> String {
     let wants = ["same colo", "same palette", "same look", "same style"].iter().any(|k| own.contains(k)) && hexes(&own).is_empty();
     let from = w.parts[..i].iter().rev().flat_map(|p| p.text.lines()).filter(|l| !hexes(l).is_empty()).map(|l| l.split_once(':').filter(|(k, _)| kind(k.trim_matches(['-', '*', ' ']), false) == Some(Kind::Colours)).map_or(l, |x| x.1).trim_matches(['-', '*', ' '])).next().filter(|_| wants);
     from.map_or(w.common.clone(), |l| format!("{}\nColours: {l}\n", w.common))
+}
+
+pub fn closing(part: &str) -> Option<(String, Option<String>)> {
+    let lines: Vec<String> = part.lines().map(str::to_string).collect();
+    let facts = said_facts(&lines);
+    let site = facts.iter().find(|f| !f.contains(' ') && f.contains('.') && f.rsplit('.').next().is_some_and(|e| e.starts_with(char::is_alphabetic))).cloned();
+    let price = facts.iter().find(|f| f.contains(['€', '$', '£', '¥']) || f.split_once(' ').is_some_and(|x| ["euro", "euros", "dollar", "dollars", "pound", "pounds", "eur", "usd", "gbp"].contains(&x.1.to_lowercase().as_str()))).cloned();
+    if let Some(site) = site {
+        return Some((site, price));
+    }
+    let named = || lines.iter().find_map(|l| {
+        let bare = outside(l);
+        let words: Vec<&str> = bare.split_whitespace().collect();
+        (0..words.len()).filter(|i| words[*i] == "for").find_map(|i| {
+            let rest = words[i + 1..].iter().skip_while(|w| ["the", "a", "an", "our", "my"].contains(&w.to_lowercase().as_str()));
+            let mut name = vec![];
+            for w in rest {
+                let bare = w.trim_matches(|c: char| !c.is_alphanumeric());
+                if !bare.starts_with(char::is_uppercase) || ["Instagram", "TikTok", "YouTube", "Shorts", "Reels", "LinkedIn", "Facebook"].contains(&bare) {
+                    break;
+                }
+                name.push(bare);
+                if !w.ends_with(char::is_alphanumeric) {
+                    break;
+                }
+            }
+            (!name.is_empty()).then(|| name.join(" "))
+        })
+    });
+    price.map(|p| (p, None)).or_else(|| named().map(|n| (n, None)))
 }
 
 pub fn opens(text: &str, word: &str) -> bool {
