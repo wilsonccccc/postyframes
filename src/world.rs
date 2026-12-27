@@ -2145,7 +2145,10 @@ impl Air {
             sky: v(self.sky, to.sky),
             ground: v(self.ground, to.ground),
             back: either(self.back, to.back),
-            pano: if k < 0.5 { self.pano.or(to.pano) } else { to.pano },
+            pano: match (self.pano, to.pano) {
+                (Some(a), Some(b)) if a.0 == b.0 => Some((a.0, a.1 + (b.1 - a.1) * k)),
+                (a, b) => if k < 0.5 { a.or(b) } else { b },
+            },
             zenith: either(self.zenith, to.zenith),
             horizon: v(self.horizon, to.horizon),
             stars: self.stars + (to.stars - self.stars) * k,
@@ -4549,7 +4552,7 @@ impl World {
         let (air, sides) = self.air(t);
         let flat = air.back.map(|c| c.map(unroll));
         let back_dir = |d: V3| -> Option<V3> {
-            let Some((from, to, k)) = sides.filter(|_| air.zenith.is_some()) else { return if air.zenith.is_none() { flat } else { air.toward(d, &self.panos) } };
+            let Some((from, to, k)) = sides.filter(|s| air.zenith.is_some() && s.0.pano.zip(s.1.pano).is_none_or(|(a, b)| a.0 != b.0)) else { return if air.zenith.is_none() { flat } else { air.toward(d, &self.panos) } };
             let [a, b] = [&from, &to].map(|s| s.toward(d, &self.panos).map(|c| if s.zenith.is_none() { c.map(unroll) } else { c }));
             a.zip(b).map(|(a, b)| [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * k)).or(a).or(b)
         };

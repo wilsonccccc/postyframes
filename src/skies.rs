@@ -139,10 +139,9 @@ pub fn kept(name: &str) -> Option<PathBuf> {
 }
 
 pub fn owed(src: &str) -> Vec<String> {
-    SHELF.iter().filter(|p| {
-        let used = format!("{}:{}", p.kind(), p.name);
-        ["\"", "'"].iter().any(|q| src.contains(&format!("={q}{used}{q}")))
-    }).map(Picture::credit).collect()
+    let page = scraper::Html::parse_fragment(src);
+    let named: std::collections::BTreeSet<&str> = page.tree.values().filter_map(|n| n.as_element()).flat_map(|e| e.attrs().filter(|a| a.0 == "background" || a.0 == "texture").map(|a| a.1.trim())).collect();
+    SHELF.iter().filter(|p| named.contains(format!("{}:{}", p.kind(), p.name).as_str())).map(Picture::credit).collect()
 }
 
 #[cfg(test)]
@@ -163,7 +162,7 @@ mod tests {
 
     #[test]
     fn a_film_owes_each_picture_it_names_once() {
-        let film = r#"<world background="sky:dusk"><mesh shape="sphere" texture='planet:mars'/><mood background="sky:dusk"/></world> planet:moon in words"#;
+        let film = r#"<film><scene><world background=sky:dusk><mesh shape="sphere" texture = ' planet:mars '/><mood background="sky:dusk"></mood></world><p>texture="planet:moon" in words</p></scene></film>"#;
         let owed = owed(film);
         assert_eq!(owed.len(), 2);
         assert!(owed[0].contains("Poly Haven") && owed[1].contains("NASA"), "{owed:?}");
