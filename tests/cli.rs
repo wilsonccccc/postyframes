@@ -13403,7 +13403,7 @@ fn a_tall_film_for_instagram_keeps_its_words_away_from_the_buttons_of_reels() {
     let (said, film, check) = make("tall", brief);
     assert!(film.contains(" for=\"reels\"") && said.contains("Instagram Reels, because the film is tall"), "{said}\n{film}");
     assert!(!check.contains("under-buttons") && !check.contains("off-screen") && !check.contains("overlap"), "{check}");
-    assert!(check.contains("The brief names a movement that was not counted, because nothing in the film is called drop or water: falls or drops: \"A droopy plant") && check.contains("0 errors, 0 warnings"), "{check}");
+    assert!(check.contains("The brief names a movement that was not counted, because nothing in the film is called drop or water: falls or drops: \"A droopy plant stands up again when a drop of water falls on it\". Look whether") && check.contains("0 errors, 0 warnings"), "{check}");
     let (said, film, _) = make("square", &brief.replace("vertical", "square"));
     assert!(!film.contains(" for=\"") && !said.contains("Instagram Reels"), "{said}\n{film}");
     let (said, film, _) = make("stories", &brief.replace("for Instagram", "for Instagram Stories"));
