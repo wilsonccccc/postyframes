@@ -17802,3 +17802,136 @@ fn a_word_whose_time_runs_through_a_pause_keeps_its_caption_when_the_pause_goes(
     assert!(code == 0 && text.contains("Taken out: 4 pauses") && text.contains("and \"So then turn\"") && !text.contains("said softly"), "{text}");
     std::fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+fn words_on_a_face_are_told_with_a_free_place_and_wanted_ones_are_not() {
+    let d = temp("face");
+    std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4"), d.join("clip.mp4")).unwrap();
+    let f = d.join("f.html");
+    let ask = |command: &str, body: &str| {
+        std::fs::write(&f, format!("<film width=\"1280\" height=\"720\" fps=\"30\"><scene id=\"a\" duration=\"3s\"><video src=\"clip.mp4\" style=\"position: absolute; inset: 0px; width: 1280px; height: 720px\"></video>{body}</scene></film>")).unwrap();
+        run(&[command, f.to_str().unwrap()])
+    };
+    let line = |t: &str| t.lines().find(|l| l.contains("face-covered")).map(str::to_string);
+    let numbers = |s: &str| s.split(|c: char| !c.is_ascii_digit() && c != '.').filter_map(|w| w.trim_matches('.').parse::<f64>().ok()).collect::<Vec<_>>();
+    let facts = ask("facts", "").1;
+    let faces: Vec<Vec<f64>> = facts.lines().filter_map(|l| l.trim().strip_prefix("face in ")).map(|l| numbers(&l[l.find("  x ").unwrap()..])).collect();
+    assert!(!faces.is_empty(), "{facts}");
+    let [x, y, w, h] = faces[0][..] else { panic!("{facts}") };
+    assert!(x >= 0.0 && y >= -20.0 && x + w <= 1280.0 && y + h <= 720.0 && w > 60.0 && h > 60.0, "{facts}");
+    let words = |more: &str, left: f64, top: f64| format!("<h1 {more} style=\"position: absolute; left: {left}px; top: {top}px; font-size: 60px; color: #fff\">Only today</h1>");
+    let on = words("", (x + w / 2.0 - 150.0).max(20.0), y + h / 2.0 - 40.0);
+    let text = ask("check", &on).1;
+    let said = line(&text).unwrap_or_else(|| panic!("{text}"));
+    assert!(said.contains("Only today") && said.contains("over=\"face\"") && said.contains("Free in that time"), "{said}");
+    assert!(!text.lines().any(|l| l.contains("face-covered") && l.contains("error")), "{text}");
+    let free = numbers(&said[said.find("large enough for it").unwrap()..]);
+    let text = ask("check", &words("", free[0], free[2])).1;
+    assert!(line(&text).is_none(), "{said}\n{text}");
+    let veil = "position: absolute; inset: 0px; width: 1280px; height: 720px; background: linear-gradient(to bottom, transparent, #000000)";
+    for body in [
+        on.replace("<h1 ", "<h1 over=\"face\" "),
+        format!("<div over=\"face\">{on}</div>"),
+        on.replace("<h1 ", "<h1 decorative "),
+        on.replace("color: #fff", "color: #fff; opacity: 0.1"),
+        format!("<div style=\"{veil}\"></div>"),
+        "<div style=\"position: absolute; inset: 0px; width: 1280px; height: 720px; background: #203040\"><h1>Next</h1></div>".to_string(),
+    ] {
+        let text = ask("check", &body).1;
+        assert!(line(&text).is_none(), "{body}\n{text}");
+    }
+    let panel = format!("<div style=\"position: absolute; left: {x}px; top: {y}px; width: {w}px; height: {h}px; background: #ffffff\"></div>");
+    assert!(line(&ask("check", &panel).1).is_some());
+    let (code, text) = ask("check", &on.replace("<h1 ", "<h1 over=\"fase\" "));
+    assert!(code == 1 && text.contains("only over=\"face\" is known"), "{text}");
+    let kept = d.join(".postyframes/physics");
+    assert!(kept.is_dir() && run(&["tidy", d.to_str().unwrap()]).0 == 0);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_clip_file_says_where_its_faces_are() {
+    let d = temp("face-file");
+    let clip = d.join("clip.mp4");
+    std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4"), &clip).unwrap();
+    let (code, text) = run(&["facts", clip.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("Faces (only where one is") && text.contains("% of the picture"), "{text}");
+    let box_of = |file: &str| {
+        let (code, text) = run(&["facts", d.join(file).to_str().unwrap()]);
+        let line = text.lines().find(|l| l.contains("% of the picture")).unwrap_or_else(|| panic!("{code} {text}")).to_string();
+        line.split(|c: char| !c.is_ascii_digit() && c != '.').filter_map(|w| w.parse::<f64>().ok()).collect::<Vec<_>>()
+    };
+    let make = |args: &[&str]| assert!(Command::new("ffmpeg").current_dir(&d).args(["-v", "error", "-y"]).args(args).status().unwrap().success());
+    make(&["-f", "lavfi", "-i", "color=black:s=1280x720:r=30:d=1.1", "-i", "clip.mp4", "-filter_complex", "[1:v]fps=30,scale=1280:720,setsar=1[b];[0:v]setsar=1[a];[a][b]concat=n=2:v=1", "-pix_fmt", "yuv420p", "late.mp4"]);
+    let late = box_of("late.mp4");
+    assert!((1.1..=1.5).contains(&late[0]), "{late:?}");
+    let plain = box_of("clip.mp4");
+    for (turn, how) in [("90", "transpose=1"), ("180", "hflip,vflip"), ("270", "transpose=2")] {
+        make(&["-i", "clip.mp4", "-vf", how, "-crf", "18", "-pix_fmt", "yuv420p", "raw.mp4"]);
+        make(&["-display_rotation", turn, "-i", "raw.mp4", "-c", "copy", "turned.mp4"]);
+        let turned = box_of("turned.mp4");
+        assert!(plain[2..6].iter().zip(&turned[2..6]).all(|(a, b)| (a - b).abs() < 5.0), "{turn}: {plain:?} {turned:?}");
+    }
+    let none = d.join("none.mp4");
+    assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:d=1:r=10", "-pix_fmt", "yuv420p"]).arg(&none).status().unwrap().success());
+    let (code, text) = run(&["facts", none.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("Faces: none found. That is no proof"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+fn faced(name: &str) -> (PathBuf, impl Fn(&[&str], &str) -> String) {
+    let d = temp(name);
+    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4");
+    assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-ss", "1", "-i"]).arg(clip).args(["-frames:v", "1", "-vf", "scale=1280:720"]).arg(d.join("p.png")).status().unwrap().success());
+    let f = d.join("f.html");
+    let ask = move |args: &[&str], body: &str| {
+        std::fs::write(&f, format!("<film width=\"1280\" height=\"720\" fps=\"30\"><scene id=\"a\" duration=\"3s\">{body}</scene></film>")).unwrap();
+        run(&[&[args[0], f.to_str().unwrap()], &args[1..]].concat()).1
+    };
+    (d, ask)
+}
+
+fn photo(more: &str) -> String {
+    format!("<img src=\"p.png\" style=\"position: absolute; left: 0px; top: 0px; width: 1280px; height: 720px; {more}\"/>")
+}
+
+fn across(more: &str) -> String {
+    format!("<h1 style=\"position: absolute; left: 540px; top: 300px; font-size: 60px; color: #ffffff; {more}\">Only today</h1>")
+}
+
+#[test]
+fn words_on_a_face_in_a_faint_photo_are_told() {
+    let (d, ask) = faced("face-faint");
+    for clear in ["", "opacity: 0.5", "opacity: 0.35"] {
+        let text = ask(&["check"], &(photo(clear) + &across("")));
+        assert!(text.contains("face-covered"), "{clear}\n{text}");
+    }
+    let text = ask(&["check"], &(photo("opacity: 0.12") + &across("")));
+    assert!(!text.contains("face-covered"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn words_that_blend_with_a_face_are_told_and_light_over_it_is_not() {
+    let (d, ask) = faced("face-blend");
+    for how in ["mix-blend-mode: screen", "mix-blend-mode: difference", "mix-blend-mode: multiply; color: #102040"] {
+        let text = ask(&["check"], &(photo("") + &across(how)));
+        assert!(text.contains("face-covered"), "{how}\n{text}");
+    }
+    let light = "<div style=\"position: absolute; left: 400px; top: 100px; width: 600px; height: 500px; background: #ffb060; mix-blend-mode: screen\"></div>";
+    for over in [across("mix-blend-mode: screen; color: #000000"), across("mix-blend-mode: multiply"), light.to_string(), photo("mix-blend-mode: screen; left: 200px")] {
+        let text = ask(&["check"], &(photo("") + &over));
+        assert!(!text.contains("face-covered"), "{over}\n{text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn facts_at_one_moment_name_the_faces_too() {
+    let (d, ask) = faced("face-at");
+    let text = ask(&["facts", "--at", "1"], &photo(""));
+    assert!(text.lines().any(|l| l.trim().starts_with("face in img  x ")), "{text}");
+    let text = ask(&["facts", "--at", "1", "--json"], &photo(""));
+    assert!(text.contains("\"faces\":[{") && text.contains("\"in\":\"img\""), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}

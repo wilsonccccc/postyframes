@@ -108,6 +108,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     }
     let aside = aside.into_iter().reduce(|a, b| format!("{a}\n{b}"));
     list.extend(crate::seam::problems(film));
+    list.extend(crate::veil::problems(film, Path::new(file)));
     list.extend(crate::early::problems(film, src.unwrap_or(wishes)));
     list.extend(crate::meant::problems(film, wishes));
     list.extend(crate::zones::problems(film, if asked.is_empty() { vec![] } else { crate::past::apps(Path::new(file)) }));
