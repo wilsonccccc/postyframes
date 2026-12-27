@@ -904,7 +904,6 @@ impl World {
                 let mat = Mat { metal: rate("metal")?.unwrap_or(0.0), glow: g("glow").is_some(), ..Mat::plain(base.unwrap_or([0.8, 0.8, 0.8])) };
                 let shine = rate("shine")?.unwrap_or(match kind {
                     Some(Skin::Knit | Skin::Velvet) => 0.05,
-                    Some(Skin::Silk) => 0.5,
                     _ if mat.metal > 0.0 => 0.85,
                     _ => 0.35,
                 });

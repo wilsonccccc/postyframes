@@ -444,10 +444,9 @@ enum Skin {
     Rock,
     Knit,
     Velvet,
-    Silk,
 }
 
-const SKINS: [(&str, Skin); 13] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("silk", Skin::Silk)];
+const SKINS: [(&str, Skin); 12] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet)];
 
 fn stitch(q: V3, n: V3) -> f32 {
     let m = n.map(f32::abs);
@@ -460,13 +459,11 @@ fn stitch(q: V3, n: V3) -> f32 {
 }
 
 fn glow_edge(skin: Skin, base: V3, facing: f32) -> V3 {
-    let (least, more, white) = match skin {
-        Skin::Velvet => (0.5, 1.9, 0.05),
-        Skin::Silk => (0.8, 0.9, 0.1),
-        _ => return base,
-    };
+    if skin != Skin::Velvet {
+        return base;
+    }
     let r = 1.0 - facing.abs().min(1.0);
-    base.map(|v| (v * (least + more * r * r) + white * r * r).clamp(0.0, 1.0))
+    base.map(|v| (v * (0.5 + 1.9 * r * r) + 0.05 * r * r).clamp(0.0, 1.0))
 }
 
 fn pore(q: V3, b: f32, held: &mut Option<Cube>) -> f32 {
@@ -598,7 +595,6 @@ impl Surface {
                 grey(0.66 + h * 0.46 + fuzz * 0.07 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.08)
             }
             Skin::Velvet => grey(0.94 + cloud(q.map(|v| v * 2.2), 3, b * 2.2) * 0.24 + hair(q.map(|v| v * 110.0), 110.0) * 0.07),
-            Skin::Silk => grey(0.98 + cloud([q[0] * 1.2, q[1] * 2.6, q[2] * 1.2], 3, b * 2.6) * 0.1),
         }
     }
 
@@ -636,7 +632,6 @@ impl Surface {
             Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
             Skin::Velvet if fine(70.0) > 0.0 => noise_in(q.map(|v| v * 70.0), &mut held[0]) * fine(70.0) * 0.0006,
             Skin::Velvet => 0.0,
-            Skin::Silk => cloud_in([q[0] * 1.2, q[1] * 2.6, q[2] * 1.2], 3, b * 2.6, held) * 0.11,
         }
     }
 }
@@ -3651,7 +3646,6 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None if tag == "mesh" => Some(match skin {
                 Some(Skin::Crust) => 0.12,
                 Some(Skin::Stone | Skin::Rock | Skin::Brick | Skin::Fabric | Skin::Grass | Skin::Knit | Skin::Velvet) => 0.05,
-                Some(Skin::Silk) => 0.5,
                 Some(Skin::Marble) => 0.7,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 _ => 0.35,
