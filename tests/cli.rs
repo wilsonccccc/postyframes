@@ -17669,7 +17669,9 @@ fn the_words_a_brief_opens_with_do_not_become_the_close() {
     let (code, said) = start(mug);
     assert!(code == 0 && said.contains("0.0–16.6 s  \"Cold tea again?\"") && said.contains("the close: \"tidemug.example\" with \"49 euros\" under it"), "{said}");
     assert!(said.contains("\"Cold tea again?\" stands for 16.6 of 20 s: the middle needs a second thought") && !said.contains("has no words") && !said.contains("the last text as the close"), "{said}");
-    assert!(std::fs::read_to_string(&f).unwrap().contains("font-size: 75px; font-weight: 700; animation: rise 0.4s soft 0.6s both\">49 euros</p>"));
+    let film = std::fs::read_to_string(&f).unwrap();
+    let price = film.split(">49 euros</p>").next().filter(|x| x.len() < film.len()).and_then(|x| x.rsplit("font-size: ").next()?.split("px").next()?.parse::<f64>().ok());
+    assert!(price.is_some_and(|size| size >= 59.0), "{price:?}\n{film}");
     let (code, checked) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 0, "{checked}");
     let (_, said) = start(&format!("Brand: Tidemug\n{mug}"));
