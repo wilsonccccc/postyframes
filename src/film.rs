@@ -5184,6 +5184,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         let dir = path.parent().unwrap_or(Path::new(""));
         film.credits.extend(crate::objects::owed(dir, &src));
         film.credits.extend(crate::music::owed(dir, &src));
+        film.credits.extend(crate::skies::owed(&src));
         film.retired = crate::objects::kept_on(&src);
     }
     if alive {

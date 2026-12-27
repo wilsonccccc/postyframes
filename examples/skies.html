@@ -1,0 +1,16 @@
+<film width="1080" height="1920" fps="30">
+  <scene duration="4s">
+    <world sun="-1.2 0.9 1" sunlight="#ffd9b8" background="sky:dawn-hills" sky-turn="{t*8}" camera="0 1.5 6" look="0 1.9 0" fov="52" style="position: absolute; inset: 0px">
+      <mesh shape="sphere" size="1.9" pos="0 2.4 0" turn="0 {t*30} 0" texture="planet:mars"/>
+      <mesh shape="sphere" size="0.45" pos="{1.5*cos(t*0.7)} {2.9 + 0.2*sin(t)} {1.5*sin(t*0.7)}" texture="planet:moon"/>
+    </world>
+    <h1 style="position: absolute; left: 90px; top: 190px; width: 900px; margin: 0px; color: white; font: 700 104px/1.1 Inter; text-align: center; text-shadow: 0px 4px 24px rgba(0,0,0,0.55)">Next stop, Mars</h1>
+  </scene>
+  <scene duration="4s">
+    <world light="space" sun="-2 0.6 1.2" camera="0 0 6" look="0 0 0" fov="40" style="position: absolute; inset: 0px">
+      <mesh shape="sphere" size="2.4" pos="0 -0.2 0" turn="0 {20+t*25} 0" texture="planet:earth"/>
+      <mesh shape="sphere" size="2.52" pos="0 -0.2 0" color="#5b9dff" air="0.05"/>
+    </world>
+    <h1 style="position: absolute; left: 90px; top: 190px; width: 900px; margin: 0px; color: white; font: 700 104px/1.1 Inter; text-align: center">and home again</h1>
+  </scene>
+</film>
