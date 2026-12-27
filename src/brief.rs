@@ -696,15 +696,15 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let accent = hues[1..].iter().find(|x| **x != ink).cloned().unwrap_or(ink.clone());
     let opens = words.len() == 1 && plain(&words[0]) != plain(&brand) && crate::asked::opens(text, &words[0]);
     let told_close = if opens && brand.is_empty() { crate::asked::closing(&part) } else { None };
-    let opening = opens && (!brand.is_empty() || told_close.is_some());
+    let price = told_close.as_ref().and_then(|x| x.1.clone());
     let brand = if brand.is_empty() && words.is_empty() { "Your name".to_string() } else { brand };
     let has = |x: &String| plain(x).contains(&plain(&brand));
     let told = words.last().and_then(|l| l.split_once(['.', ':', '!'])).filter(|(a, b)| words.len() > 1 && plain(a) == plain(&brand) && b.trim().chars().count() > 2).map(|(a, b)| (a.trim().to_string(), b.trim().to_string()));
     let n = words.len();
     let (title, tag, body): (String, Option<String>, Vec<String>) = match n {
         0 => (brand.clone(), None, vec![]),
-        1 if opening => {
-            let (title, tag) = told_close.unwrap_or_else(|| (brand.clone(), None));
+        1 if opens => {
+            let (title, tag) = told_close.unwrap_or_else(|| (if brand.is_empty() { words[0].clone() } else { brand.clone() }, None));
             (title, tag, words.clone())
         }
         1 => (words[0].clone(), None, vec![]),
@@ -716,9 +716,11 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     };
     let close = (dur * 0.24).clamp(2.4, 3.4);
     let main = dur - close;
-    let held = if opening { main.min(3.0) } else { main };
-    let quiet = main - if body.is_empty() { 0.0 } else { held };
-    let silent = if quiet > 5.0 { format!("  {:.1}–{main:.1} s has no words ({quiet:.1} of {dur} s): add lines, like `Words: \"First\" \"Second\"`\n", main - quiet) } else { String::new() };
+    let silent = match (opens, body.first()) {
+        (true, Some(q)) if main > 5.0 => format!("  \"{q}\" stands for {main:.1} of {dur} s: the middle needs a second thought, a number or a picture that changes (`Words: \"First\" \"Second\"`)\n"),
+        (false, None) if main > 5.0 => format!("  0.0–{main:.1} s has no words ({main:.1} of {dur} s): add lines, like `Words: \"First\" \"Second\"`\n"),
+        _ => String::new(),
+    };
     let apps = crate::asked::apps(text, pick);
     let free = crate::zones::talk(w, h, &apps).filter(|_| !apps.is_empty());
     let goes = free.map_or(String::new(), |_| format!(" for=\"{}\"", apps.join(" ")));
@@ -789,17 +791,21 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
         (b.height() - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
     }));
     let mut plan = String::new();
-    let slot = if body.is_empty() { main } else { held / body.len() as f64 };
+    let slot = if body.is_empty() { main } else { main / body.len() as f64 };
     for (i, word) in body.iter().enumerate() {
         let (from, to) = (i as f64 * slot, (i + 1) as f64 * slot);
         let when = if i == 0 { String::new() } else { format!(" at=\"#words{i} leaves\" style=\"animation: rise 0.28s soft both\"") };
         let id = format!(" id=\"words{}\"", i + 1);
         plot.causes.extend((i > 0).then(|| (format!("#words{i} leaves"), format!("{from:.1}s"))));
-        let gone = if i + 1 == body.len() && held >= main { String::new() } else { format!(" until=\"{to:.1}s\"") };
+        let gone = if i + 1 == body.len() { String::new() } else { format!(" until=\"{to:.1}s\"") };
         film += &format!("    <h1{id} class=\"word\" fit=\"{}\"{when}{gone}>{}</h1>\n", if free.is_some() { 3 } else { 2 }, safe(word));
         plan += &format!("  {from:>4.1}–{to:.1} s  \"{word}\"\n");
     }
-    film += &format!("  </scene>\n  <scene id=\"close\" duration=\"{close:.1}s\" enter=\"{}\"{inside}>\n    <ending name=\"{}\"{} font=\"film\" style=\"font-size: {named_size}px\">\n{}    </ending>\n  </scene>\n</film>\n", if found.is_some() { "open #stage 0.6s" } else { "wipe 0.6s" }, safe(&title), tag.as_ref().map_or(String::new(), |t| format!(" line=\"{}\"", safe(t))), found.map_or(String::new(), |(_, name)| format!("      <svg viewBox=\"0 0 100 100\" style=\"width: {mark}\"><thing name=\"{name}\" x=\"50\" y=\"50\" size=\"100\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\"/></svg>\n")));
+    let apart = price.filter(|_| free.is_none()).map(|p| {
+        let size = (named_size * 0.7).max(w.min(h) * 0.055).round();
+        format!("    <p class=\"word\" style=\"top: {:.0}px; height: {:.0}px; font-size: {size}px; font-weight: 700; animation: rise 0.4s soft 0.6s both\">{}</p>\n", h * 0.8, size * 1.3, safe(&p))
+    });
+    film += &format!("  </scene>\n  <scene id=\"close\" duration=\"{close:.1}s\" enter=\"{}\"{inside}>\n    <ending name=\"{}\"{} font=\"film\" style=\"font-size: {named_size}px\">\n{}    </ending>\n{}  </scene>\n</film>\n", if found.is_some() { "open #stage 0.6s" } else { "wipe 0.6s" }, safe(&title), tag.as_ref().filter(|_| apart.is_none()).map_or(String::new(), |t| format!(" line=\"{}\"", safe(t))), found.map_or(String::new(), |(_, name)| format!("      <svg viewBox=\"0 0 100 100\" style=\"width: {mark}\"><thing name=\"{name}\" x=\"50\" y=\"50\" size=\"100\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\"/></svg>\n")), apart.clone().unwrap_or_default());
     plan += &format!("  {main:>4.1}–{dur:.1} s  the close: \"{title}\"{}\n", tag.as_ref().map_or(String::new(), |t| format!(" with \"{t}\" under it")));
     plan += &silent;
     let drawn = found.map_or(String::new(), |(_, name)| format!(" It holds a drawn {name} from the library (postyframes things): keep it, change it or use another"));

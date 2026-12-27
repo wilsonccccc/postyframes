@@ -17667,8 +17667,9 @@ fn the_words_a_brief_opens_with_do_not_become_the_close() {
     };
     let mug = "A 20 second advert in 9:16 for the Tidemug, a travel mug. It opens with the question \"Cold tea again?\". It holds 57 °C for 6 hours. It ends with the price, 49 euros, and the address tidemug.example.\n";
     let (code, said) = start(mug);
-    assert!(code == 0 && said.contains("0.0–3.0 s  \"Cold tea again?\"") && said.contains("the close: \"tidemug.example\" with \"49 euros\" under it"), "{said}");
-    assert!(said.contains("3.0–16.6 s has no words (13.6 of 20 s)") && !said.contains("the last text as the close"), "{said}");
+    assert!(code == 0 && said.contains("0.0–16.6 s  \"Cold tea again?\"") && said.contains("the close: \"tidemug.example\" with \"49 euros\" under it"), "{said}");
+    assert!(said.contains("\"Cold tea again?\" stands for 16.6 of 20 s: the middle needs a second thought") && !said.contains("has no words") && !said.contains("the last text as the close"), "{said}");
+    assert!(std::fs::read_to_string(&f).unwrap().contains("font-size: 75px; font-weight: 700; animation: rise 0.4s soft 0.6s both\">49 euros</p>"));
     let (code, checked) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 0, "{checked}");
     let (_, said) = start(&format!("Brand: Tidemug\n{mug}"));
@@ -17680,6 +17681,8 @@ fn the_words_a_brief_opens_with_do_not_become_the_close() {
     assert!(said.contains("the close: \"Cold tea again?\"") && !said.contains("Your name\""), "{said}");
     let (_, said) = start("A 20 second advert. It ends with \"Cold tea no more\".\n");
     assert!(said.contains("the close: \"Cold tea no more\"") && said.contains("0.0–16.6 s has no words (16.6 of 20 s)"), "{said}");
+    let (_, said) = start("A 20 second advert for the Tidemug. It opens with the question \"Cold tea again?\". Then \"Hot for six hours\".\n");
+    assert!(!said.contains("0.0–16.6 s") && !said.contains("stands for") && said.contains("\"Cold tea again?\""), "{said}");
     let (_, said) = start("A 9 second advert. Words: \"One\" \"Two\" \"Harbor\"\n");
     assert!(!said.contains("has no words"), "{said}");
     let _ = std::fs::remove_dir_all(d);
