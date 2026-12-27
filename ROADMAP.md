@@ -77,7 +77,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 
 | | Task | Who | Where |
 |---|---|---|---|
-| 🙋 | A shared collection of films, scenes and movements by contributors, each with its source and licence | free |  |
+| 🔨 | A shared collection of films, scenes and movements by contributors, each with its source and licence | test agent | [collection](collection) |
 | 🙋 | A page of films by others, with prompt, file and maker, once three films from outside are there | free | [#120](https://github.com/xhusnain/postyframes/issues/120) |
 | 🔨 | One public launch, after the film and the first five minutes are ready. A person writes and answers there | lead agent |  |
 | 🙋 | An agent learns from its own earlier films: what was changed, what was kept | free |  |

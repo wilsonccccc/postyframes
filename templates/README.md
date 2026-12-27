@@ -10,6 +10,8 @@ postyframes render film.html -o film.mp4
 
 See them play, with a list of what you can change: https://postyframes.inposty.com/templates
 
+Single scenes and movements to put into your own film: [collection](../collection).
+
 | Template | What it is | Size |
 |---|---|---|
 | [Planet reveal](planet-reveal) | A planet comes out of the dark, gets its name and one astonishing fact, for a children's space channel. | 1920x1080, 10.6 s |
