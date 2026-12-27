@@ -1,0 +1,28 @@
+<scene id="postcard" class="postcard" duration="4s">
+  <style>
+    .postcard { --paper: #fff6e4; --ink: #1d2b45; --mark: #d8432b; --ground: #2f6f73; background: var(--ground); padding: 0px; display: block }
+    .postcard .card { position: absolute; left: calc(50vw - 45fu); top: calc(50vh - 75fu); width: 90fu; height: 150fu; border-radius: 2fu; background: var(--paper); color: var(--ink); box-shadow: 0px 2fu 5fu rgba(0,0,0,0.3); transform: rotate(-2deg); animation: arrive 0.7s both }
+    [data-shape="square"] .postcard .card, [data-shape="wide"] .postcard .card { height: 88fu; top: calc(50vh - 44fu) }
+    .postcard .view { position: absolute; left: 4fu; top: 4fu; width: 82fu; height: 74fu }
+    [data-shape="square"] .postcard .view, [data-shape="wide"] .postcard .view { height: 30fu }
+    .postcard h1 { position: absolute; left: 6fu; bottom: 24fu; width: 80fu; margin: 0px; font-size: 16.5fu; line-height: 1; letter-spacing: -0.02em }
+    .postcard .from { position: absolute; left: 6fu; bottom: 8fu; margin: 0px; font-size: 8fu; font-weight: 600 }
+    [data-shape="square"] .postcard h1, [data-shape="wide"] .postcard h1 { font-size: 13fu; bottom: 17fu; width: 82fu }
+    [data-shape="square"] .postcard .from, [data-shape="wide"] .postcard .from { font-size: 6fu; bottom: 6fu }
+    .postcard .stamp { position: absolute; right: 5fu; bottom: 5fu; width: 15fu; height: 18fu; animation: press 0.35s 1.1s both }
+    @keyframes arrive { from { transform: translateY(20fu) rotate(7deg) } to { transform: translateY(0fu) rotate(-2deg) } }
+    @keyframes press { 0% { opacity: 0; transform: scale(1.7) rotate(14deg) } 70% { opacity: 1; transform: scale(0.94) rotate(4deg) } 100% { opacity: 1; transform: scale(1) rotate(4deg) } }
+  </style>
+  <div id="card" class="card">
+    <svg id="view" class="view" viewBox="0 0 410 370" preserveAspectRatio="xMidYMax slice">
+      <rect width="410" height="370" fill="#ffc46b"/>
+      <circle id="sun" cx="290" cy="{250 - 60*min(1, t/3.4)}" r="62" fill="#d8432b"/>
+      <path d="M0 252h410v118h-410z" fill="#2f6f73"/>
+      <path d="M0 286q34 -14 68 0t68 0t68 0t68 0t68 0t70 0v84h-410z" fill="#1d4e58"/>
+      <g id="boat" transform="translate({40 + 34*t} {4*sin(t*2)})"><path d="M0 268h110l-20 34h-70z" fill="#fff6e4"/><path d="M54 262v-110l52 98z" fill="#fff6e4"/><path d="M48 262v-86l-38 74z" fill="#ffd98a"/></g>
+    </svg>
+    <h1 id="message">Wish you were here</h1>
+    <p id="from" class="from">Yours, Nora</p>
+    <svg id="stamp" class="stamp" viewBox="0 0 100 120"><rect x="2" y="2" width="96" height="116" rx="6" fill="#d8432b"/><rect x="11" y="11" width="78" height="98" fill="#ffd98a"/><circle cx="50" cy="50" r="19" fill="#d8432b"/><path d="M11 82q20 -14 39 0t39 0v27h-78z" fill="#2f6f73"/></svg>
+  </div>
+</scene>

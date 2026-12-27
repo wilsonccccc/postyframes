@@ -145,6 +145,8 @@ Put a picture of the whole film (`postyframes sheet film.html`) into the pull re
 
 Please do not draw new 3D objects: thousands of free ones can be fetched. Search with `postyframes things 3d <word>`.
 
+Something smaller? One scene or one movement goes into [`collection/`](collection), with its source and licence. The rules stand in its README.
+
 ## How your pull request is handled
 
 GitHub runs the tests on Linux, macOS and Windows. The maintainer reads every line, builds it, looks at the pictures and may add small fixes on top. Your commits stay yours. Only the maintainer merges.

@@ -1,0 +1,13 @@
+{
+  "name": "Deal the cards",
+  "kind": "movement",
+  "for": "Cards fly in from the sides one after another and stay a little crooked. For three offers, reasons or dates.",
+  "by": "[xhusnain](https://github.com/xhusnain)",
+  "source": "made for this collection",
+  "licence": "Apache-2.0",
+  "engine": "0.9.38",
+  "change": {
+    "class=\"deal\"": "put it on each card; the cards are the first children of their scene",
+    "--lean, --from, animation-delay": "how crooked, from which side, when"
+  }
+}
