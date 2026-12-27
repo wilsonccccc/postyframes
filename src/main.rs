@@ -136,6 +136,7 @@ mod turn;
 mod vector;
 mod voice;
 mod music;
+mod skies;
 mod model;
 mod objects;
 mod wish;
@@ -267,7 +268,7 @@ Several machines
   join    film.pack *.part -o film.mp4      put the parts together. It names what is missing; --fill draws that here
 
 Set up
-  fetch   voice fr | music | fonts ja | object forklift
+  fetch   voice fr | music | fonts ja | object forklift | sky dusk | planet mars
                                     download once what voices, music, a language or a 3D object need, for films made later without
                                     network. fetch voice en: English, about 2400 MB (a film with the default voice: 1300 MB); fr, de,
                                     es, it, pt or nl: about 1100 MB for all six together; without a name, all. object with -o assets: into the film's folder.
@@ -1037,7 +1038,7 @@ fn owed(film: &Film) {
 }
 
 fn beside(film: &Film, out: &str) -> Option<String> {
-    if !film.credits.iter().any(|c| c.contains("3D model")) {
+    if !film.credits.iter().any(|c| c.contains("3D model") || c.starts_with("Sky picture") || c.starts_with("Planet picture")) {
         return None;
     }
     let to = Path::new(out).with_extension("credits.txt");
@@ -1378,6 +1379,10 @@ fn run() -> Result<bool, String> {
     }
     if command == "things" {
         let mut asked: Vec<String> = std::env::args().skip(2).collect();
+        if asked.first().is_some_and(|a| ["sky", "skies", "planet", "planets"].iter().any(|k| a.eq_ignore_ascii_case(k))) {
+            println!("{}", skies::list());
+            return Ok(true);
+        }
         if asked.first().is_some_and(|a| a.eq_ignore_ascii_case("3d")) {
             asked.remove(0);
             let all = things::solids();
@@ -1493,7 +1498,9 @@ fn run() -> Result<bool, String> {
             Some("music") => music::fetch(&a.files[1..])?,
             Some("font" | "fonts") => fonts::fetch(&a.files[1..])?,
             Some("object" | "objects") => objects::fetch(&a.files[1..], a.out.as_deref())?,
-            _ => return Err("fetch what? postyframes fetch voice (all), postyframes fetch voice fr de, postyframes fetch music, postyframes fetch fonts ja, or postyframes fetch object forklift. PF_STORE sets the folder".into()),
+            Some("sky" | "skies") => skies::fetch(false, &a.files[1..], a.out.as_deref())?,
+            Some("planet" | "planets") => skies::fetch(true, &a.files[1..], a.out.as_deref())?,
+            _ => return Err("fetch what? postyframes fetch voice (all), postyframes fetch voice fr de, postyframes fetch music, postyframes fetch fonts ja, postyframes fetch object forklift, postyframes fetch sky dusk, or postyframes fetch planet mars. PF_STORE sets the folder".into()),
         };
         println!("{said}");
         return Ok(true);

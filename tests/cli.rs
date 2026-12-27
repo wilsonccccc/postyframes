@@ -18225,3 +18225,100 @@ fn brief_says_the_length_it_compared() {
     assert!(!text.contains("ok     length"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_sky_picture_lies_all_around_a_world_and_turns() {
+    let d = temp("sky-around");
+    let (f, p) = (d.join("f.html"), d.join("p.png"));
+    image::RgbImage::from_fn(512, 256, |x, y| image::Rgb(if y > 128 { [30, 160, 40] } else if (128..384).contains(&x) { [200, 30, 30] } else { [20, 40, 210] })).save(d.join("pano.png")).unwrap();
+    let film = |turn: &str| format!("<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"1s\"><world background=\"sky:pano.png\" {turn} camera=\"0 1 5\" look=\"0 1 0\" fov=\"40\" style=\"position: absolute; inset: 0px\"><mesh shape=\"sphere\" size=\"0.2\" pos=\"0 1 0\"/></world></scene></film>");
+    let colour = |turn: &str, at: (u32, u32)| {
+        std::fs::write(&f, film(turn)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&p).unwrap().to_rgb8().get_pixel(at.0, at.1).0
+    };
+    let [r, g, b] = colour("", (100, 20));
+    assert!(r > 170 && g < 60 && b < 60, "ahead is the middle of the picture: {r} {g} {b}");
+    let [r, g, b] = colour("", (100, 190));
+    assert!(g > 130 && r < 70 && b < 70, "below is the lower half: {r} {g} {b}");
+    let [r, _, b] = colour("sky-turn=\"180\"", (100, 20));
+    assert!(b > 180 && r < 60, "turned, the back of the picture is ahead: {r} {b}");
+}
+
+#[test]
+fn a_sky_or_planet_that_is_missing_or_unknown_is_explained() {
+    let d = temp("sky-missing");
+    let (f, store) = (d.join("f.html"), d.join("store"));
+    let said = |world: &str| {
+        std::fs::write(&f, format!("<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"1s\">{world}</scene></film>")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["check", f.to_str().unwrap()]).env("PF_STORE", &store).output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr))
+    };
+    for (world, words) in [
+        ("<world background=\"sky:dusk\"><mesh shape=\"box\"/></world>", "postyframes fetch sky dusk"),
+        ("<world><mesh shape=\"sphere\" texture=\"planet:mars\"/></world>", "postyframes fetch planet mars"),
+        ("<world background=\"sky:moonrise\"><mesh shape=\"box\"/></world>", "there is no sky called \"moonrise\""),
+        ("<world><mesh shape=\"sphere\" texture=\"planet:pluto\"/></world>", "earth, moon, mars, jupiter"),
+    ] {
+        let (code, text) = said(world);
+        assert!(code == 1 && text.contains(words), "{words}: {text}");
+    }
+    let (code, text) = run(&["things", "sky"]);
+    assert!(code == 0 && text.contains("sky:dusk") && text.contains("planet:mars") && text.contains("polyhaven.com/a/"), "{text}");
+}
+
+#[test]
+fn a_mood_turns_a_sky_picture_without_showing_it_twice() {
+    let d = temp("sky-mood");
+    let (f, p) = (d.join("f.html"), d.join("p.png"));
+    image::RgbImage::from_fn(512, 256, |x, _| image::Rgb(if (128..384).contains(&x) { [200, 30, 30] } else { [20, 40, 210] })).save(d.join("pano.png")).unwrap();
+    std::fs::write(&f, "<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"2s\"><world background=\"sky:pano.png\" camera=\"0 1 5\" look=\"0 1 0\" fov=\"40\" style=\"position: absolute; inset: 0px\"><mesh shape=\"sphere\" size=\"0.2\" pos=\"0 1 0\"/><mood at=\"0s\" over=\"2s\" sky-turn=\"180\"/></world></scene></film>").unwrap();
+    let ahead = |at: &str| {
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&p).unwrap().to_rgb8().get_pixel(100, 20).0
+    };
+    let [r, _, b] = ahead("0.4");
+    assert!(r > 170 && b < 60, "{r} {b}");
+    let [r, _, b] = ahead("1.6");
+    assert!(b > 180 && r < 60, "{r} {b}");
+}
+
+#[test]
+fn a_planet_named_by_data_is_drawn_credited_and_goes_along_in_a_pack() {
+    let d = temp("planet-pack");
+    let (f, p, store, out) = (d.join("f.html"), d.join("p.png"), d.join("store"), d.join("out"));
+    std::fs::create_dir_all(store.join("skies")).unwrap();
+    let mut picture = std::io::Cursor::new(vec![]);
+    image::RgbImage::from_pixel(64, 32, image::Rgb([20, 220, 40])).write_to(&mut picture, image::ImageFormat::Png).unwrap();
+    let mut picture = picture.into_inner();
+    picture.resize(972896, 0);
+    std::fs::write(store.join("skies/planet-mars.jpg"), picture).unwrap();
+    std::fs::write(&f, "<film width=\"200\" height=\"200\" fps=\"30\"><scene duration=\"1s\"><script>emit(`<world camera=\"0 0 5\" look=\"0 0 0\" fov=\"40\" style=\"position: absolute; inset: 0px\"><mesh shape=\"sphere\" size=\"2\" texture=\"{{which}}\"/></world>`);</script></scene></film>").unwrap();
+    let go = |args: &[&str], store: &std::path::Path| {
+        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env("PF_STORE", store).output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).to_string())
+    };
+    let green = |film: &std::path::Path, store: &std::path::Path| {
+        let (fine, text) = go(&["still", film.to_str().unwrap(), "--at", "0.5", "--set", "which=planet:mars", "-o", p.to_str().unwrap()], store);
+        assert!(fine, "{text}");
+        let [r, g, b] = image::open(&p).unwrap().to_rgb8().get_pixel(100, 100).0;
+        assert!(g > 60 && r < g / 2 && b < g / 2, "{r} {g} {b}");
+    };
+    green(&f, &store);
+    let (fine, text) = go(&["check", f.to_str().unwrap(), "--set", "which=planet:mars"], &store);
+    assert!(fine && text.contains("Planet picture \"mars\": NASA"), "{text}");
+    let packed = d.join("f.pack");
+    let (fine, text) = go(&["pack", f.to_str().unwrap(), "--set", "which=planet:mars", "-o", packed.to_str().unwrap()], &store);
+    assert!(fine, "{text}");
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&packed).unwrap()).unwrap();
+    for i in 0..zip.len() {
+        let mut inside = zip.by_index(i).unwrap();
+        let to = out.join(inside.name());
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::io::copy(&mut inside, &mut std::fs::File::create(to).unwrap()).unwrap();
+    }
+    assert!(out.join("assets/planet-mars.jpg").is_file());
+    green(&out.join("postyframes-film.html"), &d.join("empty"));
+}

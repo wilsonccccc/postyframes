@@ -53,6 +53,7 @@ mod lottie;
 mod memo;
 mod midway;
 mod music;
+mod skies;
 mod moves;
 mod note;
 mod parts;
