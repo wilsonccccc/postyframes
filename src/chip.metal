@@ -202,7 +202,6 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             return float3(0.66f + h * 0.46f + hair(q * 120.0f, b, 120.0f) * 0.07f + cloud(q * 3.0f, 3, b * 3.0f) * 0.08f);
         }
         case 11: { return float3(0.94f + cloud(q * 2.2f, 3, b * 2.2f) * 0.24f + hair(q * 110.0f, b, 110.0f) * 0.07f); }
-        case 12: { return float3(0.98f + cloud(q * float3(1.2f, 2.6f, 1.2f), 3, b * 2.6f) * 0.1f); }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
             float v = 0.92f + big * 0.5f + sin(q.y * 9.0f + big * 4.0f) * fine(b, 3.0f) * 0.06f;
@@ -239,7 +238,6 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         case 9: return cloud(q * 2.2f, 4, b * 2.2f) * 0.07f;
         case 10: { return stitch(q, n) * fine(b, 36.0f) * 0.012f; }
         case 11: { return hair(q * 70.0f, b, 70.0f) * 0.0006f; }
-        case 12: { return cloud(q * float3(1.2f, 2.6f, 1.2f), 3, b * 2.6f) * 0.11f; }
         default: return 0.0f;
     }
 }
@@ -782,10 +780,9 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             base += (float3(0.9f, 0.93f, 0.97f) - base) * c;
         }
         n = unit(n - (t1 * s1 + t2 * s2));
-        if (th.skin >= 11) {
+        if (th.skin == 11) {
             float r = 1.0f - min(abs(dot(n, view)), 1.0f);
-            float3 e = th.skin == 11 ? float3(0.5f, 1.9f, 0.05f) : float3(0.8f, 0.9f, 0.1f);
-            base = clamp(base * (e.x + e.y * r * r) + e.z * r * r, 0.0f, 1.0f);
+            base = clamp(base * (0.5f + 1.9f * r * r) + 0.05f * r * r, 0.0f, 1.0f);
         }
         if (th.flags & WOOD) {
             uint i = th.skin == 0 ? th.along : 2;

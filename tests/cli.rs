@@ -3058,7 +3058,7 @@ fn surfaces_shapes_and_flames_draw() {
     };
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040"/>"##), "0.5", 160, 160);
     let plain = spread("plain");
-    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "silk"] {
+    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040" surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > plain + 0.4, "{s} should have a pattern: {} against {plain}", spread(s));
     }
@@ -3087,6 +3087,10 @@ fn velvet_glows_at_its_edge_and_knit_has_rows_of_stitches() {
     let img = image::open(d.join("plain-0.5.png")).unwrap().to_rgb8();
     let left = (0..160).find(|x| img.get_pixel(*x, 160)[2] > 40).unwrap();
     let edge = |name: &str| light(name, left + 4..left + 9, 150..170) / light(name, 150..170, 150..170);
+    let silk = d.join("silk.html");
+    std::fs::write(&silk, r##"<film width="320" height="320" fps="10"><scene duration="1s"><world><mesh shape="sphere" surface="silk"/></world></scene></film>"##).unwrap();
+    let (code, said) = run(&["check", silk.to_str().unwrap()]);
+    assert!(code != 0 && said.contains("surface") && said.contains("silk"), "{code} {said}");
     assert!(edge("velvet") > edge("plain") * 1.4, "velvet {} plain {}", edge("velvet"), edge("plain"));
     world_pixel(&d, "knit", &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#c0b0a0" surface="knit" grain="3"/>"##), "0.5", 160, 160);
     let rows: Vec<f64> = (100..220).map(|y| light("knit", 158..162, y..y + 1)).collect();
@@ -3115,7 +3119,7 @@ fn a_body_joins_its_cuts_into_one_shape() {
     };
     let block = r##"<mesh shape="body" cuts="-1 2 2, 1 2 2" round="0" color="#a87040""##;
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}{block}/>"##), "0.5", 160, 160);
-    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "silk"] {
+    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}{block} surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > spread("plain") + 0.4, "{s} should have a pattern: {}", spread(s));
     }
@@ -7804,7 +7808,7 @@ fn eight_pixels_at_once_give_the_same_picture_as_one_by_one() {
     let films = [
         ("first", row(&["wood", "planks", "stone", "marble", "brushed"], r#"light="day""#, "")),
         ("second", row(&["crust", "brick", "grass", "fabric", "rock"], r#"light="golden" haze="14""#, "")),
-        ("cloths", row(&["knit", "velvet", "silk"], r#"light="soft""#, "")),
+        ("cloths", row(&["knit", "velvet"], r#"light="soft""#, "")),
         ("lamps", row(&["wood", "stone"], r#"light="night""#, r##"<light pos="0 4 2" to="0.6 0 0" cone="36" power="2" reach="9"/><light pos="1.5 1.4 0.6" color="#ffb060" reach="5"/><flame pos="-1.6 0.3 1.6" size="0.5"/><mesh shape="torus" size="0.9" pos="1.8 0.5 1.2" color="#d8b040" metal="1" shine="0.8"/>"##)),
         ("peak", r##"<world light="soft" camera="0 3 12" look="0 1.5 0" style="position:absolute; inset:0px"><mesh shape="mountain" size="9 4 9" color="#7d7468" snow="0.5"/></world>"##.to_string()),
     ];
@@ -18354,7 +18358,7 @@ fn a_coat_of_cloth_shines_like_the_same_cloth_on_a_shape() {
         world_pixel(&d, name, &format!(r##"light="studio" {FULL}<mesh id="b" shape="sphere" size="2" color="#8a1030"/><coat on="b" color="#8a1030" {more} at="0s" over="0.1s"/>"##), "0.5", 160, 160);
         std::fs::read(d.join(format!("{name}-0.5.png"))).unwrap()
     };
-    for (surface, shine) in [("knit", "0.05"), ("velvet", "0.05"), ("silk", "0.5"), ("fabric", "0.35")] {
+    for (surface, shine) in [("knit", "0.05"), ("velvet", "0.05"), ("fabric", "0.35")] {
         let plain = coat("default", &format!("surface=\"{surface}\""));
         assert!(plain == coat("said", &format!("surface=\"{surface}\" shine=\"{shine}\"")), "a coat of {surface} does not have shine {shine}");
         assert!(plain != coat("other", &format!("surface=\"{surface}\" shine=\"0.9\"")), "shine does nothing on a coat of {surface}");

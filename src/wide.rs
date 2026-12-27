@@ -394,7 +394,6 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             [0.66 + h * 0.46 + fuzz * 0.07 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.08; 3]
         }
         Skin::Velvet => [0.94 + fog(times(q, [2.2; 3]), 3, b * 2.2) * 0.24 + hair(times(q, [110.0; 3]), 110.0) * 0.07; 3],
-        Skin::Silk => [0.98 + fog(times(q, [1.2, 2.6, 1.2]), 3, b * 2.6) * 0.1; 3],
     }
 }
 
@@ -450,7 +449,6 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Rock => cloud(s, times(q, [2.2; 3]), 4, b * 2.2, held) * 0.07,
         Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
         Skin::Velvet => hair(times(q, [70.0; 3]), 70.0, 0.0006),
-        Skin::Silk => cloud(s, times(q, [1.2, 2.6, 1.2]), 3, b * 2.6, held) * 0.11,
     }
 }
 
@@ -890,14 +888,9 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             let bent = norm(s, sub(n, add(mul(t1, s1), mul(t2, s2))));
             n = bent;
             across = sf.along().map(|i| cross(n, add(mul(t1, o1[i]), mul(t2, o2[i]))));
-            let edge = match sf.skin {
-                Skin::Velvet => Some((0.5, 1.9, 0.05)),
-                Skin::Silk => Some((0.8, 0.9, 0.1)),
-                _ => None,
-            };
-            if let Some((least, more, white)) = edge {
+            if sf.skin == Skin::Velvet {
                 let r = 1.0 - dot(n, toward).abs().min(1.0);
-                base = three!(c, hold(base[c] * (least + more * r * r) + white * r * r, 0.0, 1.0));
+                base = three!(c, hold(base[c] * (0.5 + 1.9 * r * r) + 0.05 * r * r, 0.0, 1.0));
             }
         }
     }
