@@ -17635,3 +17635,23 @@ fn brief_reads_a_drop_of_water_as_the_drop_and_leaves_the_order_for_the_video_al
     assert!(low.contains("falls or drops: \"then a drop of 30%") && low.contains("falls or drops: \"we watch the fall of the leaves") && low.contains("spins: \"the coin makes a spin"), "{said}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_number_pattern_that_is_not_understood_is_said() {
+    let d = temp("pattern");
+    let f = d.join("f.html");
+    let file = f.to_str().unwrap();
+    std::fs::write(d.join("prices.json"), r#"{"pro":{"monthly":1840}}"#).unwrap();
+    let warned = |form: &str| {
+        std::fs::write(&f, PRICED.replace(r##"as="$0""##, &format!("as=\"{form}\""))).unwrap();
+        run(&["check", file]).1.lines().filter(|l| l.contains("warning") && l.contains("is not a pattern")).collect::<Vec<_>>().join("\n")
+    };
+    for form in ["#.##0", "#,##0", "0 000", "0'000", "0.000.000", "0.##"] {
+        let said = warned(form);
+        assert!(said.contains(&format!("as=\"{form}\"")) && said.contains("as=\"0,000\"") && said.contains("as=\"0.000,00\""), "{form}: {said}");
+    }
+    for form in ["0", "$0", "0,000", "0.00", "0.000,00", "$0,000.00", "#0", "0%", "0 MWh", "0 of 100", "No. 0"] {
+        assert_eq!(warned(form), "", "{form}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
