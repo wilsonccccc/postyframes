@@ -658,13 +658,17 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let (left, top, wide, high) = free.map_or((edge, top, w - 2.0 * edge, high), |b| (b.x0.round(), b.y0.round(), b.width().round(), high));
     let (stage_top, stage_high) = ((top + high + h * 0.03).round(), (h - (top + high + h * 0.03) - edge).round());
     let safe = |x: &str| x.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
-    let seen = line("seen").to_lowercase();
+    let head = part.lines().filter(|l| l.starts_with('#') || l.to_lowercase().contains("purpose")).collect::<Vec<_>>().join(" ");
+    let shown = crate::plot::viewed(&line("seen"), &head);
+    let seen = shown.to_lowercase();
     let at_word = |name: &str| {
         [format!("{name}es"), format!("{name}s"), name.to_string()].iter().filter_map(|n| seen.match_indices(n.as_str()).find(|(i, _)| !seen[..*i].ends_with(char::is_alphabetic) && !seen[i + n.len()..].starts_with(char::is_alphabetic)).map(|x| x.0)).min()
     };
     let all = crate::things::all();
-    let found = all.iter().filter_map(|t| at_word(t.0).map(|i| (i, t.0))).min().or_else(|| all.iter().filter_map(|t| t.1.split_whitespace().filter(|w| w.len() > 3).filter_map(|w| at_word(w)).min().map(|i| (i, t.0))).min());
-    let meant = crate::meant::main(&part, &line("seen")).flatten();
+    let naming = crate::meant::naming(&line("seen"));
+    let related = |k: &str| at_word(k).filter(|_| [String::new(), "s".into(), "es".into()].iter().any(|e| naming.contains(&format!("{k}{e}"))));
+    let found = all.iter().filter_map(|t| at_word(t.0).map(|i| (i, t.0))).min().or_else(|| all.iter().filter_map(|t| t.1.split_whitespace().filter(|w| w.len() > 3).filter_map(|w| related(w)).min().map(|i| (i, t.0))).min());
+    let (meant, boxless) = crate::meant::main(&part, &line("seen")).flatten().speaker(&line("seen"));
     let named = found.filter(|f| at_word(f.1).is_some()).map(|f| f.1);
     let gone = meant.not_drawn(found.map(|f| f.1));
     let blank = gone && named.is_none();
@@ -676,7 +680,7 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let other = if main_hue == other { accent.clone() } else { other };
     let object = found.map_or_else(|| if blank { meant.flat(w, stage_high, &main_hue) } else { String::new() }, |(_, name)| format!("      <thing name=\"{name}\" id=\"{name}\" x=\"{}\" y=\"{}\" size=\"{size}\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\" style=\"animation: zoom 0.9s overshoot both, float 3s ease-in-out 0.9s infinite alternate\"/>\n", (w / 2.0).round(), (stage_high / 2.0).round()));
     let above = seen.replace("from above", "").contains(" above ");
-    let build = |high: f64| if blank { None } else { crate::plot::flat(&line("seen"), (w, high), main, &format!("#{main_hue} #{other} #fff8ee #{dark}"), &dark, if light(&ground) > 0.6 { &dark } else { "ffffff" }, beside.then_some(h * 0.02)) };
+    let build = |high: f64| if blank { None } else { crate::plot::flat(&shown, (w, high), main, &format!("#{main_hue} #{other} #fff8ee #{dark}"), &dark, if light(&ground) > 0.6 { &dark } else { "ffffff" }, beside.then_some(h * 0.02)) };
     let sinks = |p: &crate::plot::Plot| !(p.falls.is_empty() || body.is_empty() || above);
     let flat = build(stage_high);
     let (flat, stage_high) = match free.filter(|_| flat.as_ref().is_some_and(|f| sinks(&f.plot))) {
@@ -726,7 +730,7 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
         (film, said, plot)
     } else {
         let shown = film.contains(&format!("<thing name=\"{}\"", meant.id));
-        (film, said + &stays + &meant.swapped(named.filter(|_| gone && !shown)), plot)
+        (film, said + &stays + &meant.swapped(named.filter(|_| gone && !shown)) + &boxless, plot)
     })
 }
 
