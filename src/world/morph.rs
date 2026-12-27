@@ -902,7 +902,12 @@ impl World {
                     return Err(format!("<coat> needs color or surface, what the thing is covered with: {like}"));
                 }
                 let mat = Mat { metal: rate("metal")?.unwrap_or(0.0), glow: g("glow").is_some(), ..Mat::plain(base.unwrap_or([0.8, 0.8, 0.8])) };
-                let shine = rate("shine")?.unwrap_or(if mat.metal > 0.0 { 0.85 } else { 0.35 });
+                let shine = rate("shine")?.unwrap_or(match kind {
+                    Some(Skin::Knit | Skin::Velvet) => 0.05,
+                    Some(Skin::Silk) => 0.5,
+                    _ if mat.metal > 0.0 => 0.85,
+                    _ => 0.35,
+                });
                 for k in &who {
                     let (a, b) = self.bulk[*k];
                     let long = (0..3).max_by(|x, y| (b[*x] - a[*x]).total_cmp(&(b[*y] - a[*y]))).unwrap_or(0);
