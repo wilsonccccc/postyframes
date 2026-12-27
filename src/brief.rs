@@ -690,12 +690,14 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let best = |from: &[String]| from.iter().cloned().max_by(|a, b| apart(a, &ground).total_cmp(&apart(b, &ground)));
     let ink = best(&hues[1..]).filter(|x| apart(x, &ground) >= 4.5).or(best(&["ffffff".to_string(), "16161a".to_string()])).unwrap_or("16161a".into());
     let accent = hues[1..].iter().find(|x| **x != ink).cloned().unwrap_or(ink.clone());
-    let brand = if brand.is_empty() && words.is_empty() { "Your name".to_string() } else { brand };
+    let opening = words.len() == 1 && plain(&words[0]) != plain(&brand) && crate::asked::opens(text, &words[0]);
+    let brand = if brand.is_empty() && (words.is_empty() || opening) { "Your name".to_string() } else { brand };
     let has = |x: &String| plain(x).contains(&plain(&brand));
     let told = words.last().and_then(|l| l.split_once(['.', ':', '!'])).filter(|(a, b)| words.len() > 1 && plain(a) == plain(&brand) && b.trim().chars().count() > 2).map(|(a, b)| (a.trim().to_string(), b.trim().to_string()));
     let n = words.len();
     let (title, tag, body): (String, Option<String>, Vec<String>) = match n {
         0 => (brand.clone(), None, vec![]),
+        1 if opening => (brand.clone(), None, words.clone()),
         1 => (words[0].clone(), None, vec![]),
         _ if told.is_some() => { let (a, b) = told.unwrap_or_default(); (a, Some(b), words[..n - 1].to_vec()) }
         _ if plain(&words[n - 1]) == plain(&brand) => (words[n - 1].clone(), None, words[..n - 1].to_vec()),
@@ -705,6 +707,9 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     };
     let close = (dur * 0.24).clamp(2.4, 3.4);
     let main = dur - close;
+    let held = if opening { main.min(3.0) } else { main };
+    let quiet = main - if body.is_empty() { 0.0 } else { held };
+    let silent = if quiet > 5.0 { format!("  {:.1}–{main:.1} s has no words ({quiet:.1} of {dur} s): add lines, like `Words: \"First\" \"Second\"`\n", main - quiet) } else { String::new() };
     let apps = crate::asked::apps(text, pick);
     let free = crate::zones::talk(w, h, &apps).filter(|_| !apps.is_empty());
     let goes = free.map_or(String::new(), |_| format!(" for=\"{}\"", apps.join(" ")));
@@ -775,18 +780,19 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
         (b.height() - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
     }));
     let mut plan = String::new();
-    let slot = if body.is_empty() { main } else { main / body.len() as f64 };
+    let slot = if body.is_empty() { main } else { held / body.len() as f64 };
     for (i, word) in body.iter().enumerate() {
         let (from, to) = (i as f64 * slot, (i + 1) as f64 * slot);
         let when = if i == 0 { String::new() } else { format!(" at=\"#words{i} leaves\" style=\"animation: rise 0.28s soft both\"") };
         let id = format!(" id=\"words{}\"", i + 1);
         plot.causes.extend((i > 0).then(|| (format!("#words{i} leaves"), format!("{from:.1}s"))));
-        let gone = if i + 1 == body.len() { String::new() } else { format!(" until=\"{to:.1}s\"") };
+        let gone = if i + 1 == body.len() && held >= main { String::new() } else { format!(" until=\"{to:.1}s\"") };
         film += &format!("    <h1{id} class=\"word\" fit=\"{}\"{when}{gone}>{}</h1>\n", if free.is_some() { 3 } else { 2 }, safe(word));
         plan += &format!("  {from:>4.1}–{to:.1} s  \"{word}\"\n");
     }
     film += &format!("  </scene>\n  <scene id=\"close\" duration=\"{close:.1}s\" enter=\"{}\"{inside}>\n    <ending name=\"{}\"{} font=\"film\" style=\"font-size: {named_size}px\">\n{}    </ending>\n  </scene>\n</film>\n", if found.is_some() { "open #stage 0.6s" } else { "wipe 0.6s" }, safe(&title), tag.as_ref().map_or(String::new(), |t| format!(" line=\"{}\"", safe(t))), found.map_or(String::new(), |(_, name)| format!("      <svg viewBox=\"0 0 100 100\" style=\"width: {mark}\"><thing name=\"{name}\" x=\"50\" y=\"50\" size=\"100\" colors=\"#{main_hue} #{other} #fff8ee #{dark}\"/></svg>\n")));
     plan += &format!("  {main:>4.1}–{dur:.1} s  the close: \"{title}\"{}\n", tag.as_ref().map_or(String::new(), |t| format!(" with \"{t}\" under it")));
+    plan += &silent;
     let drawn = found.map_or(String::new(), |(_, name)| format!(" It holds a drawn {name} from the library (postyframes things): keep it, change it or use another"));
     let said = format!("{brand}: {w}×{h}, {dur} s, ground #{ground}, words #{ink}, accent #{accent}. Stage: <svg id=\"stage\"> viewBox 0 0 {w} {stage_high}.{drawn}\n{plan}");
     Ok(if blank {

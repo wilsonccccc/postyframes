@@ -17655,3 +17655,27 @@ fn a_number_pattern_that_is_not_understood_is_said() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_words_a_brief_opens_with_do_not_become_the_close() {
+    let d = temp("opens-with");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let start = |brief: &str| {
+        std::fs::write(&b, brief).unwrap();
+        let _ = std::fs::remove_file(&f);
+        run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()])
+    };
+    let mug = "A 20 second advert in 9:16 for the Tidemug, a travel mug. It opens with the question \"Cold tea again?\". It holds 57 °C for 6 hours. It ends with the price, 49 euros, and the address tidemug.example.\n";
+    let (code, said) = start(mug);
+    assert!(code == 0 && said.contains("0.0–3.0 s  \"Cold tea again?\"") && said.contains("the close: \"Your name\""), "{said}");
+    assert!(said.contains("3.0–16.6 s has no words (13.6 of 20 s)") && !said.contains("the last text as the close"), "{said}");
+    let (code, checked) = run(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{checked}");
+    let (_, said) = start(&format!("Brand: Tidemug\n{mug}"));
+    assert!(said.contains("\"Cold tea again?\"\n") && said.contains("the close: \"Tidemug\""), "{said}");
+    let (_, said) = start("A 20 second advert. It ends with \"Cold tea no more\".\n");
+    assert!(said.contains("the close: \"Cold tea no more\"") && said.contains("0.0–16.6 s has no words (16.6 of 20 s)"), "{said}");
+    let (_, said) = start("A 9 second advert. Words: \"One\" \"Two\" \"Harbor\"\n");
+    assert!(!said.contains("has no words"), "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}

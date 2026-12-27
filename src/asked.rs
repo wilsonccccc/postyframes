@@ -756,7 +756,7 @@ fn ask(common: &str, part: &Part, whole: &str) -> Asked {
         guessed.push(format!("no words but {}, the brief has none in quotes (`Words: \"First line\" \"Second line\"`)", if own.is_empty() { "a stand-in name".to_string() } else { format!("\"{own}\"") }));
     }
     if own.is_empty() {
-        guessed.push(if n.words.is_empty() { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
+        guessed.push(if n.words.is_empty() || n.words.len() == 1 && opens(&part.text, &n.words[0]) { "the name \"Your name\", none is given (`Brand: Harbor`)".into() } else { "the last text as the close, no name is given (`Brand: Harbor`)".to_string() });
     }
     if count == 0 {
         guessed.push("cream, brown and red, no colour is named (`Colours: #101828 #ff6a3d`)".into());
@@ -796,6 +796,14 @@ fn lent(w: &Whole, i: usize) -> String {
     let wants = ["same colo", "same palette", "same look", "same style"].iter().any(|k| own.contains(k)) && hexes(&own).is_empty();
     let from = w.parts[..i].iter().rev().flat_map(|p| p.text.lines()).filter(|l| !hexes(l).is_empty()).map(|l| l.split_once(':').filter(|(k, _)| kind(k.trim_matches(['-', '*', ' ']), false) == Some(Kind::Colours)).map_or(l, |x| x.1).trim_matches(['-', '*', ' '])).next().filter(|_| wants);
     from.map_or(w.common.clone(), |l| format!("{}\nColours: {l}\n", w.common))
+}
+
+pub fn opens(text: &str, word: &str) -> bool {
+    let low = text.replace(['“', '”', '„', '«', '»'], "\"").replace("\" ", "\"").replace(" \"", " \"").to_lowercase();
+    let Some(at) = low.find(&format!("\"{}", word.to_lowercase())) else { return false };
+    let before = low[..at].trim_end();
+    let sentence = before.rsplit(['.', '!', '?', '\n', '"']).next().unwrap_or("");
+    ["opens with", "opens on", "open with", "starts with", "start with", "begins with", "begin with"].iter().any(|k| sentence.split_once(k).is_some_and(|x| x.1.split_whitespace().count() <= 4))
 }
 
 pub fn one(text: &str, n: Option<usize>) -> Result<Asked, String> {
