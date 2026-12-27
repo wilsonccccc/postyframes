@@ -927,15 +927,50 @@ Mark purely visual things with `decorative`, so `check` ignores them. Two films 
 
 A film is drawn in pieces of one second, numbered from 0. Any machine with the same release of `postyframes` and with `ffmpeg` can draw pieces: there is no browser to set up. The result is the same as from one machine, frame by frame and in the sound, when the machines have the same kind of processor and the same ffmpeg. Keep the parts of one film on one kind of processor, all Intel (or AMD) or all ARM: a mix is not tested. How many cores each has does not matter. A `<world>` drawn on one Mac alone uses its graphics chip and can differ by a shade: `PF_DRAW=processor` gives the same picture.
 
-**Does it pay?** Before a film is shared, its work is measured and printed in seconds of one processor core, with the heaviest piece. `pack` prints it too. Under about 5 s of work, render on one computer. Measured with several servers of 3 cores each on one busy computer, without a real network between them, so take the ratios and not the seconds: a flat film with 4 s of work took 29 s alone, 26 s on two machines and 22 s on three; a 3D film with 29 s of work took 277 s alone, 164 s on two and 115 s on three.
+**Does it pay?** Before a film is shared, its work is measured and printed in seconds of one processor core, with the heaviest piece. `pack` prints it too. Under about 5 s of work, render on one computer. A film that one computer draws in a few minutes does not pay either when every machine has to be set up first: 98 s of film took 4 min 19 s on two GitHub machines with `parts.yml` and 3 min 22 s on one. Measured with several servers of 3 cores each on one busy computer, without a real network between them, so take the ratios and not the seconds: a flat film with 4 s of work took 29 s alone, 26 s on two machines and 22 s on three; a 3D film with 29 s of work took 277 s alone, 164 s on two and 115 s on three.
 
-**Machines that wait for work.** On each: `PF_TOKEN=<secret> postyframes serve --listen 0.0.0.0:7500`. Then, where the film is, with the same `PF_TOKEN`:
+**Machines that wait for work.** Set up each one, here for Ubuntu and Debian. On a Mac, `brew install ffmpeg` takes the place of the first line:
+
+```
+sudo apt-get update && sudo apt-get install -y curl ca-certificates ffmpeg libfontconfig1
+curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh | sh
+```
+
+Your own computer needs the same two lines. Make the secret there once and copy it to each machine:
+
+```
+(umask 077; openssl rand -hex 32 > token.txt)
+scp -p token.txt render1:
+```
+
+On each machine, in the folder with `token.txt`. It works as long as this command runs:
+
+```
+~/.postyframes/bin/postyframes serve --listen 0.0.0.0:7500 --token-file token.txt
+```
+
+Then, where the film is, after `export PF_TOKEN_FILE="$PWD/token.txt"` in the folder with your `token.txt`:
 
 ```
 postyframes machines render1,render2
 postyframes render film.html -o film.mp4 --on here,render1,render2
 postyframes render film.html --data people.csv -o "out/{name}.mp4" --on render1,render2
 ```
+
+**A Windows machine as a helper.** In PowerShell, then open a new window, so that it finds `ffmpeg`:
+
+```
+winget install --exact --id Gyan.FFmpeg
+irm https://raw.githubusercontent.com/xhusnain/postyframes/main/install.ps1 | iex
+```
+
+Copy `token.txt` into your user folder there. Windows keeps other computers out until a rule lets them in. Make it once, in a PowerShell window opened as administrator. It holds in networks that Windows calls private; in one it calls public, the helper stays closed:
+
+```
+New-NetFirewallRule -DisplayName PostyFrames -Direction Inbound -Protocol TCP -LocalPort 7500 -Profile Private -Action Allow
+```
+
+Then, in your user folder, `& "$HOME\.postyframes\bin\postyframes.exe" serve --listen 0.0.0.0:7500 --token-file token.txt`. If `postyframes machines` says "connection timed out", it is this rule or the kind of network. Windows and Linux with different versions of `ffmpeg` do not give exactly the same frames.
 
 `here` is this computer. Pieces are shared by measured work, not by length. A machine that dies or is slow loses its pieces to the others. If all of them are gone, the finished pieces stay and the same command goes on from there. With `--data` or `--languages`, pieces that several versions share are drawn once. It prints how many pieces are drawn, who has how many and about how many seconds are left; `--json` prints one summary at the end.
 
