@@ -2087,8 +2087,11 @@ impl Loader<'_> {
         let pauses = own("pauses").and_then(longest_pause);
         let start = attr_seconds(e, "start").ok().flatten().unwrap_or(0.0);
         let made = inside(self.dir, src).map_err(|m| format!("the video {m}")).and_then(|file| {
-            let away = own("words").is_none() && self.unheard(src, &self.dir.join(".postyframes"));
-            let needs = !away && (own("keep").is_some() || own("drop").is_some());
+            let cache = self.dir.join(".postyframes");
+            let exact = pauses.is_none() && own("pauses").is_none() && [own("keep"), own("drop")].into_iter().flatten().all(crate::trim::timed);
+            let away = own("words").is_none() && if exact { sound::unheard(self.dir, &cache, src).is_some() } else { self.unheard(src, &cache) };
+            let needs = !away && [own("keep"), own("drop")].into_iter().flatten().any(|v| !crate::trim::timed(v));
+            let drop = own("drop").and_then(|d| if away { crate::trim::seconds(d) } else { Some(d.to_string()) });
             let words = match own("words") {
                 None if away => vec![],
                 Some(w) => sound::words(self.dir, w)?.words,
@@ -2099,7 +2102,7 @@ impl Loader<'_> {
                 },
             };
             let loud = crate::trim::loud(&file, &words)?;
-            crate::trim::plan(&words, &loud, &crate::trim::Ask { name: src, keep: own("keep").filter(|_| !away), drop: own("drop").filter(|_| !away), pauses, fps: self.fps as f64 }).map(|p| (p, loud))
+            crate::trim::plan(&words, &loud, &crate::trim::Ask { name: src, keep: own("keep").filter(|k| !away || crate::trim::timed(k)), drop: drop.as_deref(), pauses, fps: self.fps as f64 }).map(|p| (p, loud))
         });
         match made {
             Ok((plan, loud)) => Some(Trim { node: e.id(), src: src.to_string(), start, plan: Arc::new(plan), loud }),
