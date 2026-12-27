@@ -141,7 +141,7 @@ impl Shot {
     }
 }
 
-const LARGER: [&str; 14] = ["<camera", "<world", "perspective", "matrix", "zoom", "translatez", "scalez", "scale3d", "rotate3d", "preserve-3d", " join=", " path=", "<physics", "<iframe"];
+const LARGER: [&str; 18] = ["<camera", "camera=", "<story", "slam", "stamp", "<world", "perspective", "matrix", "zoom", "translatez", "scalez", "scale3d", "rotate3d", "preserve-3d", " join=", " path=", "<physics", "<iframe"];
 const CALM: [&str; 11] = ["cut", "fade", "push", "lift", "wipe", "slide", "clock", "blinds", "dissolve", "blur", "split"];
 
 fn inner<'a>(text: &'a str, open: char, close: char) -> Option<&'a str> {
