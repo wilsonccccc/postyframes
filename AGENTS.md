@@ -18,6 +18,8 @@ cargo test --release
 
 You need `ffmpeg` and Rust through [rustup](https://rustup.rs). `rust-toolchain.toml` names the version, and `rustup` fetches it with the first build. A Rust without `rustup` ignores that file and has to be as new. On Linux also `pkg-config` and `libfontconfig1-dev`. The first build takes a few minutes. Set `PF_CORES=3` when you share the machine with other work.
 
+With 8 GB of memory, `cargo build --release` works as it is, but the system may kill `cargo test --release` in the middle of the build. Use this instead: `CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --release -j 2`. The whole suite then takes about 45 minutes on a machine with 4 cores.
+
 ## Small or busy computer? Let GitHub build
 
 You do not need to build here. Push your branch, then:
