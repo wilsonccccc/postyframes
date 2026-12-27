@@ -99,11 +99,14 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
         list.push(Problem { error: false, code: "small-close", text: format!("the closing words \"{}\" are {size:.0} px. They are the largest words of the close. In well rated films the close is large: about {:.0} px here, or as large as the width allows, on two lines if the name is long", said.chars().take(40).collect::<String>(), film.w.min(film.h) as f64 * 0.2), place, time: Some((at, at)) });
     }
     let (asked, aside) = crate::past::brief(film, Path::new(file));
-    let aside = aside.into_iter().chain(passed).reduce(|a, b| format!("{a}\n{b}"));
+    let mut aside: Vec<String> = aside.into_iter().chain(passed).collect();
     if let Some(src) = src.filter(|_| !asked.is_empty()) {
         let mine = crate::past::follows(film, Path::new(file), &asked);
-        list.extend(brief::problems(film, &crate::note::strip(src), &asked, None).into_iter().map(|p| Problem { error: p.error && mine, ..p }));
+        let (unnamed, told): (Vec<_>, Vec<_>) = brief::problems(film, &crate::note::strip(src), &asked, None).into_iter().partition(|p| p.code == brief::UNNAMED);
+        list.extend(told.into_iter().map(|p| Problem { error: p.error && mine, ..p }));
+        aside.extend(unnamed.into_iter().map(|p| p.text));
     }
+    let aside = aside.into_iter().reduce(|a, b| format!("{a}\n{b}"));
     list.extend(crate::seam::problems(film));
     list.extend(crate::early::problems(film, src.unwrap_or(wishes)));
     list.extend(crate::meant::problems(film, wishes));

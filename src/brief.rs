@@ -540,10 +540,18 @@ pub fn problems(film: &Film, src: &str, text: &str, pick: Option<usize>) -> Vec<
     if !lost.is_empty() {
         let mut names: Vec<&str> = vec![];
         lost.iter().for_each(|n| if !names.contains(n) { names.push(n) });
-        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place, time: None });
+        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place: place.clone(), time: None });
+    }
+    let lines: Vec<&str> = said.lines().skip_while(|l| !l.starts_with("Movements")).collect();
+    let bare: Vec<(&str, &str)> = lines.windows(2).filter_map(|l| Some((l[0].strip_prefix("look   ")?.trim_end_matches(".\"").trim_end_matches('"'), l[1].trim().strip_prefix("nothing in the film is called ")?.split(", so this is not counted").next()?))).collect();
+    if let Some((first, names)) = bare.first() {
+        let more = match bare.len() - 1 { 0 => ".".to_string(), n => format!(", and {n} more.") };
+        out.push(crate::film::Problem { error: false, code: UNNAMED, text: format!("The brief names a movement that was not counted, because nothing in the film is called {names}: {first}\"{more} Look whether the film shows it; `postyframes brief` lists each"), place, time: None });
     }
     out
 }
+
+pub const UNNAMED: &str = "brief-unnamed";
 
 pub fn name(part: &str) -> String {
     let head = part.lines().find(|l| l.starts_with("## ")).or(part.lines().next()).unwrap_or("").trim_start_matches(['#', ' ']).trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ');
@@ -769,10 +777,11 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let across = |t: &str| room / (t.chars().count().max(1) as f64 * 0.5);
     let halves = title.match_indices(' ').map(|(i, _)| across(&title[..i]).min(across(&title[i + 1..]))).fold(0.0, f64::max).min(if w == h { w * 0.17 } else { most });
     let named_size = across(&title).max(halves).min(most).max(48.0).round();
-    let inside = free.map_or(String::new(), |b| format!(" style=\"padding: {:.0}px {:.0}px {:.0}px {:.0}px\"", b.y0, w - b.x1, h - b.y1, b.x0));
+    let above = |b: &vello_cpu::kurbo::Rect| if found.is_some() { b.y0 * 0.2 } else { b.y0 };
+    let inside = free.map_or(String::new(), |b| format!(" style=\"padding: {:.0}px {:.0}px {:.0}px {:.0}px\"", above(&b), w - b.x1, h - b.y1, b.x0));
     let mark = free.map_or("100%".to_string(), |b| format!("{:.0}px", {
         let lines = if title.trim().contains(' ') && title.chars().count() as f64 * named_size * 0.5 > w * 0.82 { 2.0 } else { 1.0 };
-        (b.height() - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
+        (b.y1 - above(&b) - h * 0.115 - named_size * (1.05 * lines + if tag.is_some() { 0.5 } else { 0.0 })).min(b.width() * 0.9)
     }));
     let mut plan = String::new();
     let slot = if body.is_empty() { main } else { main / body.len() as f64 };

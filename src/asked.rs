@@ -848,7 +848,8 @@ pub fn apps(text: &str, n: Option<usize>) -> Vec<&'static str> {
     let Ok(i) = pick(&w, n) else { return vec![] };
     let bare = |t: &str| t.replace(['“', '”'], "\"").lines().map(|l| l.split('"').step_by(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n");
     let own = crate::zones::meant(&bare(&w.parts[i].text));
-    if own.is_empty() { crate::zones::meant(&bare(&w.common)) } else { own }
+    let apps = if own.is_empty() { crate::zones::meant(&bare(&w.common)) } else { own };
+    if apps.is_empty() && crate::zones::instagram(&bare(&format!("{}\n{}", w.common, w.parts[i].text))) { vec!["reels"] } else { apps }
 }
 
 pub fn count(text: &str) -> usize {
@@ -889,8 +890,11 @@ pub fn told(file: &str, text: &str, jobs: &[(Option<usize>, String)]) -> Result<
     let mut out = format!("Read from {file}: {many} film{}{}.\n", if many == 1 { "" } else { "s" }, if jobs.len() < many { format!(", {} of them now", jobs.len()) } else { String::new() });
     let mut open = false;
     for (n, to) in jobs {
-        let a = one(text, *n)?;
+        let mut a = one(text, *n)?;
         out += &format!("{to}: {}\n", a.said);
+        if a.size.is_none_or(|s| s.1 >= s.0 * 1.5) && !text.to_lowercase().contains("reel") && apps(text, *n) == ["reels"] {
+            a.guessed.push("Instagram Reels, because the film is tall, so the words keep away from its buttons (`Instagram Stories`, or `1080x1350` for the feed)".to_string());
+        }
         if !a.guessed.is_empty() {
             open = true;
             out += &format!("  Assumed: {}.\n", a.guessed.join("; "));
@@ -915,5 +919,8 @@ mod tests {
         assert_eq!(super::apps(two, Some(2)), ["tiktok"]);
         assert_eq!(super::apps("# Bun\n- **Shape:** Tall. For TikTok.\n- **Words:** \"Made for Reels\"\n", None), ["tiktok"]);
         assert!(super::apps("# Bun\n- **Shape:** Tall.\n- **Words:** \"Made for Reels\"\n", None).is_empty());
+        assert_eq!(super::apps("Make a 10 second vertical video for Instagram for our app, Dewly.\n", None), ["reels"]);
+        assert_eq!(super::apps("A vertical film for Instagram Stories.\n", None), ["stories"]);
+        assert!(super::apps("A vertical video about how people met on Instagram.\n", None).is_empty());
     }
 }
