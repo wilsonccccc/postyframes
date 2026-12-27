@@ -540,10 +540,18 @@ pub fn problems(film: &Film, src: &str, text: &str, pick: Option<usize>) -> Vec<
     if !lost.is_empty() {
         let mut names: Vec<&str> = vec![];
         lost.iter().for_each(|n| if !names.contains(n) { names.push(n) });
-        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place, time: None });
+        out.push(crate::film::Problem { error: false, code: "brief", text: format!("{} of the brief {} not found in the film: {}. Films that leave out what the brief describes are rated lower on it. `postyframes brief` shows each with its sentence and what the thing does instead", if lost.len() == 1 { "1 movement".to_string() } else { format!("{} movements", lost.len()) }, if lost.len() == 1 { "was" } else { "were" }, names.join("; ")), place: place.clone(), time: None });
+    }
+    let lines: Vec<&str> = said.lines().skip_while(|l| !l.starts_with("Movements")).collect();
+    let bare: Vec<(&str, &str)> = lines.windows(2).filter_map(|l| Some((l[0].strip_prefix("look   ")?, l[1].trim().strip_prefix("nothing in the film is called ")?.split(", so this is not counted").next()?))).collect();
+    if let Some((first, names)) = bare.first() {
+        let more = match bare.len() - 1 { 0 => String::new(), n => format!(" And {n} more.") };
+        out.push(crate::film::Problem { error: false, code: UNNAMED, text: format!("The brief names a movement that was not counted, because nothing in the film is called {names}: {first}.{more} Look whether the film shows it; `postyframes brief` lists each"), place, time: None });
     }
     out
 }
+
+pub const UNNAMED: &str = "brief-unnamed";
 
 pub fn name(part: &str) -> String {
     let head = part.lines().find(|l| l.starts_with("## ")).or(part.lines().next()).unwrap_or("").trim_start_matches(['#', ' ']).trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ');

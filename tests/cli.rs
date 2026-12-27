@@ -13388,6 +13388,35 @@ fn a_brief_that_names_an_app_gives_a_draft_with_its_words_in_the_free_box() {
 }
 
 #[test]
+fn a_tall_film_for_instagram_keeps_its_words_away_from_the_buttons_of_reels() {
+    let d = temp("draftinsta");
+    let brief = "Make a 10 second vertical video for Instagram for our plant watering app, Dewly.\nColours: dark green #12372a, cream #fbf6e9, and a fresh green #5fb878.\nIt should say: \"Your plants can't text you.\" then \"Dewly can.\" then \"One reminder, on the right day.\" and end with \"Dewly\" and \"Free on your phone\".\nA droopy plant stands up again when a drop of water falls on it.\n";
+    let make = |name: &str, brief: &str| {
+        let dir = d.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("brief.md"), brief).unwrap();
+        let f = dir.join("film.html");
+        let (code, said) = run(&["start", dir.join("brief.md").to_str().unwrap(), "-o", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{said}");
+        (said, std::fs::read_to_string(&f).unwrap(), run(&["check", f.to_str().unwrap()]).1)
+    };
+    let (said, film, check) = make("tall", brief);
+    assert!(film.contains(" for=\"reels\"") && said.contains("Instagram Reels, because the film is tall"), "{said}\n{film}");
+    assert!(!check.contains("under-buttons") && !check.contains("off-screen") && !check.contains("overlap"), "{check}");
+    assert!(check.contains("The brief names a movement that was not counted, because nothing in the film is called drop or water: falls or drops: \"A droopy plant") && check.contains("0 errors, 0 warnings"), "{check}");
+    let (said, film, _) = make("square", &brief.replace("vertical", "square"));
+    assert!(!film.contains(" for=\"") && !said.contains("Instagram Reels"), "{said}\n{film}");
+    let (said, film, _) = make("stories", &brief.replace("for Instagram", "for Instagram Stories"));
+    assert!(film.contains(" for=\"stories\"") && !said.contains("Instagram Reels"), "{said}\n{film}");
+    let f = d.join("tall/film.html");
+    let kept = std::fs::read_to_string(&f).unwrap().replacen("</scene>", "<div id=\"drop\" motion=\"fall\" style=\"position: absolute; left: 500px; top: 700px; width: 40px; height: 40px; background: #fbf6e9\"></div></scene>", 1);
+    std::fs::write(&f, kept).unwrap();
+    let check = run(&["check", f.to_str().unwrap()]).1;
+    assert!(!check.contains("The brief names a movement"), "{check}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_wrong_formula_in_a_repeat_is_shown_with_its_element() {
     let d = temp("repeat-formula");
     let f = d.join("f.html");

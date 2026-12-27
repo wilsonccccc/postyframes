@@ -67,6 +67,11 @@ pub fn meant(text: &str) -> Vec<&'static str> {
     out
 }
 
+pub fn instagram(text: &str) -> bool {
+    let words: Vec<String> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
+    words.windows(2).any(|w| w[1] == "instagram" && ["for", "platform", "platforms", "channel", "channels"].contains(&w[0].as_str()))
+}
+
 fn scaled(z: &Zone, w: f64, h: f64) -> Vec<Rect> {
     let (x, y) = (w / SIZE.0, h / SIZE.1);
     z.free.iter().map(|f| Rect::new(f[0] * x, f[1] * y, f[2] * x, f[3] * y)).collect()
