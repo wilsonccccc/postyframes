@@ -1281,6 +1281,10 @@ impl Loader<'_> {
                     if !lost.is_empty() {
                         self.heed(place, crate::cues::lost_text(name, &lost));
                     }
+                    let said: Vec<String> = name.to_lowercase().split(|c: char| !c.is_alphabetic()).map(str::to_string).collect();
+                    if said.iter().any(|w| w == "horn" || w == "horns") && !said.iter().any(|w| ["on", "onto", "against", "into", "across", "upon", "along"].contains(&w.as_str())) {
+                        self.heed(place, format!("sound \"{name}\": no horn that blows can be made. \"horn\" is the material, as of an animal's horn, so this is a knock and not a signal. For a signal use \"ding\"; for a knock on horn write \"horn on wood\""));
+                    }
                     let bare = r.act;
                     self.cues.push(Cue { from: self.wrote.clone(), ..sound::made(r, start, volume) });
                     if let Some(want) = self.sounding.take().filter(|_| !crate::matter::bed(bare)) {

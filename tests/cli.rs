@@ -18092,3 +18092,46 @@ fn word_spacing_moves_words_apart_as_in_a_browser() {
     assert!((39..=41).contains(&grown), "{grown}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_horn_that_blows_is_not_played_as_bone_without_a_word() {
+    let d = temp("horn");
+    let f = d.join("f.html");
+    let check = |words: &str| {
+        std::fs::write(&f, format!("<film width=\"320\" height=\"240\" fps=\"10\"><scene duration=\"2s\"><h1>Hi</h1><sound make=\"{words}\"/></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("sound-words")).collect::<Vec<_>>().join("\n")
+    };
+    for words in ["car horn", "party horn", "Air horns, loud"] {
+        let said = check(words);
+        assert!(said.contains("is the material") && said.contains("\"ding\""), "{words}: {said}");
+    }
+    for words in ["horn on wood", "bone on stone", "glass bottle on stone"] {
+        assert_eq!(check(words), "", "{words}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_mirror_image_under_a_floor_is_not_named_as_cut_off() {
+    let d = temp("reflection");
+    let f = d.join("f.html");
+    let check = |x: &str, floor: bool| {
+        let thing = |id: &str, scale: &str| format!("<group id=\"{id}\" scale=\"{scale}\"><mesh shape=\"box\" size=\"1 1.4 1\" pos=\"{x} 0.72 0\" color=\"#e9b765\"/></group>");
+        let floor = if floor { "<mesh shape=\"plane\" size=\"60 1 60\" pos=\"0 0 0\" color=\"#000000\" opacity=\"0.6\"/>" } else { "" };
+        std::fs::write(&f, format!("<film width=\"640\" height=\"360\" fps=\"10\"><scene duration=\"5s\" style=\"padding: 0px\"><world camera=\"0 1 6\" look=\"0 0.9 0\" fov=\"30\" style=\"position: absolute; inset: 0px\">{}{}{floor}</world></scene></film>", thing("crate", "1 1 1"), thing("echo", "1 -1 1"))).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("cut-")).collect::<Vec<_>>().join("\n")
+    };
+    let said = check("0", true);
+    assert_eq!(said, "", "{said}");
+    let said = check("0", false);
+    assert!(said.contains("#echo"), "{said}");
+    let said = check("2.8", true);
+    assert!(said.contains("#crate") && !said.contains("#echo"), "{said}");
+    for name in ["logo-sting", "product-turntable"] {
+        let film = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("templates").join(name).join("film.html");
+        let said = run(&["check", film.to_str().unwrap()]).1;
+        let wrong: Vec<&str> = said.lines().filter(|l| l.contains("cut-") && (l.contains("#mirrored") || l.contains("#reflection"))).collect();
+        assert!(wrong.is_empty(), "{name}: {wrong:?}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
