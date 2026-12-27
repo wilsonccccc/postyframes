@@ -392,7 +392,7 @@ pub const PACKED: [&[u8]; 5] = [
 ];
 
 const SILENT: [&str; 9] = ["steam", "moves", "style", "voice", "audio", "sound", "camera", "story", crate::marks::TAG];
-const INLINE: [&str; 20] = ["s", "del", "span", "b", "strong", "em", "i", "a", "br", "u", "mark", "small", "code", "kbd", "q", "time", "cite", "abbr", "sub", "sup"];
+const INLINE: [&str; 24] = ["s", "del", "span", "b", "strong", "em", "i", "a", "br", "u", "mark", "small", "code", "kbd", "q", "time", "cite", "abbr", "sub", "sup", "ins", "samp", "var", "dfn"];
 const BLOCK: [&str; 43] = ["world", "lottie", "captions", "div", "section", "header", "footer", "nav", "main", "article", "aside", "address", "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "img", "figure", "figcaption", "blockquote", "scene", "label", "svg", "video", "pre", "hr", "button", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th"];
 
 const SIZES: [&str; 15] = ["cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "x1", "y1", "x2", "y2", "d", "points"];
@@ -422,12 +422,12 @@ fn defaults(tag: &str) -> &'static str {
         "th" => "padding:0.3em 0.6em; font-weight:700",
         "hr" => "width:100%; height:0.06em; flex-shrink:0; background:currentColor",
         "button" => "display:flex; align-items:center; justify-content:center; padding:0.5em 1em; border-radius:0.4em; background:rgba(128, 128, 128, 0.25)",
-        "em" | "i" | "cite" | "address" => "font-style:italic",
-        "u" => "text-decoration:underline",
+        "em" | "i" | "cite" | "address" | "var" | "dfn" => "font-style:italic",
+        "u" | "ins" => "text-decoration:underline",
         "s" | "del" => "text-decoration:line-through",
         "small" | "figcaption" => "font-size:0.75em",
         "sub" | "sup" => "font-size:0.65em",
-        "code" | "pre" | "kbd" => "font-family: monospace",
+        "code" | "pre" | "kbd" | "samp" => "font-family: monospace",
         _ => "",
     }
 }
@@ -535,10 +535,10 @@ impl Text {
     }
 }
 
-type Kin = (String, [f64; 5], [bool; 6], u8, Option<style::Sit>, Option<parley::WordBreak>, Option<bool>);
+type Kin = (String, [f64; 6], [bool; 6], u8, Option<style::Sit>, Option<parley::WordBreak>, Option<bool>);
 
 fn kin(s: &Style) -> Kin {
-    (s.family.clone(), [s.size, s.weight as f64, s.line as f64, s.spacing as f64, s.lift], [s.italic, s.nowrap, s.balance, s.tabular, s.underline, s.struck], s.case * 4 + s.align as u8, s.sits, s.breaks, s.rtl)
+    (s.family.clone(), [s.size, s.weight as f64, s.line as f64, s.spacing as f64, s.word as f64, s.lift], [s.italic, s.nowrap, s.balance, s.tabular, s.underline, s.struck], s.case * 4 + s.align as u8, s.sits, s.breaks, s.rtl)
 }
 
 pub fn attr_seconds(e: ElementRef, name: &str) -> Result<Option<f64>, String> {
@@ -828,6 +828,9 @@ impl Loader<'_> {
                 let place = if *from == 1 { format!("line {}", d.line) } else { place.to_string() };
                 self.fail("style", place, format!("{}: {m}", d.name));
             }
+        }
+        if let Err(m) = style::frame(&mut s, &mut lay) {
+            self.fail("style", place, m);
         }
         self.backs(&mut s, place);
         if parent.hidden && !s.hidden {
@@ -3845,6 +3848,7 @@ impl Fonts {
                 StyleProperty::FontStyle(if s.italic { FontStyle::Italic } else { FontStyle::Normal }),
                 StyleProperty::LineHeight(LineHeight::FontSizeRelative(s.line)),
                 StyleProperty::LetterSpacing(s.spacing * s.size as f32 * k),
+                StyleProperty::WordSpacing(s.word * k),
                 StyleProperty::Underline(s.underline),
                 StyleProperty::FontFeatures(FontFeatures::Source(if s.tabular { "\"tnum\" 1" } else { "" }.into())),
             ]
@@ -3879,6 +3883,7 @@ impl Fonts {
                     font_style: if base.italic { FontStyle::Italic } else { FontStyle::Normal },
                     line_height: LineHeight::FontSizeRelative(base.line),
                     letter_spacing: base.spacing * base.size as f32 * k,
+                    word_spacing: base.word * k,
                     has_underline: base.underline,
                     font_features: FontFeatures::Source(if base.tabular { "\"tnum\" 1" } else { "" }.into()),
                     text_wrap_mode: if base.nowrap { TextWrapMode::NoWrap } else { TextWrapMode::Wrap },
