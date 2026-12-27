@@ -335,6 +335,8 @@ fn a_clip_in_a_small_box_is_kept_small_and_a_zoomed_one_stays_whole() {
     assert_eq!(kept(&format!("{small}; transform: scale(3)"), "", ""), whole);
     assert_eq!(kept(&format!("{small}; animation: big 1s both"), "@keyframes big { to { width: 1000px; height: 600px } }", ""), whole);
     assert_eq!(kept(small, "", "<camera to=\"#v\" at=\"1s\"/>"), whole);
+    assert_eq!(kept(small, "", "<story>at 1s: look #v</story>"), whole);
+    assert_eq!(kept(small, ".big { width: 900px !important; height: 506px !important }", "<story>at 1s: mark #v big</story>"), whole);
     let _ = std::fs::remove_dir_all(d);
 }
 
