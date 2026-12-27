@@ -1913,6 +1913,7 @@ pub struct World {
     fov: Num,
     air: Sky,
     moods: Vec<(f64, f64, Sky)>,
+    panos: Vec<Pano>,
     shadows: bool,
     aa: usize,
     orbit: Option<f64>,
@@ -1958,6 +1959,7 @@ pub mod morph;
 
 #[derive(Clone, Copy)]
 struct Air {
+    pano: Option<(u16, f32)>,
     sun: V3,
     sky: V3,
     ground: V3,
@@ -1973,22 +1975,94 @@ struct Air {
     bare: f32,
 }
 
-const AIR: [&str; 8] = ["sun", "sunlight", "sky", "ground", "background", "haze", "spot", "stars"];
+const AIR: [&str; 9] = ["sun", "sunlight", "sky", "ground", "background", "haze", "spot", "stars", "sky-turn"];
+
+pub struct Pano {
+    name: String,
+    tex: std::sync::Arc<Tex>,
+    top: V3,
+    low: V3,
+    over: V3,
+    under: V3,
+    sun: Option<V3>,
+}
+
+fn heading(uv: [f32; 2]) -> V3 {
+    let (a, b) = ((uv[0] - 0.5) * std::f32::consts::TAU, uv[1] * std::f32::consts::PI);
+    [b.sin() * a.sin(), b.cos(), -b.sin() * a.cos()]
+}
+
+impl Pano {
+    fn new(name: &str, tex: std::sync::Arc<Tex>) -> Pano {
+        const W: usize = 256;
+        const H: usize = 128;
+        let level = (tex.w as f32 / W as f32).max(1.0).log2().round() as usize;
+        let seen: Vec<([f32; 2], V3)> = (0..W * H).map(|k| {
+            let uv = [((k % W) as f32 + 0.5) / W as f32, ((k / W) as f32 + 0.5) / H as f32];
+            (uv, tex.level(uv, level))
+        }).collect();
+        let mean = |from: f32, to: f32| {
+            let (mut sum, mut all) = ([0.0; 3], 0.0f32);
+            for (uv, c) in seen.iter().filter(|s| s.0[1] >= from && s.0[1] < to) {
+                let wide = (uv[1] * std::f32::consts::PI).sin();
+                (sum, all) = (add(sum, mul(*c, wide)), all + wide);
+            }
+            mul(sum, 1.0 / all.max(1e-6))
+        };
+        let light = |c: V3| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        let upper = || seen.iter().filter(|s| s.0[1] < 0.5);
+        let most = upper().fold(0.0f32, |m, s| m.max(light(s.1)));
+        let bright: Vec<&([f32; 2], V3)> = upper().filter(|s| light(s.1) > most * 0.9).collect();
+        let sun = (most > 0.7 && bright.len() * 100 < W * H / 2).then(|| norm(bright.iter().fold([0.0; 3], |a, s| add(a, heading(s.0)))));
+        Pano { name: name.to_string(), top: mean(0.0, 0.2), low: mean(0.44, 0.5), over: mean(0.0, 0.5), under: mean(0.55, 1.0), sun, tex }
+    }
+
+    fn open(value: &str, dir: &Path) -> Result<Pano, String> {
+        let name = value.trim().strip_prefix("sky:").unwrap_or(value);
+        let bytes = crate::skies::read(dir, false, name).map_err(|m| format!("background=\"{value}\": {m}"))?;
+        let tex = Tex::shared(&bytes).ok_or_else(|| format!("background=\"{value}\" {}", crate::film::unread(&bytes, name)))?;
+        if tex.w < tex.h * 2 - tex.h / 10 || tex.w > tex.h * 2 + tex.h / 10 {
+            return Err(format!("background=\"{value}\" is {} x {}. A sky all around is twice as wide as high (a 360 degree panorama); a flat picture goes behind the <world> as an <img>", tex.w, tex.h));
+        }
+        Ok(Pano::new(value.trim(), tex))
+    }
+
+    fn seen(&self, d: V3, turn: f32, blur: f32) -> V3 {
+        let d = norm(d);
+        let u = 0.5 + (d[0].atan2(-d[2]) + turn.to_radians()) / std::f32::consts::TAU;
+        let v = d[1].clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+        self.tex.seen([u, v.min(0.99999)], blur * blur * self.tex.w as f32 / 4.0).map(|c| unroll(c * 0.995))
+    }
+
+    fn sun_after(&self, turn: f32) -> Option<V3> {
+        let s = self.sun?;
+        let (sin, cos) = turn.to_radians().sin_cos();
+        Some([s[0] * cos + s[2] * sin, s[1], s[2] * cos - s[0] * sin])
+    }
+}
+
+fn panos(set: &[(String, String)], dir: &Path, all: &mut Vec<Pano>) -> Result<(), String> {
+    let Some(v) = set.iter().rev().find(|m| m.0 == "background").map(|m| m.1.trim()).filter(|v| v.starts_with("sky:")) else { return Ok(()) };
+    if !all.iter().any(|p| p.name == v) {
+        all.push(Pano::open(v, dir)?);
+    }
+    Ok(())
+}
 
 struct Sky {
     air: Air,
     sun: Option<Vec<Num>>,
-    more: [Option<Num>; 3],
+    more: [Option<Num>; 4],
 }
 
 impl Sky {
-    fn read(got: &[(String, String)]) -> Result<Sky, String> {
+    fn read(got: &[(String, String)], panos: &[Pano]) -> Result<Sky, String> {
         let a = |k: &str| got.iter().rev().find(|m| m.0 == k).map(|m| m.1.as_str()).filter(|v| v.contains('{'));
         let live = |k: &str, want: usize| a(k).map(|v| nums(v, want, 0.0).map_err(|m| format!("{k}: {m}"))).transpose();
         let one = |k: &str| live(k, 1).map(|v| v.map(|mut v| v.remove(0)));
-        let (sun, more) = (live("sun", 3)?, [one("haze")?, one("spot")?, one("stars")?]);
-        let fixed: Vec<(String, String)> = got.iter().map(|(k, v)| (k.clone(), if v.contains('{') && ["haze", "spot", "stars"].contains(&k.as_str()) { "1".to_string() } else { v.clone() })).collect();
-        Ok(Sky { air: Air::read(&fixed)?, sun, more })
+        let (sun, more) = (live("sun", 3)?, [one("haze")?, one("spot")?, one("stars")?, one("sky-turn")?]);
+        let fixed: Vec<(String, String)> = got.iter().map(|(k, v)| (k.clone(), if v.contains('{') && ["haze", "spot", "stars", "sky-turn"].contains(&k.as_str()) { "1".to_string() } else { v.clone() })).collect();
+        Ok(Sky { air: Air::read(&fixed, panos)?, sun, more })
     }
 
     fn at(&self, t: f64) -> Air {
@@ -1996,7 +2070,10 @@ impl Sky {
         if let Some(v) = &self.sun {
             air.sun = norm([0, 1, 2].map(|i| v[i].at(t)));
         }
-        let [haze, spot, stars] = &self.more;
+        let [haze, spot, stars, turn] = &self.more;
+        if let (Some(p), Some(v)) = (air.pano.as_mut(), turn) {
+            p.1 = v.at(t);
+        }
         air.haze = haze.as_ref().map(|v| v.at(t).max(0.5)).or(air.haze);
         air.spot = spot.as_ref().map(|v| v.at(t).max(0.1)).or(air.spot);
         air.stars = stars.as_ref().map_or(air.stars, |v| v.at(t).clamp(0.0, 6.0));
@@ -2005,11 +2082,20 @@ impl Sky {
 }
 
 impl Air {
-    fn read(got: &[(String, String)]) -> Result<Air, String> {
+    fn read(got: &[(String, String)], panos: &[Pano]) -> Result<Air, String> {
         let a = |k: &str| got.iter().rev().find(|m| m.0 == k).map(|m| m.1.as_str());
+        let turn = a("sky-turn").map(|v| v.parse::<f32>().map_err(|_| format!("sky-turn=\"{v}\" is how far the sky picture is turned, in degrees, like sky-turn=\"90\""))).transpose()?.unwrap_or(0.0);
+        let pano = a("background").and_then(|v| panos.iter().position(|p| p.name == v.trim())).map(|k| (k as u16, turn));
+        let pic = pano.map(|p| &panos[p.0 as usize]);
+        let found = pic.and_then(|p| p.sun_after(turn));
         let sun = nums(a("sun").unwrap_or("-1 2 1.5"), 3, 0.0)?.iter().map(|n| n.at(0.0)).collect::<Vec<_>>();
+        let sun = match found.filter(|_| a("sun").is_none()) {
+            Some(s) => vec![s[0], s[1], s[2]],
+            None => sun,
+        };
         let spot = a("spot").map(|v| v.parse::<f32>().map_err(|_| format!("spot=\"{v}\" is the size of the pool of light around the look point, in units, like spot=\"3\""))).transpose()?.map(|v| v.max(0.1));
         let (zenith, horizon) = match a("background").map(str::trim) {
+            Some(v) if v.starts_with("sky:") => (pic.map(|p| p.top), pic.map_or([1.0; 3], |p| p.low)),
             Some(v) if v.starts_with("sky") => {
                 let tones = tones(v[3..].trim());
                 let top = tones.first().map_or(Ok("#5b8fd6"), |c| colour(c).map(|_| c.as_str())).and_then(colour)?;
@@ -2020,11 +2106,22 @@ impl Air {
         };
         Ok(Air {
             sun: norm([sun[0], sun[1], sun[2]]),
-            sky: colour(a("sky").unwrap_or("#ffffff"))?,
+            sky: match (a("sky"), pic) {
+                (None, Some(p)) => {
+                    let top = p.over[0].max(p.over[1]).max(p.over[2]).max(1e-3);
+                    p.over.map(|c| (c / top) * top.sqrt().max(0.35))
+                }
+                (v, _) => colour(v.unwrap_or("#ffffff"))?,
+            },
             sunlight: colour(a("sunlight").unwrap_or("#ffffff"))?,
-            ground: colour(a("ground").unwrap_or("#8a8178"))?,
+            ground: match (a("ground"), pic) {
+                (None, Some(p)) => p.under,
+                (v, _) => colour(v.unwrap_or("#8a8178"))?,
+            },
+            pano,
             back: match a("background").map(str::trim) {
                 None | Some("none") | Some("transparent") => None,
+                Some(v) if v.starts_with("sky:") => pic.map(|p| p.over),
                 Some(v) if v.starts_with("sky") => Some(colour(a("sky").unwrap_or("#ffffff"))?),
                 Some(v) => Some(colour(v)?),
             },
@@ -2048,6 +2145,10 @@ impl Air {
             sky: v(self.sky, to.sky),
             ground: v(self.ground, to.ground),
             back: either(self.back, to.back),
+            pano: match (self.pano, to.pano) {
+                (Some(a), Some(b)) if a.0 == b.0 => Some((a.0, a.1 + (b.1 - a.1) * k)),
+                (a, b) => if k < 0.5 { a.or(b) } else { b },
+            },
             zenith: either(self.zenith, to.zenith),
             horizon: v(self.horizon, to.horizon),
             stars: self.stars + (to.stars - self.stars) * k,
@@ -2060,7 +2161,10 @@ impl Air {
         }
     }
 
-    fn toward(&self, d: V3) -> Option<V3> {
+    fn toward(&self, d: V3, panos: &[Pano]) -> Option<V3> {
+        if let Some((k, turn)) = self.pano {
+            return Some(panos[k as usize].seen(d, turn, 0.0));
+        }
         let Some(z) = self.zenith else { return self.back };
         let up = norm(d)[1];
         let horizon = self.horizon;
@@ -3389,7 +3493,10 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             if file.to_ascii_lowercase().ends_with(".svg") {
                 return Err(format!("{place} texture \"{file}\" is an SVG. Put it on with a skin: <skin width=\"1024\" height=\"512\"><img src=\"{file}\" style=\"width: 1024px; height: 512px; object-fit: contain\"></skin>"));
             }
-            let bytes = crate::film::fetch(dir, file).map_err(|m| format!("{place} texture: {m}"))?;
+            let bytes = match file.strip_prefix("planet:") {
+                Some(name) => crate::skies::read(dir, true, name),
+                None => crate::film::fetch(dir, file),
+            }.map_err(|m| format!("{place} texture: {m}"))?;
             let tex = Tex::shared(&bytes).ok_or_else(|| format!("{place} texture {}", crate::film::unread(&bytes, file)))?;
             let cut = tex.a.is_some();
             if let Some(m) = mesh.mats.first_mut() {
@@ -3656,7 +3763,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         s.drift = slow.or(s.path.as_ref().map(|_| 3.0)).filter(|_| plain).map(|d| if k == ends && k > 0 { d / 2.0 } else { d });
     }
     let mut set = given(e, &[])?;
-    let air = Sky::read(&set)?;
+    let mut pictures = vec![];
+    panos(&set, dir, &mut pictures)?;
+    let air = Sky::read(&set, &pictures)?;
     let mut moods = vec![];
     for m in turns {
         let secs = |k: &str| m.value().attr(k).map(|v| v.trim().trim_end_matches('s').parse::<f64>().map_err(|_| format!("<mood> {k}=\"{v}\" is a time, like {k}=\"3s\""))).transpose();
@@ -3671,7 +3780,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         .into_iter()
         .map(|(at, over, m)| {
             set = given(m, &set)?;
-            Ok((at, over, Sky::read(&set)?))
+            panos(&set, dir, &mut pictures)?;
+            Ok((at, over, Sky::read(&set, &pictures)?))
         })
         .collect::<Result<Vec<_>, String>>()
         .map_err(|m| if m.starts_with("<mood>") { m } else { format!("<mood> {m}") })?;
@@ -3687,6 +3797,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         fov: nums(a("fov").unwrap_or("35"), 1, 35.0)?.remove(0),
         air,
         moods,
+        panos: pictures,
         shadows: a("shadows") != Some("off"),
         aa: a("aa").map(|v| v.parse::<usize>().ok().filter(|n| (1..=4).contains(n)).ok_or(format!("aa=\"{v}\" is how many samples each pixel takes across and down, 1 to 4, like aa=\"3\" (2 if not given)"))).transpose()?.unwrap_or(2),
         drift: None,
@@ -4590,8 +4701,8 @@ impl World {
         let (air, sides) = self.air(t);
         let flat = air.back.map(|c| c.map(unroll));
         let back_dir = |d: V3| -> Option<V3> {
-            let Some((from, to, k)) = sides.filter(|_| air.zenith.is_some()) else { return if air.zenith.is_none() { flat } else { air.toward(d) } };
-            let [a, b] = [&from, &to].map(|s| s.toward(d).map(|c| if s.zenith.is_none() { c.map(unroll) } else { c }));
+            let Some((from, to, k)) = sides.filter(|s| air.zenith.is_some() && s.0.pano.zip(s.1.pano).is_none_or(|(a, b)| a.0 != b.0)) else { return if air.zenith.is_none() { flat } else { air.toward(d, &self.panos) } };
+            let [a, b] = [&from, &to].map(|s| s.toward(d, &self.panos).map(|c| if s.zenith.is_none() { c.map(unroll) } else { c }));
             a.zip(b).map(|(a, b)| [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * k)).or(a).or(b)
         };
         let lens_of_stars = Lens { fwd, right, up, f, dot: 1.6 / bh as f32 };
@@ -4730,7 +4841,7 @@ impl World {
         let lens = if rough || under.is_some() { None } else { self.focused(t, eye, look, fwd, h) };
         let near = 0.05f32;
         let mut subs: Vec<Sub> = Vec::with_capacity(tris.runs.iter().map(|r| tris.count(r)).sum::<usize>() / 2);
-        let lean = !rough && chip::on() && self.things.iter().all(|th| chip::draws(th.glass.is_some(), th.live.is_some()));
+        let lean = !rough && self.panos.is_empty() && chip::on() && self.things.iter().all(|th| chip::draws(th.glass.is_some(), th.live.is_some()));
         let mut extra: Vec<Lit> = Vec::with_capacity(if lean { 64 } else { tris.runs.iter().filter(|r| !matches!(r, Run::Fixed(_))).map(|r| tris.count(r)).sum::<usize>() / 2 });
         let screen = |c: V3| [(c[0] * f / aspect / c[2] + 1.0) * 0.5 * bw as f32, (1.0 - c[1] * f / c[2]) * 0.5 * bh as f32, c[2]];
         let (edge, side) = (1.0 / f, aspect / f);
@@ -6095,6 +6206,9 @@ impl World {
 
     fn studio(&self, air: &Air, bright: f32, rig: &Rig, r: V3, shine: f32) -> [f32; 3] {
         let blur = (1.0 - shine).clamp(0.0, 1.0);
+        if let Some((k, turn)) = air.pano {
+            return self.panos[k as usize].seen(r, turn, blur);
+        }
         let up = r[1];
         let horizon = smooth(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
         let Rig { key, side, home, lamp } = *rig;
@@ -7128,7 +7242,7 @@ pub fn schema() -> serde_json::Value {
     serde_json::json!({
         "units": "y is up, floor 0, 1 unit about one object. pos, turn (degrees), scale: \"x y z\". pos: bottom of thing model text flame lathe cut pressed mountain; middle of box, torus, plain: y = half their height",
         "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints; no others",
-        "world": {"light": "day, golden, studio, soft, night or space (stars): sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, or sky #above #horizon", "haze": "distance", "stars": "0 to 6", "spot": "pool of light, units", "window": "sun through 3x3 panes, blinds or door; window-on id, window-size \"w h\", window-soft 2 degrees", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, without a shot", "orbit": "8s a turn", "fov": "35", "shadows": "off", "aa": "1 to 4 (2)"},
+        "world": {"light": "day, golden, studio, soft, night or space (stars): sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, or sky:name (photo)", "haze": "distance", "stars": "0 to 6", "spot": "pool of light, units", "window": "sun through 3x3 panes, blinds or door; window-on id, window-size \"w h\", window-soft 2 degrees", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, without a shot", "orbit": "8s a turn", "fov": "35", "shadows": "off", "aa": "1 to 4 (2)"},
         "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera flies there, looks at on", "by": "degrees", "over": "seconds", "angle": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays put", "drift": "degrees/s after"},
         "mood": "<mood at=\"3s\" over=\"4s\" light=\"golden\"/> or sun to spot",
         "morph": "<morph on=\"ball\" to=\"vase\" at=\"2s\"/>",

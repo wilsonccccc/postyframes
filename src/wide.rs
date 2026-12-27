@@ -724,6 +724,9 @@ fn mirror<S: Simd>(s: S, g: &Nook, p: V<S>, r: V<S>) -> [F<S>; 4] {
 #[inline(always)]
 fn studio<S: Simd>(s: S, d: &Desk, rig: &Rig, r: V<S>, shine: f32) -> V<S> {
     let (air, bright) = (d.job.air, d.job.bright);
+    if air.pano.is_some() {
+        return lanes(s, #[inline(always)] |i| d.world.studio(air, bright, rig, [r[0][i], r[1][i], r[2][i]], shine));
+    }
     let blur = (1.0 - shine).clamp(0.0, 1.0);
     let up = r[1];
     let horizon = ramp(s, -0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);

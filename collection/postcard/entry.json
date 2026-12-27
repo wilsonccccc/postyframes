@@ -1,0 +1,14 @@
+{
+  "name": "Postcard",
+  "kind": "scene",
+  "for": "A postcard comes in, a boat crosses its picture, the stamp lands. For a greeting, a thank you or news from a place. Best in a tall film.",
+  "by": "[xhusnain](https://github.com/xhusnain)",
+  "source": "made for this collection",
+  "licence": "Apache-2.0",
+  "engine": "0.9.38",
+  "change": {
+    "#message": "the greeting, best to 20 letters",
+    "#from": "who sends it, best to 14 letters",
+    "--paper, --ink, --ground": "the colours, at the top of the style"
+  }
+}

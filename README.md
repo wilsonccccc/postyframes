@@ -164,7 +164,7 @@ Your agent has limits, and PostyFrames keeps to them:
 
 ### Closed machines
 
-With no network and a home folder that cannot be written, everything works that needs no download: `guide`, `check`, `facts`, `look`, `hear` for a film and `render`. PostyFrames writes only beside the film, in `.postyframes`, and in the system's folder for temporary files. The network is needed for the install, `codec get` (from `ciscobinary.openh264.org`), the voices, the music and for writing down spoken words. Do these before the machine is closed: `postyframes fetch voice` (or `fetch voice fr`), `postyframes fetch music` and `postyframes fetch object NAME` during setup. `PF_STORE` sets the folder; the default is `~/.postyframes`.
+With no network and a home folder that cannot be written, everything works that needs no download: `guide`, `check`, `facts`, `look`, `hear` for a film and `render`. PostyFrames writes only beside the film, in `.postyframes`, and in the system's folder for temporary files. The network is needed for the install, `codec get` (from `ciscobinary.openh264.org`), the voices, the music and for writing down spoken words. Do these before the machine is closed: `postyframes fetch voice` (or `fetch voice fr`), `postyframes fetch music`, `postyframes fetch object NAME` and, for photo skies and planets, `postyframes fetch sky NAME` and `fetch planet NAME` during setup. `PF_STORE` sets the folder; the default is `~/.postyframes`.
 
 The install needs `github.com` and `*.githubusercontent.com`:
 
@@ -285,6 +285,10 @@ On Linux, building needs `pkg-config` and the fontconfig headers first (`sudo ap
 Older films may also hold low-poly objects by **Quaternius** ([quaternius.com](https://quaternius.com), CC0 1.0). They are no longer offered; films that have them keep working.
 
 NVIDIA, Kenney, Quaternius and CodePawl have no part in PostyFrames and do not endorse it.
+
+## Skies, landscapes and planets
+
+`postyframes things sky` lists 360 degree skies and landscapes (CC0, [Poly Haven](https://polyhaven.com/license)) and planet maps (NASA) that `postyframes fetch sky` and `fetch planet` download to your computer. They are not part of PostyFrames. Every source and licence is in [licenses/PICTURES.md](licenses/PICTURES.md); `check` and `render` print the line for each picture a film uses. NASA does not endorse PostyFrames.
 
 ## Who built this
 

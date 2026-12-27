@@ -246,6 +246,7 @@ pub struct Node {
     pub parents: Vec<usize>,
     pub kind: Kind,
     pub quiet: bool,
+    pub face: bool,
     pub head: bool,
     pub join: Option<String>,
     pub depth: Option<f64>,
@@ -391,7 +392,7 @@ pub const PACKED: [&[u8]; 5] = [
 ];
 
 const SILENT: [&str; 9] = ["steam", "moves", "style", "voice", "audio", "sound", "camera", "story", crate::marks::TAG];
-const INLINE: [&str; 20] = ["s", "del", "span", "b", "strong", "em", "i", "a", "br", "u", "mark", "small", "code", "kbd", "q", "time", "cite", "abbr", "sub", "sup"];
+const INLINE: [&str; 24] = ["s", "del", "span", "b", "strong", "em", "i", "a", "br", "u", "mark", "small", "code", "kbd", "q", "time", "cite", "abbr", "sub", "sup", "ins", "samp", "var", "dfn"];
 const BLOCK: [&str; 43] = ["world", "lottie", "captions", "div", "section", "header", "footer", "nav", "main", "article", "aside", "address", "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "img", "figure", "figcaption", "blockquote", "scene", "label", "svg", "video", "pre", "hr", "button", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th"];
 
 const SIZES: [&str; 15] = ["cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "x1", "y1", "x2", "y2", "d", "points"];
@@ -421,12 +422,12 @@ fn defaults(tag: &str) -> &'static str {
         "th" => "padding:0.3em 0.6em; font-weight:700",
         "hr" => "width:100%; height:0.06em; flex-shrink:0; background:currentColor",
         "button" => "display:flex; align-items:center; justify-content:center; padding:0.5em 1em; border-radius:0.4em; background:rgba(128, 128, 128, 0.25)",
-        "em" | "i" | "cite" | "address" => "font-style:italic",
-        "u" => "text-decoration:underline",
+        "em" | "i" | "cite" | "address" | "var" | "dfn" => "font-style:italic",
+        "u" | "ins" => "text-decoration:underline",
         "s" | "del" => "text-decoration:line-through",
         "small" | "figcaption" => "font-size:0.75em",
         "sub" | "sup" => "font-size:0.65em",
-        "code" | "pre" | "kbd" => "font-family: monospace",
+        "code" | "pre" | "kbd" | "samp" => "font-family: monospace",
         _ => "",
     }
 }
@@ -535,10 +536,10 @@ impl Text {
     }
 }
 
-type Kin = (String, [f64; 5], [bool; 6], u8, Option<style::Sit>, Option<parley::WordBreak>, Option<bool>);
+type Kin = (String, [f64; 6], [bool; 6], u8, Option<style::Sit>, Option<parley::WordBreak>, Option<bool>);
 
 fn kin(s: &Style) -> Kin {
-    (s.family.clone(), [s.size, s.weight as f64, s.line as f64, s.spacing as f64, s.lift], [s.italic, s.nowrap, s.balance, s.tabular, s.underline, s.struck], s.case * 4 + s.align as u8, s.sits, s.breaks, s.rtl)
+    (s.family.clone(), [s.size, s.weight as f64, s.line as f64, s.spacing as f64, s.word as f64, s.lift], [s.italic, s.nowrap, s.balance, s.tabular, s.underline, s.struck], s.case * 4 + s.align as u8, s.sits, s.breaks, s.rtl)
 }
 
 pub fn attr_seconds(e: ElementRef, name: &str) -> Result<Option<f64>, String> {
@@ -828,6 +829,9 @@ impl Loader<'_> {
                 let place = if *from == 1 { format!("line {}", d.line) } else { place.to_string() };
                 self.fail("style", place, format!("{}: {m}", d.name));
             }
+        }
+        if let Err(m) = style::frame(&mut s, &mut lay) {
+            self.fail("style", place, m);
         }
         self.backs(&mut s, place);
         if parent.hidden && !s.hidden {
@@ -1277,6 +1281,10 @@ impl Loader<'_> {
                 Ok((r, lost)) => {
                     if !lost.is_empty() {
                         self.heed(place, crate::cues::lost_text(name, &lost));
+                    }
+                    let said: Vec<String> = name.to_lowercase().split(|c: char| !c.is_alphabetic()).map(str::to_string).collect();
+                    if said.iter().any(|w| w == "horn" || w == "horns") && !said.iter().any(|w| ["on", "onto", "against", "into", "across", "upon", "along"].contains(&w.as_str())) {
+                        self.heed(place, format!("sound \"{name}\": no horn that blows can be made. \"horn\" is the material, as of an animal's horn, so this is a knock and not a signal. For a signal use \"ding\"; for a knock on horn write \"horn on wood\""));
                     }
                     let bare = r.act;
                     self.cues.push(Cue { from: self.wrote.clone(), ..sound::made(r, start, volume) });
@@ -2088,8 +2096,11 @@ impl Loader<'_> {
         let pauses = own("pauses").and_then(longest_pause);
         let start = attr_seconds(e, "start").ok().flatten().unwrap_or(0.0);
         let made = inside(self.dir, src).map_err(|m| format!("the video {m}")).and_then(|file| {
-            let away = own("words").is_none() && self.unheard(src, &self.dir.join(".postyframes"));
-            let needs = !away && (own("keep").is_some() || own("drop").is_some());
+            let cache = self.dir.join(".postyframes");
+            let exact = pauses.is_none() && own("pauses").is_none() && [own("keep"), own("drop")].into_iter().flatten().all(crate::trim::timed);
+            let away = own("words").is_none() && if exact { sound::unheard(self.dir, &cache, src).is_some() } else { self.unheard(src, &cache) };
+            let needs = !away && [own("keep"), own("drop")].into_iter().flatten().any(|v| !crate::trim::timed(v));
+            let drop = own("drop").and_then(|d| if away { crate::trim::seconds(d) } else { Some(d.to_string()) });
             let words = match own("words") {
                 None if away => vec![],
                 Some(w) => sound::words(self.dir, w)?.words,
@@ -2100,7 +2111,7 @@ impl Loader<'_> {
                 },
             };
             let loud = crate::trim::loud(&file, &words)?;
-            crate::trim::plan(&words, &loud, &crate::trim::Ask { name: src, keep: own("keep").filter(|_| !away), drop: own("drop").filter(|_| !away), pauses, fps: self.fps as f64 }).map(|p| (p, loud))
+            crate::trim::plan(&words, &loud, &crate::trim::Ask { name: src, keep: own("keep").filter(|k| !away || crate::trim::timed(k)), drop: drop.as_deref(), pauses, fps: self.fps as f64 }).map(|p| (p, loud))
         });
         match made {
             Ok((plan, loud)) => Some(Trim { node: e.id(), src: src.to_string(), start, plan: Arc::new(plan), loud }),
@@ -3252,7 +3263,7 @@ impl Loader<'_> {
         parents.push(me);
         let kid = self.nodes.len();
         let label = format!("{} \"{}\"", crate::tree::bare(&self.nodes[me].label), short(&text));
-        self.nodes.push(Node { key: format!("{key} > text[{kid}]"), label, style: style.clone(), moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind: Kind::Box, quiet, head: false, join: None, depth: None, shutter: None, flight: None, dom: None, track: None, hand: vec![], since: 0.0, acts: None, page: 0, board: false, called: false });
+        self.nodes.push(Node { key: format!("{key} > text[{kid}]"), label, style: style.clone(), moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind: Kind::Box, quiet, face: false, head: false, join: None, depth: None, shutter: None, flight: None, dom: None, track: None, hand: vec![], since: 0.0, acts: None, page: 0, board: false, called: false });
         self.texts.insert(kid, Draft { runs: vec![(0..text.len(), 0, 0)], text, spans: vec![Span { style, moves: vec![], looks: vec![] }], stagger: vec![], split: false, count: None, fit: 0 });
         let leaf = self.tree.new_leaf_with_context(base_layout(), kid).ok()?;
         self.ids.push(leaf);
@@ -3461,6 +3472,14 @@ impl Loader<'_> {
             lay.inset = taffy::Rect { left: taffy::prelude::zero(), right: taffy::prelude::zero(), top: taffy::prelude::zero(), bottom: taffy::prelude::zero() };
             (lay.size, lay.min_size, lay.max_size, lay.margin) = (fill.size, fill.min_size, fill.max_size, fill.margin);
         }
+        let face = match e.value().attr("over") {
+            None => false,
+            Some("face") => true,
+            Some(v) => {
+                self.fail("attribute", &label, format!("over=\"{v}\": only over=\"face\" is known. It says that this may cover a face in a clip or photo"));
+                false
+            }
+        };
         let quiet = e.value().attr("decorative").is_some() || up.is_some_and(|u| self.nodes[u].quiet);
         let depth = match e.value().attr("depth").map(str::parse::<f64>) {
             None => (label == ".pf-caps").then_some(0.0),
@@ -3530,7 +3549,7 @@ impl Loader<'_> {
                 lay.size = first;
             }
         }
-        self.nodes.push(Node { key: key.clone(), label: label.clone(), style: style.clone(), moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind, quiet, head: matches!(tag, "h1" | "h2"), join: e.value().attr("join").map(str::to_string), depth, shutter, flight: None, dom: (!self.strange).then_some((e.id(), 0)), track: None, hand: vec![], since: 0.0, acts, page: e.value().attr("data-pf-id").and_then(|v| v.parse().ok()).unwrap_or(0), board: e.value().attr("data-board").is_some(), called: e.value().attr("data-called").is_some() });
+        self.nodes.push(Node { key: key.clone(), label: label.clone(), style: style.clone(), moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind, quiet, face, head: matches!(tag, "h1" | "h2"), join: e.value().attr("join").map(str::to_string), depth, shutter, flight: None, dom: (!self.strange).then_some((e.id(), 0)), track: None, hand: vec![], since: 0.0, acts, page: e.value().attr("data-pf-id").and_then(|v| v.parse().ok()).unwrap_or(0), board: e.value().attr("data-board").is_some(), called: e.value().attr("data-called").is_some() });
         if tag != "scene" {
             self.wish(e, me, None, &label);
         }
@@ -3559,7 +3578,7 @@ impl Loader<'_> {
             let d = self.draft(e, &inner, moves.clone(), &label, at);
             self.wrapped.iter_mut().filter(|w| w.3 == usize::MAX).for_each(|w| w.3 = kid);
             let label = format!("{label} \"{}\"", short(&d.text));
-            self.nodes.push(Node { key: format!("{key} > text"), label, style: inner, moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind: Kind::Box, quiet, head: false, join: None, depth: None, shutter: None, flight: None, dom: None, track: None, hand: vec![], since: 0.0, acts: None, page: 0, board: false, called: false });
+            self.nodes.push(Node { key: format!("{key} > text"), label, style: inner, moves: vec![], rect: Rect::ZERO, kids: vec![], parents, kind: Kind::Box, quiet, face: false, head: false, join: None, depth: None, shutter: None, flight: None, dom: None, track: None, hand: vec![], since: 0.0, acts: None, page: 0, board: false, called: false });
             self.nodes[kid].dom = (!self.strange).then_some((e.id(), 1));
             self.texts.insert(kid, d);
             let leaf = self.tree.new_leaf_with_context(base_layout(), kid).ok()?;
@@ -3836,6 +3855,7 @@ impl Fonts {
                 StyleProperty::FontStyle(if s.italic { FontStyle::Italic } else { FontStyle::Normal }),
                 StyleProperty::LineHeight(LineHeight::FontSizeRelative(s.line)),
                 StyleProperty::LetterSpacing(s.spacing * s.size as f32 * k),
+                StyleProperty::WordSpacing(s.word * k),
                 StyleProperty::Underline(s.underline),
                 StyleProperty::FontFeatures(FontFeatures::Source(if s.tabular { "\"tnum\" 1" } else { "" }.into())),
             ]
@@ -3870,6 +3890,7 @@ impl Fonts {
                     font_style: if base.italic { FontStyle::Italic } else { FontStyle::Normal },
                     line_height: LineHeight::FontSizeRelative(base.line),
                     letter_spacing: base.spacing * base.size as f32 * k,
+                    word_spacing: base.word * k,
                     has_underline: base.underline,
                     font_features: FontFeatures::Source(if base.tabular { "\"tnum\" 1" } else { "" }.into()),
                     text_wrap_mode: if base.nowrap { TextWrapMode::NoWrap } else { TextWrapMode::Wrap },
@@ -5265,6 +5286,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         let dir = path.parent().unwrap_or(Path::new(""));
         film.credits.extend(crate::objects::owed(dir, &src));
         film.credits.extend(crate::music::owed(dir, &src));
+        film.credits.extend(crate::skies::owed(&src));
         film.retired = crate::objects::kept_on(&src);
     }
     if alive {

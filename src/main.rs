@@ -38,6 +38,7 @@ mod early;
 mod draw;
 mod even;
 mod expect;
+mod face;
 mod figures;
 mod film;
 mod fit;
@@ -80,6 +81,7 @@ mod render;
 mod retell;
 mod room;
 mod using;
+mod veil;
 mod tidy;
 mod same;
 mod reuse;
@@ -124,6 +126,7 @@ mod travel;
 mod watch;
 mod watching;
 mod trim;
+mod talk;
 mod zones;
 mod tree;
 mod tongues;
@@ -133,6 +136,7 @@ mod turn;
 mod vector;
 mod voice;
 mod music;
+mod skies;
 mod model;
 mod objects;
 mod wish;
@@ -184,6 +188,8 @@ Begin
           https://example.com       a first film of a web page: its words, colours, logo and pictures, fetched once into
                                     site/ beside the film. No script of it runs. With a free piece of music that
                                     suits it: --no-music leaves it out. A saved page works too: start page.html
+          talk.mp4                  a first film of a clip in which someone speaks: the long pauses are out, with captions
+                                    when its words are known. The clip itself stays as it is. --size 1080x1920: upright
   style   [name]                    finished films in three styles, to learn from
 
 Find
@@ -262,7 +268,7 @@ Several machines
   join    film.pack *.part -o film.mp4      put the parts together. It names what is missing; --fill draws that here
 
 Set up
-  fetch   voice fr | music | fonts ja | object forklift
+  fetch   voice fr | music | fonts ja | object forklift | sky dusk | planet mars
                                     download once what voices, music, a language or a 3D object need, for films made later without
                                     network. fetch voice en: English, about 2400 MB (a film with the default voice: 1300 MB); fr, de,
                                     es, it, pt or nl: about 1100 MB for all six together; without a name, all. object with -o assets: into the film's folder.
@@ -1032,7 +1038,7 @@ fn owed(film: &Film) {
 }
 
 fn beside(film: &Film, out: &str) -> Option<String> {
-    if !film.credits.iter().any(|c| c.contains("3D model")) {
+    if !film.credits.iter().any(|c| c.contains("3D model") || c.starts_with("Sky picture") || c.starts_with("Planet picture")) {
         return None;
     }
     let to = Path::new(out).with_extension("credits.txt");
@@ -1074,7 +1080,7 @@ fn look(a: &Args) -> Result<bool, String> {
             print!("\n{}", seen.text);
         }
         let story = see::sheet(&film, &seen, a.big && !many, many)?;
-        let marks = if a.at.is_empty() { see::marked(&film, &list, if film.w > film.h { 2 } else { 4 }, |p| !many || p.error || matches!(p.code, "busy" | "crowded" | "off-centre" | "overlap" | "covered" | "contrast" | "words-over-3d" | "cut-3d" | "cut-start" | "cut-close")) } else { vec![] };
+        let marks = if a.at.is_empty() { see::marked(&film, &list, if film.w > film.h { 2 } else { 4 }, |p| !many || p.error || matches!(p.code, "busy" | "crowded" | "off-centre" | "overlap" | "covered" | "face-covered" | "contrast" | "words-over-3d" | "cut-3d" | "cut-start" | "cut-close")) } else { vec![] };
         let far = if film.w > film.h { 744 } else { 368 };
         let boxes = marks.iter().map(|m| see::draw_marks(&film, &list, m, far)).collect::<Result<Vec<_>, _>>()?;
         let more = boxes.first().map_or(0, |b| b.height() + 8);
@@ -1373,6 +1379,10 @@ fn run() -> Result<bool, String> {
     }
     if command == "things" {
         let mut asked: Vec<String> = std::env::args().skip(2).collect();
+        if asked.first().is_some_and(|a| ["sky", "skies", "planet", "planets"].iter().any(|k| a.eq_ignore_ascii_case(k))) {
+            println!("{}", skies::list());
+            return Ok(true);
+        }
         if asked.first().is_some_and(|a| a.eq_ignore_ascii_case("3d")) {
             asked.remove(0);
             let all = things::solids();
@@ -1488,7 +1498,9 @@ fn run() -> Result<bool, String> {
             Some("music") => music::fetch(&a.files[1..])?,
             Some("font" | "fonts") => fonts::fetch(&a.files[1..])?,
             Some("object" | "objects") => objects::fetch(&a.files[1..], a.out.as_deref())?,
-            _ => return Err("fetch what? postyframes fetch voice (all), postyframes fetch voice fr de, postyframes fetch music, postyframes fetch fonts ja, or postyframes fetch object forklift. PF_STORE sets the folder".into()),
+            Some("sky" | "skies") => skies::fetch(false, &a.files[1..], a.out.as_deref())?,
+            Some("planet" | "planets") => skies::fetch(true, &a.files[1..], a.out.as_deref())?,
+            _ => return Err("fetch what? postyframes fetch voice (all), postyframes fetch voice fr de, postyframes fetch music, postyframes fetch fonts ja, postyframes fetch object forklift, postyframes fetch sky dusk, or postyframes fetch planet mars. PF_STORE sets the folder".into()),
         };
         println!("{said}");
         return Ok(true);
@@ -1622,6 +1634,10 @@ fn run() -> Result<bool, String> {
         let file = a.files.first().ok_or("start needs the brief: postyframes start brief.md --film 2 -o film2.html")?;
         if let Some(at) = page::address(file) {
             return sited(&at, None, &a.out.clone().unwrap_or("film.html".into()), a.tune);
+        }
+        if talk::is(file) {
+            print!("{}", talk::start(Path::new(file), a.out.as_deref(), a.size)?);
+            return Ok(true);
         }
         let text = std::fs::read_to_string(file).map_err(|e| format!("can't read {file}: {e}"))?;
         if page::is(file, &text) {
@@ -1767,6 +1783,7 @@ fn run() -> Result<bool, String> {
             Err(_) => vec![],
         };
         print!("{}", watch::tell(&seen, &words));
+        print!("{}", face::faces(src, 0.0, length).map_or_else(|m| format!("No faces beside the changes: {m}\n"), |f| face::told(&f)));
         match heard {
             Ok(s) => {
                 print!("{}", trim::loud(src, &s.words).map_or(String::new(), |l| trim::alone(&words, &l)));
@@ -2109,6 +2126,7 @@ fn run() -> Result<bool, String> {
                 println!("camera  zoom {z:.2}  centre {:.0},{:.0}{}", c.x, c.y, if on.is_empty() { String::new() } else { format!("  on {on}") });
             }
             let marks = judge::facts(&film, t);
+            let faces = veil::seen(&film, &now);
             let told: Vec<&film::story::Told> = scene.story.iter().filter(|l| (l.from..=l.to).contains(&(t - scene.start))).collect();
             for l in told.iter().filter(|_| !a.json) {
                 println!("story  {}  ({:.2}–{:.2} s)  {}", l.line, scene.start + l.from, scene.start + l.to, l.did);
@@ -2164,6 +2182,9 @@ fn run() -> Result<bool, String> {
                 let camera = now.lens.map(|(z, c)| json!({"zoom": (z * 100.0).round() / 100.0, "x": c.x.round(), "y": c.y.round(), "on": on}));
                 let at = film.scenes.iter().position(|s| std::ptr::eq(s, scene)).unwrap_or(0);
                 let mut all = json!({"time": t, "camera": camera, "story": told.iter().map(|l| json!({"line": l.line, "from": scene.start + l.from, "to": scene.start + l.to, "does": l.did})).collect::<Vec<_>>(), "elements": items, "marks": marks});
+                if !faces.is_empty() {
+                    all["faces"] = faces.iter().map(|(who, r)| json!({"in": who, "x": r.x0.round(), "y": r.y0.round(), "width": r.width().round(), "height": r.height().round()})).collect();
+                }
                 if !film.causes.is_empty() {
                     all["causes"] = cause::json(&film, at);
                 }
@@ -2174,6 +2195,7 @@ fn run() -> Result<bool, String> {
                 println!("{all}");
             } else {
                 marks.iter().for_each(|m| println!("{m}"));
+                faces.iter().for_each(|(who, r)| println!("{}", veil::line(who, *r)));
                 let at = film.scenes.iter().position(|s| std::ptr::eq(s, scene)).unwrap_or(0);
                 let shown: Vec<&str> = now.facts.iter().flat_map(|f| { let n = &film.scenes[f.scene].nodes[f.node]; let inner: Vec<&str> = if let Kind::Drawing(d) = &n.kind { d.groups.iter().map(|g| g.name.as_str()).collect() } else { vec![] }; inner.into_iter().chain([n.label.as_str()]) }).collect();
                 carry::now(&film, at, t - scene.start).iter().for_each(|l| println!("{l}"));

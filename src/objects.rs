@@ -577,7 +577,7 @@ pub fn read(dir: &Path, name: &str) -> Result<Vec<u8>, String> {
 
 pub fn place(dir: &Path, name: &str) -> PathBuf {
     let own = dir.join(name);
-    let kept = || exact(name.strip_prefix("assets/")?.strip_suffix(".glb")?)?.kept().ok().filter(|p| p.is_file());
+    let kept = || crate::skies::kept(name).or_else(|| exact(name.strip_prefix("assets/")?.strip_suffix(".glb")?)?.kept().ok().filter(|p| p.is_file()));
     if own.is_file() { own } else { kept().unwrap_or(own) }
 }
 

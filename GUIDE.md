@@ -264,7 +264,7 @@ A time at the end sets the length: `motion="fall 1.2s"`. `motion` takes the plac
 - Words in a drawing: `<text x="50" y="20" text-anchor="middle" font-size="9">8 am</text>`. Its x, y and words take formulas: `<text ...>{round(100*p)}%</text>`, `${n:,}` for 12,400 and `{n:,.2}` for 12.50. So a number and its bar follow the same value.
 - Liquid that rises or falls inside any shape, with a moving surface: `<path d="..." fill="#fff" level="0% 70%" liquid="#6b3a1e" at="0.5s" level-time="3s"/>`.
 - A Lottie file plays with `<lottie src="party.json" loop/>`: `postyframes guide js` says what it can hold.
-- `<img src="photo.jpg">` and `<video src="clip.mp4">` (`skip`, `start`, `speed`, `loop`, `until`) are local files. A video is silent until you add `volume="1"`. Keep words off faces: see one frame of every shot (`still`). Phone photos stand upright. `object-fit: cover` fills the box and cuts the rest away; `object-position: right` or `30% 50%` chooses which part stays. `object-fit: fill` stretches it. A GIF plays and repeats by itself, with its clear parts kept clear: `<img src="sticker.gif">` (it takes `start` and `speed` too). A `.webm` keeps its clear background too: put it after the words to have them behind it. A logo can stay an SVG, sharp at every size: `<img src="logo.svg" style="width: 480px">`. `currentColor` in it takes the colour of the words around. `check` names what in it can't be drawn (soft masks, patterns, its own animation) and where it looks different. To move or colour parts, paste the shapes as inline `<svg>`.
+- `<img src="photo.jpg">` and `<video src="clip.mp4">` (`skip`, `start`, `speed`, `loop`, `until`) are local files. A video is silent until you add `volume="1"`. Keep words off faces: `check` warns, naming a free place. Phone photos stand upright. `object-fit: cover` fills the box and cuts the rest away; `object-position: right` or `30% 50%` chooses which part stays. `object-fit: fill` stretches it. A GIF plays and repeats by itself, with its clear parts kept clear: `<img src="sticker.gif">` (it takes `start` and `speed` too). A `.webm` keeps its clear background too: put it after the words to have them behind it. A logo can stay an SVG, sharp at every size: `<img src="logo.svg" style="width: 480px">`. `currentColor` in it takes the colour of the words around. `check` names what in it can't be drawn (soft masks, patterns, its own animation) and where it looks different. To move or colour parts, paste the shapes as inline `<svg>`.
 - To point at something, never place a ring or an arrow by numbers. Name what it belongs to and it stays on the ink in every frame: `<mark on="'10 minutes'" look="ring"/>`, `on="#list row 2" look="box"`, `on="#lamp" look="arrow" label="dimmer"`. All looks and targets: `postyframes guide marks`.
 
 ## Marks: point at a word, a row or a thing
@@ -284,6 +284,7 @@ Or around the words themselves: `Your team loses <mark look="ring">eleven hours<
 - **When**: left out, it starts when its target has arrived and leaves with it. `at="1.4s"`, `at="spoken words"`, `at="#car stops"`, or a cause like `at="#lid lands"` (`guide causes`); `until`, and `time` for how long it draws itself.
 - Only when needed: `color` (otherwise `--accent`, or a colour that shows on this ground), `room` in px, `width` of the line, `size` of the label, `zoom` of the magnifier, `dim` of the spotlight. Tight lines leave no room for a ring: use `highlight`.
 - `check` judges every mark, also rings and lines you drew yourself: `this ring cuts through "minutes": its centre is off by 70 px left`, with the `<mark>` that does it right. `facts film.html --at 2` tells where each mark stands, the room on each side and what it touches.
+- **Faces under your words**: `check` warns (`face-covered`). It says nothing about faces smaller than 6% of the film's shorter side (65 px at 1080), strongly tilted or bowed heads, heads seen from the side, masks and sculptures, a photo or clip fainter than `opacity: 0.3`, and covers shorter than about 1 s. So no warning is no proof: look at one frame of every shot (`still`).
 - **In a picture you did not make**, ask first: `postyframes where photo.jpg -o grid.png` lists text-like areas, plain areas and long edges in % of the picture and draws a grid. Look at the grid, name the cells of what you mean, `--cell C4-E6`, then finer, `--cell C4-E6:b3-h8`, and put the numbers it prints into `on`. For a video add `--at 2.5`.
 
 ## Things that move together
@@ -631,6 +632,8 @@ A product shot that judges rate well: a light mood, a floor for the shadow, a pr
 - Start every world from a light mood: `light="day"` (sun, blue sky, haze), `golden` (low warm sun), `studio` (dark stage, pool of light, for products and metal), `soft` (bright, shadowless-looking, for clean product shots) or `night`. Anything you also give (`sun`, `sunlight` (the sun's colour), `sky`, `ground`, `background`, `haze`) wins. Colour the things themselves: a grey world looks unfinished.
 - **Light that changes during a scene** (day to evening, a lamp-lit night, a studio that opens into a landscape): `<mood at="3s" over="4s" light="golden"/>` inside the `<world>`. Sun, shadows, sky, ground and haze move there together; several `<mood>` follow each other. Give single values to change only those: `<mood at="2s" over="1s" sun="0.8 0.3 -2"/>`. Never cross-fade two copies of a scene for this.
 - `background="sky #4a82cf"` draws a real sky (that colour overhead, paler at the horizon); a second colour is the horizon: `background="sky #5f7fc4 #ffc08a"` is a sunset. `stars="1"` puts stars in it (`night` has them; 3 = full of stars). On a plain colour they are all around, also below: `background="#05060c" stars="4"` is space; `haze="40"` fades far things into it, for depth.
+- **Photo skies and landscapes.** `<world background="sky:dusk">` puts a real 360 degree picture all around the scene: `partly-cloudy`, `clear-noon`, `dusk`, `sunset`, `night`, and the landscapes `snowfield`, `dawn-hills`, `mountain-view`, `desert`, `sunflowers`, `beach-sunrise`. `postyframes things sky` tells what each shows. Fetch each once: `postyframes fetch sky dusk` (`-o assets` to send it with the film). Metal, glass and water mirror it, and where you give no `light`, `sun`, `sky` or `ground` they come from the picture. `sky-turn="90"` turns it, in degrees (a formula works: `sky-turn="{t*4}"`), to choose what is behind the objects. A landscape brings its own ground, which takes no shadows: lay your own floor, or keep the objects in the air or cut off below. A 360 degree picture of your own works too: `background="sky:pano.jpg"`. A `<mood sky-turn="90">` turns it smoothly during a scene. Each sky is a download of 4 to 30 MB, takes about 150 MB of memory, and a world with one is drawn on the processor, not the graphics chip, so it renders slower. All are CC0 from Poly Haven; `check` and `render` print their source.
+- **Planets.** `<mesh shape="sphere" size="2" texture="planet:mars"/>`: `earth`, `moon`, `mars`, `jupiter`, maps from NASA. Fetch once: `postyframes fetch planet mars`. Turn it with `turn="0 {t*20} 0"`. `check` and `render` print the source line: put it with the film.
 - **Space.** Combine these: `<world light="space">` is black all around with stars and no horizon, and shadows are really dark; `stars="1"` to `6` and `sun="x y z"` (where the light comes from) win over it. `air="0.05"` on a sphere makes it a glow round the ball inside it, not a ball: `<mesh shape="sphere" size="2" texture="earth.jpg"/><mesh shape="sphere" size="2.1" color="#5b9dff" air="0.05"/>`. It is `air` times larger than the ball (2 × 1.05), brightest at the edge, and only on the side of the sun. With `glow` it shines all around, the corona of a sun: `<mesh shape="sphere" size="3" color="#ffe2a8" glow light="off"/><mesh shape="sphere" size="6" color="#ff9a3c" glow air="1"/>`.
   - Rings: `<mesh shape="disc" inner="0.55" size="7"><skin width="1024" height="64">…</skin></mesh>` is flat, centred on `pos` and seen from both sides. Its picture runs from the inner edge (left) to the outer edge (right), so a `linear-gradient(90deg, …)` with clear parts (`#0000`) gives the bands and gaps. Ring and planet throw their shadows on each other.
   - Clouds: one more sphere, 1.01 times as large, with a `texture` that has clear and half clear parts, `oneside` and its own `turn`. City lights: one more sphere, 1.003 times as large, with `texture="lights.png" glow night`: `night` shows a mesh only where the sun does not shine.
@@ -746,6 +749,8 @@ Footage: `<video src="talk.mp4" volume="1"/>` plays with its sound; without `vol
 
 It plays normally, slows down from 0.8 to 1.2 s, stays slow until 2.4 s and is back at normal speed at 2.8 s. Speeds go from 0 to 8, `0` lets the picture stand still. The same speed twice holds it, the same second twice is a jump. Between two points the clip moves on by the average of both speeds times the seconds: `1 0s, 3 1s` has shown 2 s of the file after 1 s. So put the slow part where the moment is: `facts --at 1.5` says which second of the file is shown and at which speed, `motion` lists every stretch, and `check` says when the file runs out. The sound follows and keeps its pitch; below speed 0.1 it fades to silence. `<captions src="jump.mp4"/>` with the same `start` and `skip` follows too. Slow motion needs many pictures: film with 120 a second for speed 0.2; `motion` says when it would jump.
 
+**A clip in which someone speaks:** `postyframes start talk.mp4 -o film.html` writes a film of it, in the clip's shape (or `--size`). Quiet pauses over 0.7 s are out, 0.4 s of rest stays. Each is an entry in `drop="4.46s-5.04s | …"`: delete it and the pause is back. With its words beside it (`postyframes hear talk.mp4 -o talk.json`) it gets captions, and filler words are named, not cut.
+
 **Cut talking footage by its words.** `postyframes hear talk.mp4` writes what is said with times, and lists pauses, filler words and sentences said twice. Then name the words, never the seconds:
 
 ```html
@@ -757,7 +762,8 @@ It plays normally, slows down from 0.8 to 1.2 s, stays slow until 2.4 s and is b
 
 - `keep`: the pieces in the order they play, with `|` between. `first words .. last words` is everything from one to the other. A time range works too: `5.9s-8.6s`. Said more than once: `"the box @5.9s"` takes the one nearest to that time. `I press send +0.8s` stays 0.8 s longer after the words: write it wherever the screen answers a click, else the cut comes before the answer. `pauses` leaves it alone.
 - `drop="um | uh | let me start again"` takes out every place where that is said and keeps the rest. `pauses="out"` shortens every pause to 0.3 s, `pauses="0.5s"` to half a second; a piece you keep by its seconds stays whole. They work alone or together with `keep`.
-- `punch="1.08"` (up to 1.15) makes the picture larger at a cut and smaller again at a later one, at least 4 s apart, so a cut looks meant. It grows around the middle: look at the face with `postyframes sheet`. The sound plays without `volume`; `volume="0"` takes it away. `words="talk.json"` uses your corrected word list.
+- Faces, in clips and photos: `check` warns when words, a picture or a panel cover one, with the seconds and a free place (`face-covered`). Is the cover wanted? Write `over="face"` on what lies on top. `postyframes facts` says where each face is, for a film and for a file (`facts clip.mp4`). What it does not find: `guide marks`.
+- `punch="1.08"` (up to 1.15) makes the picture larger at a cut and smaller again at a later one, at least 4 s apart, so a cut looks meant. It grows around the middle: `postyframes facts` says where the face is then, and `postyframes sheet` shows it. The sound plays without `volume`; `volume="0"` takes it away. `words="talk.json"` uses your corrected word list.
 - `duration="video"` makes the scene as long as the pieces. `<captions/>`, `at="words"` and `split="voice"` follow the cut by themselves. Never write their times down.
 - Each cut is moved to the quietest point beside the word and to a whole frame. `facts` lists what stays, what is out, how quiet each cut is and how much the picture jumps. `check` says `loud-cut` when two words run together, and with which word it is quiet.
 - Music goes down under footage that is cut by words or has `<captions src>` of the same file.
@@ -870,9 +876,9 @@ offer,Order now,Jetzt bestellen,اطلب الآن,今すぐ注文
 
 ## CSS that works
 
-As in a browser: flex, grid, `position`, sizes, `overflow: hidden`, borders, `box-shadow` (`inset` too), `outline`, `mix-blend-mode` (light leak: a drifting `screen` gradient), `vertical-align: super` (`sub`, `middle`, `top`, `0.3em`; the line grows), all text properties, `font: 700 40px/1.1 Inter`. `background`: colours, `url(a.png) center / cover`, `background-size: 40px 40px` (tiles), `linear-gradient`, `conic-gradient(from 90deg, …)`, `radial-gradient` (`75% 60% at 50% 40%` or `circle 300px at top` sets its size), stripes: `repeating-linear-gradient(45deg, #000 0 20px, #fff 0 40px)`, `background-clip: text`. `filter: blur()` and `drop-shadow()`, `clip-path: inset()`, `circle()`, `ellipse()`, `polygon()`, gradient `mask-image`, `backdrop-filter: blur(30px)` (frosted glass: thin light border). `rotate`, `scale`, `translate` alone or in `@keyframes`. `transition` does nothing: use `animation`. Units `px % em rem vw vh vmin vmax fu`. `var()`, `calc()`, `clamp()`. `::before` with `content`.
+As in a browser: flex, grid, `position`, sizes, `overflow: hidden`, borders, `box-shadow` (`inset` too), `outline`, `mix-blend-mode` (light leak: a drifting `screen` gradient), `vertical-align: super` (`sub`, `middle`, `top`, `0.3em`; the line grows), all text properties, `word-spacing`, `font: 700 40px/1.1 Inter`. `background`: colours, `url(a.png) center / cover`, `background-size: 40px 40px` (tiles), `linear-gradient`, `conic-gradient(from 90deg, …)`, `radial-gradient` (`75% 60% at 50% 40%` or `circle 300px at top` sets its size), stripes: `repeating-linear-gradient(45deg, #000 0 20px, #fff 0 40px)`, `background-clip: text`. `filter: blur()` and `drop-shadow()`, `clip-path: inset()`, `circle()`, `ellipse()`, `polygon()`, gradient `mask-image`, `backdrop-filter: blur(30px)` (frosted glass: thin light border). `rotate`, `scale`, `translate` alone or in `@keyframes`. `transition` does nothing: use `animation`. Units `px % em rem vw vh vmin vmax fu`. `var()`, `calc()`, `clamp()`. `::before` with `content`.
 
-Fonts inside: Inter (default), Bricolage Grotesque, Instrument Serif, JetBrains Mono. Others: a `fonts` folder beside the film. `<pre>` keeps breaks and spaces; `<code>`, `<kbd>` are fixed-width. `<hr>`, `<button>`, `<dl>`, `<sub>`, `<sup>`, `<table>` work. `<film grain="2">` adds grain. `film { background: transparent }` with `-o film.webm` (web) or `film.mov` (editors) is see-through. Anything unknown gives an error with its line, an attribute that does nothing is named (`data-…` is yours).
+Fonts inside: Inter (default), Bricolage Grotesque, Instrument Serif, JetBrains Mono. Others: a `fonts` folder beside the film. `<pre>` keeps breaks and spaces; `<code>`, `<kbd>`, `<samp>` are fixed-width. `<hr>`, `<button>`, `<dl>`, `<sub>`, `<sup>`, `<ins>`, `<var>`, `<dfn>`, `<table>` work. `<film grain="2">` adds grain. `film { background: transparent }` with `-o film.webm` (web) or `film.mov` (editors) is see-through. Anything unknown gives an error with its line, an attribute that does nothing is named (`data-…` is yours).
 
 `--size 1080x1080` on any command gives the film another shape. Use `fu` then, and `[data-shape="wide"] .card { ... }` (`tall`, `square`, `wide`).
 
@@ -925,15 +931,50 @@ Mark purely visual things with `decorative`, so `check` ignores them. Two films 
 
 A film is drawn in pieces of one second, numbered from 0. Any machine with the same release of `postyframes` and with `ffmpeg` can draw pieces: there is no browser to set up. The result is the same as from one machine, frame by frame and in the sound, when the machines have the same kind of processor and the same ffmpeg. Keep the parts of one film on one kind of processor, all Intel (or AMD) or all ARM: a mix is not tested. How many cores each has does not matter. A `<world>` drawn on one Mac alone uses its graphics chip and can differ by a shade: `PF_DRAW=processor` gives the same picture.
 
-**Does it pay?** Before a film is shared, its work is measured and printed in seconds of one processor core, with the heaviest piece. `pack` prints it too. Under about 5 s of work, render on one computer. Measured with several servers of 3 cores each on one busy computer, without a real network between them, so take the ratios and not the seconds: a flat film with 4 s of work took 29 s alone, 26 s on two machines and 22 s on three; a 3D film with 29 s of work took 277 s alone, 164 s on two and 115 s on three.
+**Does it pay?** Before a film is shared, its work is measured and printed in seconds of one processor core, with the heaviest piece. `pack` prints it too. Under about 5 s of work, render on one computer. A film that one computer draws in a few minutes does not pay either when every machine has to be set up first: 98 s of film took 4 min 19 s on two GitHub machines with `parts.yml` and 3 min 22 s on one. Measured with several servers of 3 cores each on one busy computer, without a real network between them, so take the ratios and not the seconds: a flat film with 4 s of work took 29 s alone, 26 s on two machines and 22 s on three; a 3D film with 29 s of work took 277 s alone, 164 s on two and 115 s on three.
 
-**Machines that wait for work.** On each: `PF_TOKEN=<secret> postyframes serve --listen 0.0.0.0:7500`. Then, where the film is, with the same `PF_TOKEN`:
+**Machines that wait for work.** Set up each one, here for Ubuntu and Debian. On a Mac, `brew install ffmpeg` takes the place of the first line:
+
+```
+sudo apt-get update && sudo apt-get install -y curl ca-certificates ffmpeg libfontconfig1
+curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh | sh
+```
+
+Your own computer needs the same two lines. Make the secret there once and copy it to each machine:
+
+```
+(umask 077; openssl rand -hex 32 > token.txt)
+scp -p token.txt render1:
+```
+
+On each machine, in the folder with `token.txt`. It works as long as this command runs:
+
+```
+~/.postyframes/bin/postyframes serve --listen 0.0.0.0:7500 --token-file token.txt
+```
+
+Then, where the film is, after `export PF_TOKEN_FILE="$PWD/token.txt"` in the folder with your `token.txt`:
 
 ```
 postyframes machines render1,render2
 postyframes render film.html -o film.mp4 --on here,render1,render2
 postyframes render film.html --data people.csv -o "out/{name}.mp4" --on render1,render2
 ```
+
+**A Windows machine as a helper.** In PowerShell, then open a new window, so that it finds `ffmpeg`:
+
+```
+winget install --exact --id Gyan.FFmpeg
+irm https://raw.githubusercontent.com/xhusnain/postyframes/main/install.ps1 | iex
+```
+
+Copy `token.txt` into your user folder there. Windows keeps other computers out until a rule lets them in. Make it once, in a PowerShell window opened as administrator. It holds in networks that Windows calls private; in one it calls public, the helper stays closed:
+
+```
+New-NetFirewallRule -DisplayName PostyFrames -Direction Inbound -Protocol TCP -LocalPort 7500 -Profile Private -Action Allow
+```
+
+Then, in your user folder, `& "$HOME\.postyframes\bin\postyframes.exe" serve --listen 0.0.0.0:7500 --token-file token.txt`. If `postyframes machines` says "connection timed out", it is this rule or the kind of network. Windows and Linux with different versions of `ffmpeg` do not give exactly the same frames.
 
 `here` is this computer. Pieces are shared by measured work, not by length. A machine that dies or is slow loses its pieces to the others. If all of them are gone, the finished pieces stay and the same command goes on from there. With `--data` or `--languages`, pieces that several versions share are drawn once. It prints how many pieces are drawn, who has how many and about how many seconds are left; `--json` prints one summary at the end.
 

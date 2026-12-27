@@ -1,0 +1,19 @@
+<film width="1080" height="1920" fps="30">
+  <style id="take">
+    .deal { animation: deal 0.55s both }
+    .deal:nth-child(1) { --lean: -4deg; --from: 34vw; animation-delay: 0s }
+    .deal:nth-child(2) { --lean: 4deg; --from: -100vw; animation-delay: 0.9s }
+    .deal:nth-child(3) { --lean: -2deg; --from: 100vw; animation-delay: 1.8s }
+    @keyframes deal { from { transform: translate(var(--from), 0vh) rotate(24deg) } to { transform: translate(0vw, 0vh) rotate(var(--lean)) } }
+  </style>
+  <style>
+    film { background: #20314f; color: #20314f }
+    .table { padding: 0px; display: block }
+    .card { position: absolute; left: 80px; width: 920px; height: 500px; border-radius: 44px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 190px; font-weight: 800; line-height: 1 }
+  </style>
+  <scene id="table" class="table" duration="4.5s">
+    <div id="one" class="card deal" style="top: 130px; background: #ffd166">Bread at six</div>
+    <div id="two" class="card deal" style="top: 710px; background: #8ee3c8">Soup at noon</div>
+    <div id="three" class="card deal" style="top: 1290px; background: #ff9f8a">Cake all day</div>
+  </scene>
+</film>
