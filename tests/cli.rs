@@ -1,4 +1,6 @@
 mod common;
+#[path = "common/figure.rs"]
+mod figure;
 
 use common::{dated, twin};
 use std::{path::PathBuf, process::Command};
@@ -7289,6 +7291,34 @@ fn drawn_by(way: &str, args: &[&str]) -> (i32, String, String) {
     (out.status.code().unwrap(), text, said)
 }
 
+#[test]
+fn figures_that_walk_look_alike_on_the_chip_and_the_processor() {
+    let d = temp("figures");
+    std::fs::write(d.join("it.glb"), figure::glb(&figure::person(false), false)).unwrap();
+    std::fs::write(d.join("dog.glb"), figure::glb(&figure::dog(), false)).unwrap();
+    let film = |name: &str, does: &str| {
+        let f = d.join(format!("{name}.html"));
+        std::fs::write(&f, format!(r##"<film width="480" height="360" fps="10"><scene duration="4s" style="padding:0px"><world light="day" camera="0 1.2 5" look="0 0.8 0" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30" color="#c9b79a"/><model src="it.glb" id="a" play="none" path="-1.5 0 0, 1.5 0 0" time="3s" turn {does}/><model src="it.glb" id="b" play="none" path="1.5 0 -1, -1.5 0 -1" time="3.4s" turn {does}/><model src="dog.glb" id="c" play="none" path="-1.5 0 0.8, 1.5 0 0.8" time="3.6s" turn {does}/></world></scene></film>"##)).unwrap();
+        f
+    };
+    let picture = |f: &PathBuf, way: &str| {
+        let png = d.join(format!("{way}.png"));
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", "1.3", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgba8().into_raw()
+    };
+    let (still, walks) = (film("still", ""), film("walks", "does=\"walk\""));
+    let processor = picture(&walks, "processor");
+    assert_eq!(processor, picture(&walks, "processor"));
+    assert!(processor.iter().zip(&picture(&still, "processor")).filter(|(a, b)| a.abs_diff(**b) > 8).count() > 2000);
+    let chip = picture(&walks, "chip");
+    let many = chip.iter().zip(&processor).filter(|(a, b)| a.abs_diff(**b) > 8).count();
+    assert!(many < chip.len() / 500, "{many} values differ by more than 8");
+    let (code, text) = run(&["motion", walks.to_str().unwrap()]);
+    assert!(code == 0 && text.matches("walks on 2 legs").count() == 2 && text.contains("walks on 4 legs") && text.matches("no foot slides").count() == 3, "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
 const SOLID: &str = r##"<film width="320" height="320" fps="10"><scene duration="3s" style="padding:0px"><world light="day" camera="{t*0.2} 1.6 6" look="0 0.6 0" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30" color="#b98a5a" surface="planks"/><mesh shape="sphere" size="1.2" pos="0 0.6 0" color="#d9a441" metal="1" shine="0.9"/><mesh shape="box" size="0.8 0.8 0.8" pos="1.4 0.4 {t*0.3}" color="#c0392b"/></world></scene></film>"##;
 
 #[test]
@@ -7304,6 +7334,7 @@ fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
         ("falls", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.7" pos="0 1.6 0" turn="20 30 0" color="#e4572e" falls="0.1s"/><mesh shape="box" size="0.7" pos="0.2 0.35 0" color="#2f6fed" falls/>"##.to_string()),
         ("avoid", r#"light="day""#, r##"<mesh shape="plane" size="30 1 30" color="#c9b79c"/><mesh shape="sphere" size="0.7" pos="{t*0.4 - 0.4} 1.5 0" color="#e4572e" avoid="words"/><mesh shape="box" size="0.8" pos="0 0.4 0" color="#2f6fed"/>"##.to_string()),
         ("real-glass", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.6 2 0.6" pos="-0.6 1 -1.4" color="#e4572e"/><mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#ffffff" glass/>"##.to_string()),
+        ("fur", r#"light="day""#, format!(r##"{ground}<group pos="{{t*0.2}} 0 0" scale="{{1 + t*0.2}}"><mesh shape="sphere" size="1.6 1.4 1.5" pos="0 0.8 0" turn="0 {{t*40}} 0" color="#f8e6c6" fur="0.08" tones="#dcc19a #cfae84" bare="0.3 0.2 0.6 0.2"/></group>"##)),
     ];
     for (name, world, body) in films {
         let f = d.join(format!("{name}.html"));
