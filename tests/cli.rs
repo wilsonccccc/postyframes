@@ -16116,6 +16116,20 @@ fn korean_keeps_its_words_and_one_element_can_run_from_the_right() {
     let (left, film, own) = (mixed("", ""), mixed("lang=\"ar\" dir=\"rtl\"", ""), mixed("", "dir=\"rtl\""));
     assert!(left.0 < 40 && film.1 > 505 && own == film, "without dir {left:?}, in the film {film:?}, on the line {own:?}");
     assert_eq!(mixed("lang=\"ar\" dir=\"rtl\"", "dir=\"ltr\""), left);
+    for lang in ["ar", "ur", "fa", "he-IL"] {
+        assert_eq!(mixed(&format!("lang=\"{lang}\""), ""), film, "{lang} alone");
+        assert_eq!(mixed(&format!("lang=\"{lang}\""), "dir=\"ltr\""), left, "{lang}, the line turned back");
+        assert_eq!(mixed(&format!("lang=\"{lang}\" dir=\"ltr\""), ""), left, "{lang}, the film turned back");
+    }
+    assert_eq!(mixed("lang=\"de\"", ""), left);
+    let japan = |css: &str, text: &str| draw("lang=\"ja\"", &format!("<p style=\"{place}; text-wrap: wrap; {css}\">{text}</p>"));
+    let long = |text: &str| ends(&japan("width: 560px", text), false).1 - 20;
+    for (text, held, loose) in [("これは250円", "これは<br>250円", "これは250<br>円"), ("これは3時間", "これは<br>3時間", "これは3時<br>間"), ("これは<b>25</b>万円", "これは<br><b>25</b>万円", "これは<b>25</b>万<br>円")] {
+        let tight = format!("width: {}px", long(text) - 12);
+        assert!(japan(&tight, text) == japan(&tight, held) && japan(&tight, held) != japan(&tight, loose), "{text}");
+    }
+    let tight = format!("width: {}px", long("これは250猫") - 12);
+    assert!(japan(&tight, "これは250猫") == japan(&tight, "これは250<br>猫"), "a break that is allowed was lost");
     for (more, stops, said) in [("dir=\"up\"", false, "dir=\"up\" must be ltr or rtl"), ("style=\"word-break: loose\"", true, "Use normal, keep-all")] {
         std::fs::write(&f, format!("<film width=\"600\" height=\"300\"><scene duration=\"1s\"><p {more}>A</p></scene></film>")).unwrap();
         let (code, text) = run(&["check", f.to_str().unwrap()]);
