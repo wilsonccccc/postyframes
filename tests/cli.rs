@@ -4306,6 +4306,37 @@ fn a_covered_sound_gets_the_word_that_makes_the_music_step_back() {
 }
 
 #[test]
+fn hear_names_a_late_sound_first_and_never_calls_a_mixed_cut_silent() {
+    let d = temp("hear-first");
+    tones(&d, &[("music.wav", "sine=f=500:d=9:r=48000"), ("talk.wav", "sine=f=900:d=2:r=48000")]);
+    std::fs::write(d.join("talk.json"), TALK).unwrap();
+    let hear = |name: &str, song: &str, sound: &str| {
+        let f = d.join(format!("{name}.html"));
+        let voice = r#"<voice src="talk.wav" words="talk.json" start="0.9s"/>"#;
+        let scene = |id: &str, c: &str, more: &str| format!("<scene id=\"{id}\" duration=\"4s\" style=\"background: {c}\"><h1 style=\"font-size: 60px\">{id}</h1>{more}</scene>");
+        std::fs::write(&f, format!("<film width=\"400\" height=\"400\" fps=\"30\">{song}{}{}</film>", scene("one", "#204080", voice), scene("two", "#c04020", &format!("{}{sound}", if song.is_empty() { "" } else { voice })))).unwrap();
+        let out = d.join(format!("{name}.mp4"));
+        let (code, text) = run(&["render", f.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        [f, out].map(|x| run(&["hear", x.to_str().unwrap()]).1)
+    };
+    let song = r#"<audio src="music.wav" volume="0.2" under="18" fade-out="1s"/>"#;
+    for text in hear("right", song, r#"<sound name="tick" start="0s"/>"#) {
+        assert!(text.contains("Look at first: nothing here looks wrong."), "{text}");
+    }
+    let [film, file] = hear("late", song, r#"<sound name="tick" start="0.4s"/>"#);
+    assert!(film.contains("1. tick at 4.40 s comes 0.40 s after scene 2 (two) begins. Start it 0.40 s earlier.\n") && !film.contains("\n2. "), "{film}");
+    assert!(file.contains("1. a sound begins at 4.4") && file.contains("after the picture cuts at 4.0") && !file.contains("\n2. "), "{file}");
+    for level in ["0.03", "0.2", "1"] {
+        let [_, file] = hear("soft", song, &format!("<sound name=\"whoosh\" start=\"0s\" volume=\"{level}\"/>"));
+        assert!(!file.contains("no sound of its own") && (file.contains("while other sound plays: 4.0") || file.contains("the picture cuts, ") || file.contains(" the picture cuts\n")), "{level}: {file}");
+    }
+    let [_, file] = hear("quiet", "", "");
+    assert!(file.contains("no sound of its own: 4.00 s the picture cuts"), "{file}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_silent_film_and_plain_effects_get_no_sound_warning() {
     let d = temp("hearquiet");
     let f = d.join("f.html");
