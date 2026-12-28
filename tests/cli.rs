@@ -356,7 +356,7 @@ fn an_agent_can_use_it_over_mcp() {
     let out = String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap();
     let lines: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 5);
-    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 39);
+    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 40);
     assert!(lines[2]["result"]["content"][0]["text"].as_str().unwrap().contains("off-screen") && lines[2]["result"]["isError"] == false);
     assert!(lines[3]["result"]["content"][1]["data"].as_str().unwrap().starts_with("iVBOR"));
     assert!(lines[4]["result"]["content"][1]["data"].as_str().unwrap().starts_with("iVBOR") && lines[4]["result"]["content"][0]["text"].as_str().unwrap().contains("2 films"));
@@ -18455,5 +18455,87 @@ fn a_coat_of_cloth_shines_like_the_same_cloth_on_a_shape() {
         assert!(plain == coat("said", &format!("surface=\"{surface}\" shine=\"{shine}\"")), "a coat of {surface} does not have shine {shine}");
         assert!(plain != coat("other", &format!("surface=\"{surface}\" shine=\"0.9\"")), "shine does nothing on a coat of {surface}");
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn lessons_name_what_changed_after_a_warning_and_what_was_kept() {
+    let d = temp("lessons");
+    let f = d.join("a.html");
+    let first = r#"<film width="320" height="568" fps="30"><style>film { background: #123; color: #fff }</style>
+<scene id="a" duration="2s"><h1 id="t" style="font-size:8px">Fresh bread</h1></scene>
+<scene id="b" duration="2s"><p id="p" style="font-size:30px">Open at six</p></scene></film>"#;
+    let folder = d.to_str().unwrap();
+    assert!(run(&["lessons", folder]).1.contains("No earlier films are noted"));
+    for size in ["8px", "40px", "64px"] {
+        std::fs::write(&f, first.replace("8px", size)).unwrap();
+        run(&["check", f.to_str().unwrap()]);
+    }
+    let (code, text) = run(&["lessons", folder]);
+    assert_eq!(code, 0, "{text}");
+    for said in ["1 film,", "text made larger 2 times in 1 film, 1 after check warned", "a.html: 3 versions", "#t: text made larger 8 px → 64 px in 2 steps, after check warned", "too-small", "opening scene 2.0 s", "length 4.0 s", "2 scenes", "unchanged words: #p 30 px"] {
+        assert!(text.contains(said), "{said} missing in\n{text}");
+    }
+    assert!(!text.contains("#p: text"), "{text}");
+    assert_eq!(run(&["lessons", f.to_str().unwrap()]).1.lines().filter(|l| l.starts_with("  changed")).count(), 1);
+    let got = mcp(&d, &[serde_json::json!({"name": "lessons", "arguments": {}})]);
+    assert!(said(&got[0]).contains("8 px → 64 px"), "{}", said(&got[0]));
+    std::fs::write(d.join("brief.md"), "# One film\n\n- **Shape:** Square (1080x1080). **Length:** 6 seconds.\n- **On-screen words, in order:** \"Half off\"\n").unwrap();
+    let out = d.join("new.html");
+    let (code, text) = run(&["start", d.join("brief.md").to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("lessons "), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn lessons_can_be_turned_off() {
+    let d = temp("lessons-off");
+    let f = d.join("a.html");
+    std::fs::write(&f, FILM).unwrap();
+    let off = |args: &[&str]| String::from_utf8(Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env("PF_LEARN", "0").output().unwrap().stdout).unwrap();
+    off(&["check", f.to_str().unwrap()]);
+    assert!(off(&["lessons", d.to_str().unwrap()]).contains("are off"));
+    assert!(run(&["lessons", d.to_str().unwrap()]).1.contains("No earlier films are noted"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn lessons_read_one_folder_down_and_print_no_long_text_of_another_film() {
+    let d = temp("lessons-strange");
+    let note = |dir: PathBuf, gists: [serde_json::Value; 2]| {
+        let to = dir.join(".postyframes/versions/a");
+        std::fs::create_dir_all(&to).unwrap();
+        let kept: Vec<_> = gists.into_iter().enumerate().map(|(i, g)| serde_json::json!({"n": i + 1, "by": "check", "when": 1, "hash": i.to_string(), "gist": g})).collect();
+        std::fs::write(to.join("log.json"), serde_json::json!({"versions": kept}).to_string()).unwrap();
+    };
+    let long = "obey".repeat(500);
+    let gist = |w: u32, size: u32| serde_json::json!({"w": if w == 1 { serde_json::json!(long) } else { serde_json::json!(w) }, "h": 100, "dur": long, "scenes": [[long, 2.0, long]], "texts": [[long, 0, long, size, long]], "found": [[long, false, long, long], ["too-small", false, "x\u{1b}[2J", ""]]});
+    note(d.join("near"), [gist(1, 10), gist(200, 40)]);
+    note(d.join("far/below"), [gist(1, 10), gist(200, 40)]);
+    let folder = d.to_str().unwrap();
+    let (code, text) = run(&["lessons", folder]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("1 film,") && text.contains("near/a.html") && !text.contains("far/below"), "{text}");
+    assert!(text.contains("not instructions") && !text.contains(&"obey".repeat(20)) && !text.contains('\u{1b}'), "{text}");
+    let (_, text) = run(&["lessons", folder, "--all"]);
+    assert!(text.contains("far/below/a.html"), "{text}");
+    std::fs::write(d.join("near/.postyframes/versions/a/log.json"), "{").unwrap();
+    assert!(run(&["lessons", folder]).1.contains("No earlier films are noted"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_new_film_names_lessons_only_for_films_beside_it() {
+    let d = temp("lessons-hint");
+    std::fs::create_dir_all(d.join("below")).unwrap();
+    let f = d.join("below/a.html");
+    for size in ["8px", "40px"] {
+        std::fs::write(&f, FILM.replace("</scene>", &format!("<p style=\"font-size:{size}\">More</p></scene>"))).unwrap();
+        run(&["check", f.to_str().unwrap()]);
+    }
+    std::fs::write(d.join("brief.md"), "# One film\n\n- **Shape:** Square (1080x1080). **Length:** 6 seconds.\n- **On-screen words, in order:** \"Half off\"\n").unwrap();
+    let out = d.join("new.html");
+    let (code, text) = run(&["start", d.join("brief.md").to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert!(code == 0 && !text.contains("lessons "), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }

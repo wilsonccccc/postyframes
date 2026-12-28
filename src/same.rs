@@ -72,7 +72,7 @@ pub fn meet(a: Rect, b: Rect) -> f64 {
 
 pub use crate::style::hex;
 
-fn paint(fills: &[Fill]) -> Vec<String> {
+pub fn paint(fills: &[Fill]) -> Vec<String> {
     match fills.first() {
         Some(Fill::Solid(c)) if c.components[3] > 0.01 => vec![hex(*c)],
         Some(f @ (Fill::Linear(..) | Fill::Radial(..) | Fill::Conic(..) | Fill::Sheet(_))) => f.tones().into_iter().map(hex).collect(),

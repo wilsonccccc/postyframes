@@ -1,4 +1,4 @@
-pub const COMMANDS: [&str; 53] = ["guide", "start", "style", "things", "sets", "set", "parts", "scene", "icons", "schema", "palette", "measure", "where", "brand", "hear", "check", "why", "try", "apply", "state", "brief", "motion", "facts", "read", "glance", "diff", "back", "look", "sheet", "still", "doubts", "retell", "preview", "review", "render", "stale", "refresh", "embed", "captions", "serve", "machines", "pack", "part", "join", "mcp", "codec", "version", "voices", "music", "sounds", "fetch", "chip", "tidy"];
+pub const COMMANDS: [&str; 54] = ["guide", "start", "style", "things", "sets", "set", "parts", "scene", "icons", "schema", "palette", "measure", "where", "brand", "hear", "check", "why", "try", "apply", "state", "brief", "motion", "facts", "read", "glance", "diff", "back", "look", "sheet", "still", "doubts", "retell", "preview", "review", "render", "stale", "refresh", "embed", "captions", "serve", "machines", "pack", "part", "join", "mcp", "codec", "version", "voices", "music", "sounds", "fetch", "chip", "tidy", "lessons"];
 pub const JSON: [&str; 12] = ["check", "review", "facts", "diff", "why", "try", "stale", "sounds", "where", "pack", "machines", "tidy"];
 const OPTIONS: [&str; 42] = ["--threads", "--no-music", "--on", "--small", "--pieces", "--fill", "--token-file", "--around", "--over", "--marks", "--json", "--big", "--live", "--film", "--draft", "--light", "--no-blur", "--at", "--size", "--format", "--part", "--set", "--data", "--row", "--languages", "--language", "--all", "--out", "--help", "--font", "--font-size", "--weight", "--width", "--answers", "--keep", "--back", "--cell", "--captions", "--done", "--not-done", "--reason", "--state"];
 const MEANT: [(&str, &str); 27] = [
@@ -189,6 +189,7 @@ fn call(command: &str, args: &[String]) -> Option<String> {
         "back" => Some(Call::new("back").with("film", one(0)).with("version", one(1)).with("element", one(2)).say()),
         "diff" if !one(1).ends_with(".html") => Some(Call::new("diff").with("film", one(0)).with("from", one(1)).with("to", one(2)).say()),
         "chip" => Some(Call::new("chip").say()),
+        "lessons" => Some(Call::new("lessons").with("folder", one(0)).say()),
         "machines" => Some(Call::new("machines").with("machines", one(0)).say()),
         "pack" => Some(rest(Call::new("pack").with("film", one(0)), &[])),
         "join" => Some(rest(Call::new("join").with("pack", one(0)).with("parts", if plain.len() > 1 { format!("[{}]", plain[1..].join(", ")) } else { String::new() }), &[])),

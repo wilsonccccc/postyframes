@@ -51,6 +51,7 @@ mod gauge;
 mod hear;
 mod icons;
 mod lang;
+mod lessons;
 mod jobs;
 mod lens;
 mod light;
@@ -234,6 +235,9 @@ Ask, in words and numbers
   diff    old.html new.html         what an edit changed, in numbers, and what it left alone. film.html alone: since the version before;
                                     film.html 3: since version 3; film.html 3 5: from 3 to 5
   back    film.html                 the versions kept at each check and render. film.html 3: go back to 3; film.html 3 '#lid': only that element
+  lessons [folder]                  what you changed and kept in your last films here, and which warnings you acted on.
+                                    Before a new film or revision. --all: every film, also in deeper folders.
+                                    PF_LEARN=0 turns the notes off
 
 See
   look    a.html b.html -o look.png     check films and show them all in one picture
@@ -1355,6 +1359,9 @@ fn run() -> Result<bool, String> {
         beat::now(format!("working on {command}"));
         beat::start();
     }
+    if command == "lessons" {
+        return lessons::run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
     if command == "tidy" {
         return tidy::run(&std::env::args().skip(2).collect::<Vec<_>>());
     }
@@ -1664,6 +1671,7 @@ fn run() -> Result<bool, String> {
         let told = asked::told(file, &text, &jobs)?;
         print!("{told}");
         let mut solid = false;
+        let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
         for (pick, out) in jobs {
             let Drafted { film, mut said, lively, more, wishes } = drafted(&text, pick, Path::new(&out))?;
             solid |= film.contains("<world");
@@ -1693,6 +1701,7 @@ fn run() -> Result<bool, String> {
             }
         }
         println!("{}", if solid { brief::NEXT_3D } else { brief::NEXT });
+        earlier.iter().for_each(|n| println!("{n}"));
         return Ok(true);
     }
     if command == "style" {
