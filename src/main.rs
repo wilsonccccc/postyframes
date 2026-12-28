@@ -14,6 +14,7 @@ macro_rules! eprintln {
 mod alive;
 mod asked;
 mod area;
+mod atword;
 mod farm;
 mod key;
 mod net;

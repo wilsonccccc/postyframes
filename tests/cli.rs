@@ -18011,6 +18011,42 @@ fn a_clip_file_says_where_its_faces_are() {
 }
 
 #[test]
+fn a_picture_comes_when_its_thing_is_said_and_never_over_the_face() {
+    let d = temp("word-pictures");
+    let clip = d.join("talk.mp4");
+    let old = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4");
+    let tone = "0.4*sin(2*PI*400*t)*(between(t,0.2,5)+between(t,6.5,11.8))+0.0006*(random(0)-0.5)";
+    let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-stream_loop", "3", "-i"]).arg(&old).args(["-f", "lavfi", "-i", &format!("aevalsrc='{tone}':s=48000:d=12"), "-map", "0:v", "-map", "1:a", "-vf", "crop=1216:684:0:0,scale=1920:1080", "-pix_fmt", "yuv420p", "-t", "12"]).arg(&clip).status().unwrap();
+    assert!(made.success());
+    std::fs::write(d.join("talk.json"), "{\"words\": [[\"Open\", 0.2, 0.8], [\"the\", 0.9, 1], [\"boxes\", 1.1, 1.8], [\"with\", 2, 2.6], [\"care\", 2.7, 3.3], [\"and\", 3.4, 3.8], [\"wait.\", 4, 5], [\"Then\", 6.5, 7], [\"the\", 7.1, 7.3], [\"warm\", 7.4, 8], [\"parcel\", 8.1, 9], [\"goes\", 9.2, 10], [\"home.\", 10.2, 11.8]], \"length\": 12}").unwrap();
+    for (name, size) in [("box.png", (800, 800)), ("IMG_2031.jpg", (400, 300)), ("post-2.png", (900, 600))] {
+        image::RgbImage::from_pixel(size.0, size.1, image::Rgb([230, 90, 40])).save(d.join(name)).unwrap();
+    }
+    std::fs::write(d.join("post-2.txt"), "letter, warm parcel").unwrap();
+    let out = d.join("film.html");
+    let (code, text) = run(&["start", clip.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let page = std::fs::read_to_string(&out).unwrap();
+    assert!(page.contains("<img src=\"box.png\" alt=\"box\" at=\"boxes\" until=\"") && page.contains("<img src=\"post-2.png\" alt=\"post\" at=\"warm parcel\""), "{page}");
+    assert!(text.contains("Picture: box.png comes when \"boxes\" is said") && text.contains("Not shown: IMG_2031.jpg, because") && !page.contains("IMG_2031"), "{text}");
+    let (code, seen) = run(&["check", out.to_str().unwrap()]);
+    assert!(code == 0 && seen.contains(" 0 errors") && !seen.contains("face-covered") && !seen.contains("covered [") && !seen.contains("overlap"), "{seen}");
+    let orange = |t: &str| {
+        let png = d.join("a.png");
+        let (code, text) = run(&["still", out.to_str().unwrap(), "--at", t, "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8().pixels().filter(|p| p.0[0].abs_diff(230) < 12 && p.0[1].abs_diff(90) < 12 && p.0[2].abs_diff(40) < 12).count()
+    };
+    let (before, there, between) = (orange("0.4"), orange("2.4"), orange("6"));
+    assert!(before < 2000 && there > 40000 && between < 2000, "{before} {there} {between}");
+    ["box.png", "post-2.png", "IMG_2031.jpg"].iter().for_each(|n| std::fs::remove_file(d.join(n)).unwrap());
+    let bare = d.join("bare.html");
+    let (code, text) = run(&["start", clip.to_str().unwrap(), "-o", bare.to_str().unwrap()]);
+    assert!(code == 0 && !text.contains("Picture: ") && !text.contains("Not shown: ") && !std::fs::read_to_string(&bare).unwrap().contains("<img"), "{text}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_close_up_comes_closer_to_the_face_and_an_upright_film_keeps_it() {
     let d = temp("closeup");
     let clip = d.join("talk.mp4");
