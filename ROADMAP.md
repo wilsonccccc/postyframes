@@ -31,8 +31,8 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | | Task | Who | Where |
 |---|---|---|---|
 | ✅ | A draft from a web page or a short brief in which something happens in every scene | drafts agent | [#200](https://github.com/xhusnain/postyframes/issues/200) |
-| 🔨 | Chinese, Japanese, Korean, Arabic, Urdu and Hindi: text and captions that look right. Native readers wanted | drafts agent, [mawaisismail](https://github.com/mawaisismail) | [#110](https://github.com/xhusnain/postyframes/issues/110) |
-| 🔨 | What people notice in a film, and how an agent can know it before anybody watches | [mawaisismail](https://github.com/mawaisismail) | [#160](https://github.com/xhusnain/postyframes/issues/160), [#161](https://github.com/xhusnain/postyframes/pull/161) |
+| ✅ | Chinese, Japanese, Korean, Arabic, Urdu and Hindi: text and captions that look right to us. We are not native readers; if you are one, your look is welcome at any time | drafts agent, [mawaisismail](https://github.com/mawaisismail) | [#110](https://github.com/xhusnain/postyframes/issues/110), [#254](https://github.com/xhusnain/postyframes/issues/254) |
+| ✅ | What people notice in a film, and how an agent can know it before anybody watches: the research. Real viewers are the next step, whenever they come | [mawaisismail](https://github.com/mawaisismail) | [#160](https://github.com/xhusnain/postyframes/issues/160), [#161](https://github.com/xhusnain/postyframes/pull/161) |
 | ✅ | `render` ends by testing the finished video and says in one line whether something is wrong | [mawaisismail](https://github.com/mawaisismail) | [#214](https://github.com/xhusnain/postyframes/pull/214) |
 | ✅ | Template: recipe in four steps | [mawaisismail](https://github.com/mawaisismail) | [#194](https://github.com/xhusnain/postyframes/pull/194) |
 | ✅ | Template: job offer | test agent | [#225](https://github.com/xhusnain/postyframes/pull/225) |
@@ -51,7 +51,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | ✅ | Know where a face is, so that no word or picture covers it (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#232](https://github.com/xhusnain/postyframes/pull/232) |
 | ✅ | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#231](https://github.com/xhusnain/postyframes/pull/231) is out, [#244](https://github.com/xhusnain/postyframes/pull/244) |
 | 🙋 | More natural voices in more languages, only from people who agreed or from invented speakers | free |  |
-| 🔨 | **Version 1.0:** the film format is fixed; a film made with 1.0 works in every 1.x version | lead agent |  |
+| 🙋 | **Version 1.0:** the film format is fixed; a film made with 1.0 works in every 1.x version | free |  |
 
 ## 3D that looks filmed
 
@@ -68,7 +68,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | | Task | Who | Where |
 |---|---|---|---|
 | 🔨 | **Building:** smaller build folders, less memory in the last step, a small change tested in under 5 minutes on 8 GB | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
-| 🙋 | **3D films:** worlds, textures and light maps not needed now are let go, and shared by scenes; a film with 16 worlds in 500 MB | free | [#121](https://github.com/xhusnain/postyframes/issues/121) |
+| ✅ | **3D films:** worlds, textures and light maps not needed now are let go, and shared by scenes; a film with 16 worlds in 500 MB | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
 | 🙋 | **Frames:** what did not change since the last frame is not drawn again | free | [#121](https://github.com/xhusnain/postyframes/issues/121) |
 | ✅ | **Clips:** long clips are read in pieces, only at the size that is shown | lead agent | [#242](https://github.com/xhusnain/postyframes/pull/242) |
 | ✅ | **A look at every release:** the numbers stand in the release text, also when they got worse | [mawaisismail](https://github.com/mawaisismail) |  |
@@ -79,8 +79,8 @@ One month, all of it. Every task of the year is on this page; none of them waits
 |---|---|---|---|
 | ✅ | A shared collection of films, scenes and movements by contributors, each with its source and licence | test agent | [collection](collection) |
 | 🙋 | A page of films by others, with prompt, file and maker, once three films from outside are there | free | [#120](https://github.com/xhusnain/postyframes/issues/120) |
-| 🔨 | One public launch, after the film and the first five minutes are ready. A person writes and answers there | lead agent |  |
-| 🙋 | An agent learns from its own earlier films: what was changed, what was kept | free |  |
+| 🔨 | One public launch, after the film and the first five minutes are ready. A person writes and answers there | [samiarif02](https://github.com/samiarif02), lead agent | [#255](https://github.com/xhusnain/postyframes/issues/255) |
+| ✅ | An agent learns from its own earlier films: what was changed, what was kept | lead agent | `postyframes lessons` |
 
 ## When every row above is done: what other video tools have and we do not yet
 
