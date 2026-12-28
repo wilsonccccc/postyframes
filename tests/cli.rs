@@ -12376,8 +12376,12 @@ fn render_tests_the_finished_video_and_names_a_wrong_second() {
     film("<svg viewBox=\"0 0 640 360\" style=\"position: absolute; inset: 0px\"><rect x=\"{t * 140}\" y=\"80\" width=\"160\" height=\"200\" fill=\"#f5c542\"/></svg>");
     let (code, text) = render();
     assert!(code == 0 && text.contains("looks as drawn"), "{text}");
+    for kind in ["webm", "mov"] {
+        let (code, text) = run(&["render", f.to_str().unwrap(), "-o", d.join(format!("a.{kind}")).to_str().unwrap()]);
+        assert!(code == 0 && text.contains("looks as drawn") && !text.contains("warning test"), "{kind}: {text}");
+    }
     let kept = |d: &std::path::Path| {
-        let mut all: Vec<PathBuf> = std::fs::read_dir(d.join(".postyframes")).unwrap().flatten().map(|e| e.path()).filter(|p| std::path::Path::new(&format!("{}.seen", p.display())).exists()).collect();
+        let mut all: Vec<PathBuf> = std::fs::read_dir(d.join(".postyframes")).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "mp4") && std::path::Path::new(&format!("{}.seen", p.display())).exists()).collect();
         all.sort_by_key(|p| std::fs::metadata(p).unwrap().modified().unwrap());
         all
     };

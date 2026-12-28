@@ -211,16 +211,21 @@ fn firsts(file: &Path, film: &Film, list: &List, early: Option<Vec<Note>>) -> Ve
     let fps = film.fps;
     let starts: Vec<usize> = (0..film.frames).step_by(fps).collect();
     let keys: Vec<usize> = list.pictures().iter().enumerate().filter(|(_, p)| p.key).map(|(n, _)| n).collect();
-    if keys.len() > starts.len() * 4 {
+    let whole = starts.iter().all(|s| keys.binary_search(s).is_ok());
+    let mp4 = file.extension().is_some_and(|e| e == "mp4");
+    if whole && (!mp4 || keys.len() > starts.len() * 4) {
         let Ok(mut drop) = ffmpeg().arg("-i").arg(file).args(["-map", "0:v", "-c", "copy", "-bsf:v", &format!("noise=drop=mod(n\\,{fps})"), "-f", "matroska", "pipe:1"]).spawn() else { return vec![] };
         let Some(from) = drop.stdout.take() else { return vec![] };
         let all = notes(raw(ffmpeg().args(["-i", "pipe:0"]).stdin(Stdio::from(from)), "", fps), film.size);
         let _ = drop.wait();
-        return starts.into_iter().zip(all).collect();
-    }
-    if starts.iter().all(|s| keys.binary_search(s).is_ok()) {
+        if all.len() == starts.len() {
+            return starts.into_iter().zip(all).collect();
+        }
+    } else if whole {
         let all = early.unwrap_or_else(|| by_key(file, film));
-        return keys.into_iter().zip(all).filter(|(n, _)| n % fps == 0).collect();
+        if all.len() == keys.len() {
+            return keys.into_iter().zip(all).filter(|(n, _)| n % fps == 0).collect();
+        }
     }
     let pick = format!("select=not(mod(n\\,{fps})),");
     starts.into_iter().zip(notes(raw(ffmpeg().arg("-i").arg(file), &pick, fps), film.size)).collect()
