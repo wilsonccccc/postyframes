@@ -1345,7 +1345,8 @@ struct Floor {
 }
 
 static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-type Kept<T> = std::sync::Mutex<Vec<(u64, u64, std::sync::Arc<T>)>>;
+type Slot<T> = std::sync::Arc<std::sync::OnceLock<std::sync::Arc<T>>>;
+type Kept<T> = std::sync::Mutex<Vec<(u64, u64, Slot<T>)>>;
 static NOOKS: Kept<Nook> = std::sync::Mutex::new(Vec::new());
 static MAPS: Kept<ShadowMap> = std::sync::Mutex::new(Vec::new());
 
@@ -1362,18 +1363,18 @@ impl Drop for Number {
 fn kept<T>(all: &Kept<T>, id: u64, key: impl std::hash::Hash, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
     use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
     let key = BuildHasherDefault::<DefaultHasher>::default().hash_one((id, key));
-    if let Some(x) = all.lock().ok().and_then(|l| l.iter().find(|x| x.0 == key).map(|x| x.2.clone())) {
-        return x;
-    }
-    let made = std::sync::Arc::new(make());
-    if let Ok(mut l) = all.lock() {
-        l.retain(|x| x.0 != key);
-        l.push((key, id, made.clone()));
+    let slot = all.lock().map_or_else(|_| Slot::default(), |mut l| {
+        if let Some(x) = l.iter().find(|x| x.0 == key) {
+            return x.2.clone();
+        }
+        let new = Slot::default();
+        l.push((key, id, new.clone()));
         if l.len() > 2 {
             l.remove(0);
         }
-    }
-    made
+        new
+    });
+    slot.get_or_init(|| std::sync::Arc::new(make())).clone()
 }
 
 #[derive(Clone)]
@@ -7710,6 +7711,27 @@ mod tests {
         assert!(before.is_some(), "a drawn world keeps a map and a grid: {:?}", seen());
         drop(w);
         assert_eq!(seen(), (0, 0));
+    }
+
+    #[test]
+    fn workers_that_need_the_same_map_at_once_make_it_once() {
+        let all: Kept<usize> = std::sync::Mutex::new(Vec::new());
+        let (made, gate) = (std::sync::atomic::AtomicUsize::new(0), std::sync::Barrier::new(4));
+        let got: Vec<_> = std::thread::scope(|s| {
+            let hands: Vec<_> = (0..4).map(|_| s.spawn(|| {
+                gate.wait();
+                kept(&all, 1, 7, || {
+                    std::thread::sleep(std::time::Duration::from_millis(60));
+                    made.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                })
+            })).collect();
+            hands.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert_eq!(made.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(got.iter().all(|g| std::sync::Arc::ptr_eq(g, &got[0])));
+        assert_eq!(*kept(&all, 1, 8, || 5), 5);
+        assert_eq!(*kept(&all, 1, 9, || 6), 6);
+        assert_eq!(all.lock().unwrap().len(), 2);
     }
 
     #[test]
