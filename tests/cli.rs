@@ -12373,7 +12373,7 @@ fn render_tests_the_finished_video_and_names_a_wrong_second() {
         let (code, text) = render();
         assert!(code == 0 && text.contains("Tested: 120 pictures, 4.0 s, and the first picture of each second looks as drawn") && !text.contains("warning test"), "{text}");
     }
-    film("<div style=\"position: absolute; left: {t * 140}px; top: 80px; width: 160px; height: 200px; background: #f5c542\"></div>");
+    film("<svg viewBox=\"0 0 640 360\" style=\"position: absolute; inset: 0px\"><rect x=\"{t * 140}\" y=\"80\" width=\"160\" height=\"200\" fill=\"#f5c542\"/></svg>");
     let (code, text) = render();
     assert!(code == 0 && text.contains("looks as drawn"), "{text}");
     let kept = |d: &std::path::Path| {

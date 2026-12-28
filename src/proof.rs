@@ -203,7 +203,11 @@ fn notes(run: &mut Command, size: (usize, usize)) -> Vec<Note> {
     all
 }
 
-fn firsts(file: &Path, film: &Film, list: &List) -> Vec<(usize, Note)> {
+fn by_key(file: &Path, film: &Film) -> Vec<Note> {
+    notes(raw(ffmpeg().args(["-skip_frame", "nokey", "-i"]).arg(file), "", film.fps), film.size)
+}
+
+fn firsts(file: &Path, film: &Film, list: &List, early: Option<Vec<Note>>) -> Vec<(usize, Note)> {
     let fps = film.fps;
     let starts: Vec<usize> = (0..film.frames).step_by(fps).collect();
     let keys: Vec<usize> = list.pictures().iter().enumerate().filter(|(_, p)| p.key).map(|(n, _)| n).collect();
@@ -215,7 +219,7 @@ fn firsts(file: &Path, film: &Film, list: &List) -> Vec<(usize, Note)> {
         return starts.into_iter().zip(all).collect();
     }
     if starts.iter().all(|s| keys.binary_search(s).is_ok()) {
-        let all = notes(raw(ffmpeg().args(["-skip_frame", "nokey", "-i"]).arg(file), "", fps), film.size);
+        let all = early.unwrap_or_else(|| by_key(file, film));
         return keys.into_iter().zip(all).filter(|(n, _)| n % fps == 0).collect();
     }
     let pick = format!("select=not(mod(n\\,{fps})),");
@@ -334,8 +338,12 @@ pub fn gif(file: &Path, out: &str, size: (usize, usize), seconds: f64) -> Told {
 }
 
 pub fn finished(file: &Path, out: &str, film: &Film, notes_of: &[Option<Note>], key: &dyn Fn(usize) -> u64, draw: &mut dyn FnMut(usize) -> Note) -> Told {
-    let Some(list) = packets(file, film.sound) else { return told(NONE.into()) };
-    let decoded = if film.pictures && list.size == Some(film.size) && list.of(0).count() == film.frames { firsts(file, film, &list) } else { vec![] };
+    let (list, early) = std::thread::scope(|s| {
+        let early = (film.pictures && file.extension().is_some_and(|e| e == "mp4")).then(|| s.spawn(|| by_key(file, film)));
+        (packets(file, film.sound), early.and_then(|e| e.join().ok()))
+    });
+    let Some(list) = list else { return told(NONE.into()) };
+    let decoded = if film.pictures && list.size == Some(film.size) && list.of(0).count() == film.frames { firsts(file, film, &list, early) } else { vec![] };
     let mut warnings = match judge(&list, film) {
         Ok(w) => w,
         Err(f) => return wrong(f, out, 0),
@@ -368,8 +376,13 @@ pub fn finished(file: &Path, out: &str, film: &Film, notes_of: &[Option<Note>], 
         }
     }
     if film.pictures {
-        for (from, moved) in still(&list, film, key) {
-            if let Some(seen) = one(file, film, moved)
+        let stands = still(&list, film, key);
+        let seen: Vec<Option<Note>> = std::thread::scope(|s| {
+            let all: Vec<_> = stands.iter().map(|x| s.spawn(|| one(file, film, x.1))).collect();
+            all.into_iter().map(|x| x.join().ok().flatten()).collect()
+        });
+        for ((from, moved), seen) in stands.into_iter().zip(seen) {
+            if let Some(seen) = seen
                 && settle(moved, &seen, draw) == Some(true)
             {
                 return wrong(Fault { at: Some(from as f64 / film.fps as f64), what: "from there the picture stands still or is wrong, and the film goes on".into() }, out, farthest);
