@@ -3677,7 +3677,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Some(Skin::Marble) => 0.7,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
-                None if g("hair").is_some() => 0.12,
+                None if g("hair").is_some() => 0.16,
                 _ => 0.35,
             }),
             None if tag == "particles" => Some(0.0),
@@ -5223,7 +5223,7 @@ impl World {
             let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin } else { 0.0 };
             let sl = air.sunlight;
             let facing = dot(n, view).max(0.0);
-            let rim = (1.0 - facing).powi(3) * 0.12;
+            let rim = if mat.rough > 1.0 { 0.0 } else { (1.0 - facing).powi(3) * 0.12 };
             let own = if th.liquid {
                 let top = base[0].max(base[1]).max(base[2]).max(1e-4);
                 let k = smooth(0.9, 0.99, smooth_n[1]);
