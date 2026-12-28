@@ -216,6 +216,8 @@ Seven languages, all on your computer: `<film lang="fr">` picks the voice. The f
 
 All but the Kokoro voices are spoken by [Pokka](https://huggingface.co/bgub/pokka) (Apache 2.0, with the Mimi codec by Kyutai, CC BY 4.0), so a film with them owes one credit line; `check` and `render` print it. The voices need [uv](https://docs.astral.sh/uv/). Numbers, prices, dates and times are said as people say them (with Kokoro, write them in words), and a line with a missing or doubled phrase is said again.
 
+**Before you sell something with an invented voice:** Pokka's author [confirms](https://github.com/bgub/pokka/issues/15) that part of its training recordings, for Chinese, Japanese and Korean, came from a collection with a non-commercial licence (Emilia, CC BY-NC 4.0). It is one model for all languages, so this concerns every invented voice here, not only those languages. The author puts no limit on commercial use of the speech, and also says that it is not settled in law whether such terms carry over to a model or to what it speaks. We cannot settle it either. For an advertisement or a film for a customer, the careful choice is your own recording, `<voice src="me.wav" words="me.json">`, or for English the default Kokoro voices, whose makers state that they used only permissive or non-copyrighted audio. We add no new language with Pokka while this is open.
+
 A silence that falls inside a phrase, where a person would not stop, is shortened, and the word times move with it. A film that names a voice from an older version keeps working: `check` says which voice speaks now.
 
 The speakers are computer voices. Let somebody who speaks the language listen before a film goes out.
