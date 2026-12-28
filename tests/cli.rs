@@ -12602,6 +12602,21 @@ fn a_figure_walks_and_its_ear_follows() {
 }
 
 #[test]
+fn a_built_figure_does_not_crouch_while_walking() {
+    let d = temp("no-crouch");
+    let leg = |n: &str, z: &str, side: &str| format!("<mesh id=\"thigh{n}\" shape=\"capsule\" size=\"0.17 0.44 0.17\" pos=\"-3 0.68 {z}\" moves=\"thigh on=#hero\"/><mesh id=\"shin{n}\" shape=\"capsule\" size=\"0.13 0.42 0.13\" pos=\"-3 0.29 {z}\" moves=\"shin on=#thigh{n} foot=#foot{n}\"/><mesh id=\"foot{n}\" shape=\"box\" size=\"0.27 0.09 0.12\" pos=\"-2.95 0.045 {z}\" moves=\"foot on=#hero side={side} weight=1\"/>");
+    let body = format!("<group id=\"hero\" pos=\"{{-3 + 3.75*ramp(t,0.2,3)}} 0 0\"><mesh id=\"body\" shape=\"box\" size=\"0.45 0.65 0.28\" pos=\"0 1.25 0\"/><mesh id=\"head\" shape=\"sphere\" size=\"0.28\" pos=\"0 1.72 0\"/></group>{}{}", leg("L", "-0.11", "1"), leg("R", "0.11", "-1"));
+    let (_, said) = physics_of(&d, "no-crouch", &world_with(&body));
+    for foot in ["#footL", "#footR"] {
+        assert!(said.lines().any(|l| l.trim_start().starts_with(foot) && l.contains("does not slide while it is down")), "{said}");
+    }
+    let shin = said.lines().find(|l| l.trim_start().starts_with("#shinL")).unwrap_or_else(|| panic!("no #shinL in {said}"));
+    let max_deg: f64 = shin.split("and ").nth(1).and_then(|s| s.split('°').next()).and_then(|s| s.parse().ok()).unwrap_or_else(|| panic!("unexpected #shinL line: {shin}"));
+    assert!(max_deg < 85.0, "knee bent too far ({max_deg}°): {shin}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_throw_ends_where_the_film_says() {
     let d = temp("throws");
     let (_, said) = physics_of(&d, "throw", &world_with("<mesh id=\"bottle\" shape=\"cylinder\" size=\"0.5 1.1 0.5\" pos=\"-2 0.55 0\" goal=\"stands at 0 0 0\" bounce=\"0.05\"/><mesh id=\"crate\" shape=\"box\" size=\"0.7 0.7 0.7\" pos=\"3.5 0.35 -1.5\" goal=\"stops at 1.6 -2\"/>"));

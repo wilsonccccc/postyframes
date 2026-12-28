@@ -318,10 +318,10 @@ pub fn rides(on: &[(V, Q, bool)], legs: &[Leg], bodies: &[Body], walks: &[&Walk]
             Some(gap[1] - (long * long - wide * wide).sqrt())
         }).fold(0.0, f64::max)
     }).collect();
-    let near = (RATE * 0.1) as usize;
-    let around = |v: &[f64], f: &dyn Fn(&[f64]) -> f64| -> Vec<f64> { (0..v.len()).map(|k| f(&v[k.saturating_sub(near)..(k + near + 1).min(v.len())])).collect() };
-    let most = around(&need, &|v| v.iter().copied().fold(0.0, f64::max));
-    let dip = around(&most, &|v| v.iter().sum::<f64>() / v.len() as f64);
+    let near = (RATE * 0.05).round() as usize;
+    let avg = (near / 2).max(1);
+    let most: Vec<V> = (0..need.len()).map(|k| [need[k.saturating_sub(near)..(k + near + 1).min(need.len())].iter().copied().fold(0.0, f64::max), 0.0, 0.0]).collect();
+    let dip: Vec<f64> = even(&even(&most, avg), avg).into_iter().map(|v| v[0]).collect();
     go.into_iter().zip(dip).map(|(v, d)| [v[0], v[1] - d, v[2]]).collect()
 }
 
@@ -1125,5 +1125,28 @@ mod tests {
         assert!((most(&one).to_degrees() * 2.0 - facts::at(walks[0].pace, facts::SHOULDER)).abs() < 3.0);
         assert!((most(&two) - 2.0 * most(&one)).abs() < 1e-9 && elbow.iter().all(|a| *a >= 0.0));
         assert!((240..600).all(|k| one[k] * (walks[0].drive[k].0[0] - way(k as f64 / RATE) - 0.05) < 0.02), "the arm goes with its own leg");
+    }
+
+    #[test]
+    fn the_hips_rise_between_steps() {
+        let long = 3.5;
+        let way = |t: f64| { let x = ((t - 0.2) / 2.8).clamp(0.0, 1.0); 3.75 * x * x * (3.0 - 2.0 * x) };
+        let mut hips = block(0.45, 0.65, 0.28, [0.0; 3]);
+        let up = [0.0, 1.25, 0.0];
+        hips.parts = vec![Part::from(Hull::new(&(0..8).map(|k| add(up, [if k & 1 == 0 { -0.225 } else { 0.225 }, if k & 2 == 0 { -0.325 } else { 0.325 }, if k & 4 == 0 { -0.14 } else { 0.14 }])).collect::<Vec<V>>()).unwrap())];
+        (hips.fixed, hips.at, hips.rest) = (true, [0.0; 3], [0.0; 3]);
+        hips.drive = Some((0..(long * RATE) as usize + 2).map(|k| ([way(k as f64 / RATE), 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], true)).collect());
+        let mut bodies = vec![hips, block(0.27, 0.09, 0.12, [0.05, 0.045, -0.11]), block(0.27, 0.09, 0.12, [0.05, 0.045, 0.11])];
+        let walks: Vec<Walk> = [(1, 1), (2, -1)].into_iter().map(|(i, side)| {
+            let (_, lines) = read(&format!("foot on=#body side={side} weight=1"), &[]).unwrap();
+            walk(&lines[0], i, &Site { flat: false, unit: 1.0, find: &|_| Some(0), bodies: &bodies, long }, &[], EARTH, &|_, _| None).unwrap()
+        }).collect();
+        for (i, w) in walks.iter().enumerate() {
+            bodies[i + 1].drive = Some(w.drive.clone());
+        }
+        let legs: Vec<Leg> = [(1, -0.11), (2, 0.11)].iter().map(|(foot, z)| Leg { hip: [0.0, 0.90, *z], ankle: [0.0, 0.08, *z], foot: *foot }).collect();
+        let go = rides(bodies[0].drive.as_ref().unwrap(), &legs, &bodies, &walks.iter().collect::<Vec<_>>());
+        let high = (60..140).map(|k| -go[k][1]).fold(f64::MAX, f64::min);
+        assert!(high < 0.05, "hips stayed low during mid-stance: min dip {high:.4}");
     }
 }
