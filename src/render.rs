@@ -440,6 +440,45 @@ pub fn worlds(film: &Film) -> impl Iterator<Item = &crate::world::Lend> {
     })
 }
 
+#[cfg(test)]
+static HELD: std::sync::Mutex<Vec<(usize, HashSet<u64>)>> = std::sync::Mutex::new(vec![]);
+
+struct Needs(std::sync::Mutex<Vec<HashSet<u64>>>);
+
+impl Needs {
+    fn new(film: &Film, pieces: &[(usize, usize)], open: f64, drawn: impl Fn(usize) -> bool) -> Needs {
+        let spans: Vec<(f64, f64, HashSet<u64>)> = film.scenes.iter().enumerate().map(|(i, s)| {
+            let end = film.scenes.get(i + 1).map_or(s.start + s.dur, |n| (s.start + s.dur).max(n.start + n.over));
+            (s.start, end, s.nodes.iter().filter_map(|n| if let Kind::Clip(c) = &n.kind { c.spots.as_ref().map(|x| x.world.key()) } else { None }).collect())
+        }).filter(|s: &(f64, f64, HashSet<u64>)| !s.2.is_empty()).collect();
+        let of = |(a, b): (usize, usize)| {
+            let times: Vec<f64> = (a..b).map(|f| film.turned(f as f64 / film.fps as f64)).collect();
+            spans.iter().filter(|s| times.iter().any(|t| s.0 <= t + open + 1e-6 && *t < s.1 - 1e-6)).flat_map(|s| s.2.iter().copied()).collect()
+        };
+        let needs = Needs(std::sync::Mutex::new(pieces.iter().enumerate().map(|(i, p)| if drawn(i) { of(*p) } else { HashSet::new() }).collect()));
+        let known: HashSet<u64> = spans.iter().flat_map(|s| s.2.iter().copied()).collect();
+        needs.leave(known);
+        needs
+    }
+
+    fn leave(&self, mut keys: HashSet<u64>) {
+        if keys.is_empty() {
+            return;
+        }
+        if let Ok(all) = self.0.lock() {
+            all.iter().for_each(|n| keys.retain(|k| !n.contains(k)));
+        }
+        if keys.into_iter().filter(|k| room::leave(*k)).count() > 0 {
+            room::relieve();
+        }
+    }
+
+    fn done(&self, i: usize) {
+        let own = self.0.lock().map_or_else(|_| HashSet::new(), |mut all| std::mem::take(&mut all[i]));
+        self.leave(own);
+    }
+}
+
 pub fn suit(film: &Film) {
     chip::suit(worlds(film).any(|w| w.glass || w.live));
 }
@@ -636,6 +675,7 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
     }
     room::shrink(plan_room.store, plan_room.shelf);
     crate::reuse::shrink(plan_room.reuse);
+    crate::even::IDLE.store(if solid { 1 } else { usize::MAX }, Ordering::Relaxed);
     crate::clip::RECALL.store((cores * 3 + 2).min(24), Ordering::Relaxed);
     crate::clip::EACH.store(cores + 2, Ordering::Relaxed);
     let wanted = fit(px, solid, set.light, all, 0, usize::MAX / 2).cores;
@@ -656,6 +696,7 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
     }
     let mine = |i: usize| set.only.as_ref().is_none_or(|o| o.contains(&i)) && set.part.is_none_or(|(k, n)| i % n == k - 1);
     let frames = |ready: bool| plan.iter().enumerate().filter(|(i, p)| mine(*i) && !(ready && !there(&p.1) && first.get(p.1.as_path()) == Some(i))).map(|(_, p)| p.0.len()).sum();
+    let needs = Needs::new(film, &pieces, open, |i| mine(i) && !there(&plan[i].1) && first.get(plan[i].1.as_path()) == Some(&i));
     room::relieve();
     crate::beat::count(format!("drawing {title}"), frames(true), frames(false));
     let told = AtomicUsize::new(0);
@@ -821,7 +862,7 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
     };
     std::thread::scope(|s| {
         for lane in 0..lanes.min(pieces.len()).max(1) {
-            let (one, next, pieces, failed) = (&one, &next, &pieces, &failed);
+            let (one, next, pieces, failed, needs) = (&one, &next, &pieces, &failed, &needs);
             s.spawn(move || loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 if i >= pieces.len() || failed.lock().is_ok_and(|f| f.is_some()) {
@@ -830,7 +871,16 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
                 if set.only.as_ref().is_some_and(|o| !o.contains(&i)) {
                     continue;
                 }
-                if let Err(e) = one(lane, i) {
+                let made = one(lane, i);
+                #[cfg(test)]
+                let mut seen = HELD.lock().unwrap();
+                needs.done(i);
+                #[cfg(test)]
+                {
+                    seen.push((i, worlds(film).map(|w| w.key()).filter(|k| room::holds(*k)).collect()));
+                    drop(seen);
+                }
+                if let Err(e) = made {
                     if let Ok(mut f) = failed.lock() {
                         f.get_or_insert(e);
                     }
@@ -1006,6 +1056,33 @@ mod tests {
             assert!(super::yuv(&px, w, h) == plain, "{w}x{h}");
         }
         assert!(sloped > 10_000, "only {sloped} points had a slope");
+    }
+
+    #[test]
+    fn a_world_no_coming_second_needs_is_let_go_and_one_that_comes_back_is_not() {
+        use super::*;
+        let _alone = room::ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("pf-needs-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let scene = |(x, word): (usize, &str)| format!("<scene duration=\"1s\"><h1>{word}</h1><world camera=\"0 2 {}\" look=\"0 0 0\"><mesh shape=\"box\" size=\"1 1 1\" pos=\"0 0.5 0\"></mesh></world></scene>", 6 + x);
+        let html = format!("<film width=\"64\" height=\"64\" fps=\"10\">{}</film>", [(0, "a"), (1, "b"), (0, "c"), (2, "d"), (3, "e")].map(scene).concat());
+        let mut film = crate::film::read(&html, &dir.join("film.html")).unwrap().0;
+        film.back = 0.0;
+        let keys: Vec<u64> = worlds(&film).map(|w| w.key()).collect();
+        assert!(keys[0] == keys[2] && keys.iter().collect::<HashSet<_>>().len() == 4);
+        worlds(&film).for_each(|w| drop(w.get()));
+        assert!(keys.iter().all(|k| room::holds(*k)));
+        HELD.lock().unwrap().clear();
+        let set = Set { blur: false, draft: true, small: false, light: false, part: None, only: None, plain: false };
+        render(&film, &dir.join("film.mp4"), &dir.join("cache"), &set).unwrap();
+        room::shrink(144 * MB, 64 * MB);
+        let seen = HELD.lock().unwrap().clone();
+        assert_eq!(seen.len(), keys.len());
+        for n in 1..=seen.len() {
+            let left: HashSet<u64> = (0..keys.len()).filter(|i| seen[..n].iter().all(|s| s.0 != *i)).map(|i| keys[i]).collect();
+            assert!(seen[n - 1].1 == left, "after {n} seconds {} worlds are held and {} are still needed", seen[n - 1].1.len(), left.len());
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
