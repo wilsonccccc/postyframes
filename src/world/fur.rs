@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn a_crowd_with_too_many_hairs_is_coloured_by_the_width_it_is_drawn_with() {
-        let many: String = (0..6).map(|i| BALL.replace("0 0.5 0", &format!("{} 0.5 0", i as f32 * 1.2 - 3.0)).replace("fur=\"0.05\"", &format!("fur=\"0.01{i}\" thick=\"3\""))).collect();
+        let many: String = (0..6).map(|i| BALL.replace("0 0.5 0", &format!("{} 0.5 0", i as f32 * 0.5 - 1.25)).replace("fur=\"0.05\"", &format!("fur=\"0.01{i}\" thick=\"3\""))).collect();
         let w = world(&many).unwrap();
         let sized = w.sized(&[0, 1, 2, 3, 4, 5], &w.reel.unwrap());
         let all: f32 = w.things.iter().map(|t| t.fur.as_ref().unwrap().count(&t.mesh)).sum();
