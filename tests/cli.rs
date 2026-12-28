@@ -9278,10 +9278,14 @@ fn the_overview_uses_finished_frames_and_every_step_after_the_last_frame_has_a_n
     let f = d.join("f.html");
     let colour = |c: &str| format!("<scene duration=\"1s\"><div style=\"position:absolute; inset:0px; background:{c}\"></div></scene>");
     std::fs::write(&f, format!("<film width=\"320\" height=\"320\" fps=\"20\">{}{}</film>", colour("#e02020"), colour("#2040e0"))).unwrap();
-    let render = |beat: &str| {
+    let ask = |beat: &str| {
         let o = std::process::Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["render", "f.html", "-o", "o.mp4"]).env("PF_BEAT", beat).current_dir(&d).output().unwrap();
         let text = String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr);
-        assert!(o.status.success(), "{text}");
+        (o.status.code(), text)
+    };
+    let render = |beat: &str| {
+        let (code, text) = ask(beat);
+        assert_eq!(code, Some(0), "{text}");
         text
     };
     render("15");
@@ -9290,7 +9294,8 @@ fn the_overview_uses_finished_frames_and_every_step_after_the_last_frame_has_a_n
     let (a, b) = (std::fs::read(&kept[0]).unwrap(), std::fs::read(&kept[1]).unwrap());
     std::fs::write(&kept[0], b).unwrap();
     std::fs::write(&kept[1], a).unwrap();
-    assert!(render("15").contains("Made 0 of 2"));
+    let (code, text) = ask("15");
+    assert!(code == Some(3) && text.contains("Made 0 of 2") && text.contains("FAULT at 0.0 s"), "two seconds changed places and the test of the video did not see it: {text}");
     let sheet = image::open(d.join(".postyframes/o-sheet.png")).unwrap().to_rgb8();
     let first = sheet.get_pixel(150, 150).0;
     assert!(first[2] > 200 && first[0] < 60, "the overview was drawn again and not read from the finished frames: {first:?}");
