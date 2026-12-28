@@ -18039,7 +18039,7 @@ fn a_picture_comes_when_its_thing_is_said_and_never_over_the_face() {
     };
     let (before, there, between) = (orange("0.4"), orange("2.4"), orange("6"));
     assert!(before < 2000 && there > 40000 && between < 2000, "{before} {there} {between}");
-    ["box.png", "post-2.png", "IMG_2031.jpg"].iter().for_each(|n| std::fs::remove_file(d.join(n)).unwrap());
+    ["box.png", "post-2.png", "IMG_2031.jpg", "a.png"].iter().for_each(|n| std::fs::remove_file(d.join(n)).unwrap());
     let bare = d.join("bare.html");
     let (code, text) = run(&["start", clip.to_str().unwrap(), "-o", bare.to_str().unwrap()]);
     assert!(code == 0 && !text.contains("Picture: ") && !text.contains("Not shown: ") && !std::fs::read_to_string(&bare).unwrap().contains("<img"), "{text}");
