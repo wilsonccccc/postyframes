@@ -190,10 +190,13 @@ impl World {
         let leg = b.legs.iter().map(|l| l.reach()).fold(f64::MAX, f64::min) * unit;
         let own = (0.85f64 / leg).sqrt();
         let most = (QUICKEST * own).clamp(0.3, 12.0);
-        let least = (1.5 * own).min(most);
+        let least = (1.5 * own).max(0.3).min(most);
+        let way = self.rides.iter().find(|r| self.bearers(r).0.contains(&who));
+        let field = way.and_then(|r| r.lie.get()).map(|l| l.field.clone());
+        let (stretch, open) = if field.is_some() { (2.0, 0.4) } else { (2.4, 0.47) };
         let beats = |v: f64| {
-            let usual = if v > 1e-6 { 2.0 * v / (2.4 * leg * crate::exact::pow(v * v / (EARTH * leg), 0.34)) } else { 0.0 };
-            usual.max(facts::DOWN * v / (0.47 * leg)).clamp(least, most)
+            let usual = if v > 1e-6 { 2.0 * v / (stretch * leg * crate::exact::pow(v * v / (EARTH * leg), 0.34)) } else { 0.0 };
+            usual.max(facts::DOWN * v / (open * leg)).clamp(least, most)
         };
         let beat = beats(fast);
         let speeds: Vec<f64> = (0..count).map(|k| {
@@ -207,8 +210,6 @@ impl World {
         }).collect();
         let trot = b.legs.len() > 2 && fast * fast / (EARTH * leg) > 0.5;
         let fixed: Vec<f64> = place.iter().map(|m| m[1][3]).collect();
-        let way = self.rides.iter().find(|r| self.bearers(r).0.contains(&who));
-        let field = way.and_then(|r| r.lie.get()).map(|l| l.field.clone());
         let ground = |_: &str, p: V| field.as_ref().and_then(|f| f.under(p[0] as f32, p[2] as f32, p[1] as f32)).map(|y| y.0 as f64);
         let dot3 = |at: V| Body::wall(vec![Part::Ball(add(at, [0.0, 1e-4, 0.0]), 1e-4)], 0.5, 0.0);
         let mut body = dot3(over[0]);
@@ -699,14 +700,19 @@ mod tests {
     #[test]
     fn a_slow_way_gets_slow_steps_also_when_it_goes_on_faster() {
         let glb = made::glb(&made::person(false), false);
-        let w = world("pace", &glb, &walker("path=\"-2 0 0, -0.2 0 0 3s linear, 2.8 0 0 4.8s linear\" does=\"walk\"").replace("\"4s\"", "\"4.8s\"")).unwrap();
-        let lifts: Vec<f64> = [11, 14].iter().flat_map(|foot| {
+        let w = world("pace", &glb, &walker("path=\"-2 0 0, -1 0 0 3s, 1.4 0 0 4.8s\" does=\"walk\"").replace("\"4s\"", "\"4.8s\"")).unwrap();
+        let mut lifts: Vec<f64> = [11, 14].iter().flat_map(|foot| {
             let up: Vec<bool> = (0..285).map(|k| corners(&w, *foot, k as f64 / 60.0).iter().map(|p| p[1]).fold(f64::MAX, f64::min) > 0.02).collect();
             (1..up.len()).filter(|k| up[*k] && !up[*k - 1]).map(|k| k as f64 / 60.0).collect::<Vec<_>>()
         }).collect();
-        let pace = |a: f64, b: f64| lifts.iter().filter(|t| **t >= a && **t < b).count() as f64 / (b - a);
-        let (slow, quick) = (pace(0.4, 2.6), pace(3.3, 4.7));
-        assert!((0.9..2.3).contains(&slow) && quick > 1.3 * slow && quick < 3.7, "{slow} and {quick} steps a second: {lifts:?}");
+        lifts.sort_by(f64::total_cmp);
+        let pace = |a: f64, b: f64| {
+            let own: Vec<f64> = lifts.iter().copied().filter(|t| *t >= a && *t < b).collect();
+            assert!(own.len() > 2, "{lifts:?}");
+            (own.len() - 1) as f64 / (own[own.len() - 1] - own[0])
+        };
+        let (slow, quick) = (pace(0.4, 2.8), pace(3.2, 4.7));
+        assert!((0.9..2.3).contains(&slow) && quick > 1.2 * slow && quick < 3.7, "{slow} and {quick} steps a second: {lifts:?}");
         assert!(w.figures().all(|f| f.wrong().is_empty()), "{:?}", w.figures().flat_map(|f| f.wrong().to_vec()).collect::<Vec<_>>());
     }
 

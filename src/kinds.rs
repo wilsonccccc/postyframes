@@ -465,7 +465,9 @@ pub fn stride(text: &str, id: &str, on: usize, gait: Gait, it: usize, site: &Sit
             let way = level(sub(to, from));
             let climb = to[1] - from[1];
             let much = (len(way) / (0.25 * tall)).min(1.0);
-            let ease = u * u * (3.0 - 2.0 * u);
+            let edge = if gait.clock.is_some() { (climb.abs() / (0.1 * tall)).min(1.0) } else { 0.0 };
+            let go = if edge > 0.0 { u + ((if climb > 0.0 { (u - 0.3) / 0.7 } else { u / 0.7 }).clamp(0.0, 1.0) - u) * edge } else { u };
+            let ease = go * go * (3.0 - 2.0 * go);
             let mut at = add(from, mul(way, ease));
             let sooner = if climb > 0.0 { (1.6 * u).min(1.0) } else { (1.6 * u - 0.6).max(0.0) };
             at[1] += climb * sooner * sooner * (3.0 - 2.0 * sooner);
