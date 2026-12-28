@@ -120,8 +120,8 @@ fn spread_out(a: &Args, tasks: &[Task], on: &str) -> Result<bool, String> {
         } else {
             println!("{}  {:.1}s of film, joined from {} piece{}{}", t.out, film.dur, d.pieces, if d.pieces == 1 { "" } else { "s" }, if d.made > 0 { format!(", {} of them drawn here", d.made) } else { String::new() });
             notes.iter().for_each(|n| println!("{n}"));
-            println!("Look at the whole film before you hand it over: {}", sheet.display());
             println!("{}", d.tested);
+            println!("Look at the whole film before you hand it over: {}", sheet.display());
         }
     }
     render::HOLD.store(false, Ordering::Relaxed);

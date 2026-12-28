@@ -997,8 +997,8 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
         println!("This film has {errors} error{}. Run: postyframes check {file}", if errors == 1 { "" } else { "s" });
     }
     println!("The sheet shows {} s, left to right, then down. One moment larger: postyframes still {file} --at {:.1} -o a.png", render::moments(film).iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" "), (film.dur * 5.0).floor() / 10.0);
-    println!("Look at the whole film before you hand it over: {}", overview(film, out, &home, d.looks)?.display());
     println!("{}", d.tested);
+    println!("Look at the whole film before you hand it over: {}", overview(film, out, &home, d.looks)?.display());
     Ok(())
 }
 
