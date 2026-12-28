@@ -771,8 +771,12 @@ impl Loader<'_> {
         }
         hits.sort_by_key(|x| (x.0, x.1));
         let mut all: Vec<(Decl, u8)> = css::decls(defaults(tag), 0).unwrap_or_default().into_iter().map(|d| (d, 0)).collect();
+        let urdu = self.fonts.lang.as_ref().is_some_and(|l| l.language() == "ur");
+        if urdu && !s.lined && tag != "film" && !e.ancestors().filter_map(ElementRef::wrap).any(|a| a.value().name() == "svg") {
+            s.line = if e.text().any(|t| t.chars().any(crate::lang::arabic)) { 2.1 } else { 1.3 };
+        }
         if matches!(tag, "h1" | "h2" | "h3")
-            && let Some(line) = crate::lang::leading(&e.text().collect::<String>(), self.fonts.lang.as_ref().is_some_and(|l| l.language() == "ur")) {
+            && let Some(line) = crate::lang::leading(&e.text().collect::<String>(), urdu) {
             for (d, _) in &mut all {
                 match d.name.as_str() {
                     "line-height" => d.value = line.to_string(),
@@ -3235,7 +3239,8 @@ impl Loader<'_> {
             let last = g[g.len() - 1].2;
             let until = groups.get(i + 1).map_or((last + 0.5).min(gone), |n| if n[0].1 - last < 0.6 { n[0].1 } else { last + 0.4 });
             let until = until.min(gone);
-            out += &format!("<div class=\"pf-cap pf-{look}\" style=\"animation: pf-in 0.001s {from:.3}s both, pf-out 0.001s {until:.3}s forwards\"><p>");
+            let tall = if self.fonts.lang.as_ref().is_some_and(|l| l.language() == "ur") && g.iter().any(|w| w.0.chars().any(crate::lang::arabic)) { " pf-urdu" } else { "" };
+            out += &format!("<div class=\"pf-cap pf-{look}{tall}\" style=\"animation: pf-in 0.001s {from:.3}s both, pf-out 0.001s {until:.3}s forwards\"><p>");
             for w in g {
                 let t = safe(&w.0);
                 let gap = if w.0.chars().any(crate::lang::close_script) { "" } else { " " };
