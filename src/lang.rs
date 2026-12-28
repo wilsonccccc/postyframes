@@ -137,6 +137,33 @@ pub fn leading(text: &str, urdu: bool) -> Option<f32> {
     text.chars().any(|c| matches!(c as u32, 0x0900..=0x097f)).then_some(1.3)
 }
 
+const COUNTS: [&str; 58] = [
+    "メートル", "ページ", "グラム", "キロ", "時間", "分間", "秒間", "日間", "週間", "年間", "か月", "ヶ月", "カ月", "か所", "ヶ所", "か国", "ヶ国", "円", "年", "月", "日", "時", "分", "秒", "人", "名", "個", "本", "枚", "台", "回", "階", "歳", "才", "度", "件", "つ", "杯", "匹", "冊", "点", "倍", "割",
+    "歩", "社", "店", "週", "話", "章", "位", "番", "号", "泊", "食", "万", "億", "千", "百",
+];
+
+pub fn counted(text: &str, japanese: bool) -> Vec<std::ops::Range<usize>> {
+    if !japanese && !text.chars().any(|c| matches!(c as u32, 0x3041..=0x30ff)) {
+        return vec![];
+    }
+    let mut out = vec![];
+    for (i, c) in text.char_indices().filter(|x| x.1.is_ascii_digit() || matches!(x.1, '０'..='９')) {
+        let mut last = i;
+        let mut end = i + c.len_utf8();
+        while let Some(unit) = COUNTS.iter().find(|u| text[end..].starts_with(**u)) {
+            last = end + unit.char_indices().next_back().map_or(0, |x| x.0);
+            end += unit.len();
+            if !["万", "億", "千", "百"].contains(unit) {
+                break;
+            }
+        }
+        if last > i {
+            out.push(i..last);
+        }
+    }
+    out
+}
+
 pub fn korean(text: &str) -> bool {
     text.chars().any(|c| matches!(c as u32, 0xac00..=0xd7af))
 }

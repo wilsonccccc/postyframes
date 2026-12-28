@@ -3877,6 +3877,7 @@ impl Fonts {
         let whole = base.breaks.is_none() && base.balance && crate::lang::korean(text);
         let breaks = if whole { WordBreak::KeepAll } else { base.breaks.unwrap_or_default() };
         let burst = if whole { OverflowWrap::BreakWord } else { OverflowWrap::Normal };
+        let held = if base.nowrap { vec![] } else { crate::lang::counted(text, self.lang.is_some_and(|l| l.language() == "ja")) };
         let mut wider = vec![];
         for (i, x) in d.spans.iter().enumerate().filter(|x| x.1.style.room != (0.0, 0.0)) {
             let mine = || d.runs.iter().filter(|r| r.1 == i).map(|r| r.0.clone());
@@ -3917,7 +3918,7 @@ impl Fonts {
                 made.push(b.push_modified_style(0, Some(up), put(&x.style).into_iter().chain([sits])));
             }
             let ends = |r: &std::ops::Range<usize>| [r.start.min(text.len()), r.end.min(text.len())];
-            let mut cuts: Vec<usize> = d.runs.iter().flat_map(|r| ends(&r.0)).chain(wider.iter().flat_map(|r| ends(&r.0))).chain(more.iter().flat_map(|r| ends(&r.0))).chain([0, text.len()]).collect();
+            let mut cuts: Vec<usize> = d.runs.iter().flat_map(|r| ends(&r.0)).chain(wider.iter().flat_map(|r| ends(&r.0))).chain(more.iter().flat_map(|r| ends(&r.0))).chain(held.iter().flat_map(ends)).chain([0, text.len()]).collect();
             cuts.sort_unstable();
             cuts.dedup();
             for (from, to) in cuts.iter().copied().zip(cuts.iter().copied().skip(1)) {
@@ -3926,6 +3927,7 @@ impl Fonts {
                 let mut own = vec![StyleProperty::Brush([span as u32, part as u32])];
                 own.extend(wider.iter().rfind(|r| r.0.contains(&from)).map(|r| StyleProperty::LetterSpacing(r.1)));
                 own.extend(more.iter().rfind(|r| r.0.contains(&from)).map(|r| StyleProperty::FontFamily(FontFamily::Source(r.1.clone().into()))));
+                own.extend(held.iter().any(|r| r.contains(&from)).then_some(StyleProperty::TextWrapMode(TextWrapMode::NoWrap)));
                 let look = b.push_modified_style(made[span], Some(up), own);
                 b.push_style_run(look, from..to);
             }
@@ -3951,6 +3953,9 @@ impl Fonts {
                 put(&d.spans[*s].style).into_iter().for_each(|p| b.push(p, r.clone()));
             }
             b.push(StyleProperty::Brush([*s as u32, *part as u32]), r);
+        }
+        for r in held {
+            b.push(StyleProperty::TextWrapMode(TextWrapMode::NoWrap), r);
         }
         for (r, more) in wider {
             b.push(StyleProperty::LetterSpacing(more), r);
@@ -4948,7 +4953,8 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     let shutter = open(root).map_err(|m| format!("<film> {m}"))?;
     let cx = typefaces(dir)?;
     let rtl = match root.value().attr("dir") {
-        None | Some("ltr") => false,
+        None => root.value().attr("lang").is_some_and(crate::lang::right_to_left),
+        Some("ltr") => false,
         Some("rtl") => true,
         Some(d) => return Err(format!("<film dir=\"{d}\"> must be ltr or rtl")),
     };
