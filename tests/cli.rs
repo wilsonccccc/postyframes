@@ -11024,6 +11024,32 @@ fn start_reads_a_saved_web_page_or_says_why_not() {
 }
 
 #[test]
+fn a_draft_of_words_alone_never_stands_still_for_a_second() {
+    let d = temp("awake");
+    let (page, film, out) = (d.join("page.html"), d.join("film.html"), d.join("film.mp4"));
+    std::fs::write(&page, "<!doctype html><html><head><meta name=\"theme-color\" content=\"#2458d6\"><title>Fernroot</title><link rel=\"canonical\" href=\"https://fernroot.example/\"></head><body><h1>Seeds from growers near you</h1><p>We pack every order by hand and send it the same day.</p><h2>Heritage tomatoes saved by the growers of our valley</h2><p>Each one tastes of summer.</p><h2>Simple growing notes printed inside every single packet</h2><p>Read them once.</p><h2>Plant early and pick fresh beans until the first frost</h2><p>They like the sun.</p></body></html>").unwrap();
+    let (code, said) = run(&["start", page.to_str().unwrap(), "-o", film.to_str().unwrap(), "--no-music"]);
+    assert_eq!(code, 0, "{said}");
+    let (code, said) = run(&["check", film.to_str().unwrap()]);
+    assert!(code == 0 && !["too-fast", "warning mark", "sparse"].iter().any(|w| said.contains(w)), "{said}");
+    let (code, said) = run(&["render", film.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{said}");
+    let raw = Command::new("ffmpeg").args(["-v", "error", "-i", out.to_str().unwrap(), "-vf", "fps=15,scale=108:192:flags=area,format=gray", "-f", "rawvideo", "-"]).output().unwrap().stdout;
+    let frames: Vec<&[u8]> = raw.chunks_exact(108 * 192).collect();
+    assert!(frames.len() > 90, "{}", frames.len());
+    let (mut quiet, mut longest, mut at) = (0, 0, 0);
+    for (i, w) in frames.windows(2).enumerate().take(frames.len() - 8) {
+        let changed = w[0].iter().zip(w[1]).filter(|(a, b)| a.abs_diff(**b) > 10).count();
+        quiet = if changed * 1000 > 108 * 192 * 6 { 0 } else { quiet + 1 };
+        if quiet > longest {
+            (longest, at) = (quiet, i);
+        }
+    }
+    assert!(longest < 15, "nothing happens for {:.1} s until {:.1} s", longest as f32 / 15.0, at as f32 / 15.0);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_draft_from_a_page_names_its_pictures_from_its_own_folder() {
     let d = temp("beside");
     std::fs::create_dir_all(d.join("site")).unwrap();
