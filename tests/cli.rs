@@ -12367,6 +12367,43 @@ fn a_placed_inline_element_is_a_box_also_with_a_class() {
 }
 
 #[test]
+fn render_tests_the_finished_video_and_names_a_wrong_second() {
+    let d = temp("tested");
+    let (f, o) = (d.join("f.html"), d.join("a.mp4"));
+    let film = |inside: &str| std::fs::write(&f, format!("<film width=\"640\" height=\"360\" fps=\"30\"><scene duration=\"4s\" style=\"background: #102030\">{inside}</scene></film>")).unwrap();
+    let render = || {
+        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["render", f.to_str().unwrap(), "-o", o.to_str().unwrap()]).output().unwrap();
+        (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr))
+    };
+    for still in ["", "<h1 style=\"color: #fff\">Still</h1>"] {
+        film(still);
+        let (code, text) = render();
+        assert!(code == 0 && text.contains("Tested: 120 pictures, 4.0 s, and the first picture of each second looks as drawn") && !text.contains("warning test"), "{text}");
+    }
+    film("<svg viewBox=\"0 0 640 360\" style=\"position: absolute; inset: 0px\"><rect x=\"{t * 140}\" y=\"80\" width=\"160\" height=\"200\" fill=\"#f5c542\"/></svg>");
+    let (code, text) = render();
+    assert!(code == 0 && text.contains("looks as drawn"), "{text}");
+    for kind in ["webm", "mov"] {
+        let (code, text) = run(&["render", f.to_str().unwrap(), "-o", d.join(format!("a.{kind}")).to_str().unwrap()]);
+        assert!(code == 0 && text.contains("looks as drawn") && !text.contains("warning test"), "{kind}: {text}");
+    }
+    let kept = |d: &std::path::Path| {
+        let mut all: Vec<PathBuf> = std::fs::read_dir(d.join(".postyframes")).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "mp4") && std::path::Path::new(&format!("{}.seen", p.display())).exists()).collect();
+        all.sort_by_key(|p| std::fs::metadata(p).unwrap().modified().unwrap());
+        all
+    };
+    let note = |p: &std::path::Path| std::fs::read(format!("{}.seen", p.display())).unwrap();
+    let all = kept(&d);
+    let (a, b) = all.iter().flat_map(|a| all.iter().map(move |b| (a, b))).find(|(a, b)| note(a).iter().zip(note(b)).any(|(x, y)| x.abs_diff(y) > 60) && all.iter().rev().take(4).any(|k| k == *a)).unwrap();
+    std::fs::copy(b, a).unwrap();
+    let (code, text) = render();
+    assert!(code == 3 && text.contains("FAULT at ") && text.contains("the picture there is not the one of the film") && o.exists(), "{code} {text}");
+    let (code, text) = render();
+    assert!(code == 0 && text.contains("looks as drawn"), "the wrong second is not drawn again: {text}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn render_small_writes_a_smaller_video_and_refresh_keeps_it_small() {
     let d = temp("small");
     let (f, a, b) = (d.join("f.html"), d.join("a.mp4"), d.join("b.mp4"));
