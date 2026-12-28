@@ -40,6 +40,7 @@ pub struct Voice {
 }
 
 const MODEL: &str = "Speech made with Pokka (Apache 2.0) on the Mimi codec by Kyutai (CC BY 4.0), huggingface.co/bgub/pokka";
+const TRAINED: &str = "Before you sell something with one of them: part of the recordings Pokka was trained on has a non-commercial licence (github.com/bgub/pokka/issues/15). Its author allows commercial use; whether the terms carry over is not settled in law. The careful choice for an advertisement is your own recording, or for English a voice by Kokoro.";
 pub const ENGLISH: [&str; 6] = ["af_heart", "af_bella", "am_michael", "am_fenrir", "bf_emma", "bm_george"];
 
 macro_rules! invented {
@@ -708,6 +709,7 @@ pub fn list() -> String {
         out += &format!("  {}  {:<10} {:<16} {}. {}\n", v.lang, v.name, v.who, v.from, v.licence);
     }
     out += &format!("\nEvery film with one of these voices, except those by Kokoro, owes this line, in its description or its end: {MODEL}\n");
+    out += &format!("{TRAINED}\n");
     for v in VOICES.iter().filter(|v| !v.credit.is_empty()) {
         out += &format!("With {} also: {}\n", v.name, v.credit);
     }
