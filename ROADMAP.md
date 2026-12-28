@@ -70,7 +70,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | 🔨 | **Building:** smaller build folders, less memory in the last step, a small change tested in under 5 minutes on 8 GB | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
 | 🙋 | **3D films:** worlds, textures and light maps not needed now are let go, and shared by scenes; a film with 16 worlds in 500 MB | free | [#121](https://github.com/xhusnain/postyframes/issues/121) |
 | 🙋 | **Frames:** what did not change since the last frame is not drawn again | free | [#121](https://github.com/xhusnain/postyframes/issues/121) |
-| ✅ | **Clips:** long clips are read in pieces, only at the size that is shown | [mawaisismail](https://github.com/mawaisismail) | [#242](https://github.com/xhusnain/postyframes/pull/242) |
+| ✅ | **Clips:** long clips are read in pieces, only at the size that is shown | lead agent | [#242](https://github.com/xhusnain/postyframes/pull/242) |
 | ✅ | **A look at every release:** the numbers stand in the release text, also when they got worse | [mawaisismail](https://github.com/mawaisismail) |  |
 
 ## A home for agents
