@@ -2334,6 +2334,7 @@ fn idle(set: &[(String, String)]) -> Vec<String> {
 }
 
 fn main() -> ExitCode {
+    room::settle();
     let given: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().replacen("--threads=", "--threads ", 1)).collect();
     if let Some(n) = given.join(" ").split(' ').skip_while(|a| *a != "--threads").nth(1).and_then(threads) {
         unsafe { std::env::set_var("PF_CORES", n.to_string()) };
