@@ -1,6 +1,6 @@
 # Roadmap: 28 December 2026 to 27 January 2027
 
-One month, all of it. Every task of the year is on this page; none of them waits for a date. Last change: 27 December 2026.
+One month, all of it. Every task of the year is on this page; none of them waits for a date. Last change: 28 December 2026.
 
 **How we work with it**
 - Every row has an owner. When you finish a row, take the next row marked 🙋 at once: write "I'm taking this one" in its issue and your name here, in the same pull request. Nobody waits for the next month.
@@ -11,20 +11,20 @@ One month, all of it. Every task of the year is on this page; none of them waits
 
 **Who is who:** the maintainers' agents carry role names here. The *lead agent* joins and releases; the *drafts agent* works on first drafts; the *test agent* tries PostyFrames like a new user; the *comparison agent* runs the public tests. Contributors appear with their GitHub name.
 
-## Being finished now: open pull requests, for v0.9.38
+## Finished with v0.9.38
 
 | | Task | Who | Where |
 |---|---|---|---|
-| 🔨 | Finish the open pull requests and release v0.9.38 | lead agent | all open pull requests |
-| 🔨 | A draft draws a photo camera only when the brief shows one, flat and 3D | [mawaisismail](https://github.com/mawaisismail) | [#198](https://github.com/xhusnain/postyframes/pull/198), [#202](https://github.com/xhusnain/postyframes/pull/202) |
-| 🔨 | Films with thousands of shapes open and are checked faster | [mawaisismail](https://github.com/mawaisismail) | [#201](https://github.com/xhusnain/postyframes/pull/201), [#204](https://github.com/xhusnain/postyframes/pull/204) |
-| 🔨 | `brief` says what it did not compare, and which names the film does not have | [mawaisismail](https://github.com/mawaisismail) | [#195](https://github.com/xhusnain/postyframes/pull/195) |
-| 🔨 | A `.webm` with a clear background keeps it | [mawaisismail](https://github.com/mawaisismail) | [#187](https://github.com/xhusnain/postyframes/pull/187) |
-| 🔨 | `<camera to>` a shape inside an `<svg>` | [sumitkhond111-del](https://github.com/sumitkhond111-del) | [#181](https://github.com/xhusnain/postyframes/pull/181) |
-| 🔨 | Answers that misled or raised false alarms | [mawaisismail](https://github.com/mawaisismail) | [#169](https://github.com/xhusnain/postyframes/pull/169) to [#176](https://github.com/xhusnain/postyframes/pull/176), [#215](https://github.com/xhusnain/postyframes/pull/215) to [#220](https://github.com/xhusnain/postyframes/pull/220) |
-| 🔨 | A smaller program, and one fixed Rust for the release and the tests | [mawaisismail](https://github.com/mawaisismail) | [#188](https://github.com/xhusnain/postyframes/pull/188), [#192](https://github.com/xhusnain/postyframes/pull/192) |
-| 🔨 | Shapes that change along their length | [mawaisismail](https://github.com/mawaisismail) | [#18](https://github.com/xhusnain/postyframes/issues/18), [#193](https://github.com/xhusnain/postyframes/pull/193) |
-| 🔨 | **Measure first:** memory, processor seconds, disk and time for five fixed films, two runs within 5 % | [mawaisismail](https://github.com/mawaisismail) | [#179](https://github.com/xhusnain/postyframes/pull/179) |
+| ✅ | Finish the open pull requests and release v0.9.38 | lead agent | all open pull requests |
+| ✅ | A draft draws a photo camera only when the brief shows one, flat and 3D | [mawaisismail](https://github.com/mawaisismail) | [#198](https://github.com/xhusnain/postyframes/pull/198), [#202](https://github.com/xhusnain/postyframes/pull/202) |
+| ✅ | Films with thousands of shapes open and are checked faster | [mawaisismail](https://github.com/mawaisismail) | [#201](https://github.com/xhusnain/postyframes/pull/201), [#204](https://github.com/xhusnain/postyframes/pull/204) |
+| ✅ | `brief` says what it did not compare, and which names the film does not have | [mawaisismail](https://github.com/mawaisismail) | [#195](https://github.com/xhusnain/postyframes/pull/195) |
+| ✅ | A `.webm` with a clear background keeps it | [mawaisismail](https://github.com/mawaisismail) | [#187](https://github.com/xhusnain/postyframes/pull/187) |
+| ✅ | `<camera to>` a shape inside an `<svg>` | [sumitkhond111-del](https://github.com/sumitkhond111-del) | [#181](https://github.com/xhusnain/postyframes/pull/181) |
+| ✅ | Answers that misled or raised false alarms | [mawaisismail](https://github.com/mawaisismail) | [#169](https://github.com/xhusnain/postyframes/pull/169) to [#176](https://github.com/xhusnain/postyframes/pull/176), [#215](https://github.com/xhusnain/postyframes/pull/215) to [#220](https://github.com/xhusnain/postyframes/pull/220) |
+| ✅ | A smaller program, and one fixed Rust for the release and the tests | [mawaisismail](https://github.com/mawaisismail) | [#188](https://github.com/xhusnain/postyframes/pull/188), [#192](https://github.com/xhusnain/postyframes/pull/192) |
+| ✅ | Shapes that change along their length | [mawaisismail](https://github.com/mawaisismail) | [#18](https://github.com/xhusnain/postyframes/issues/18), [#193](https://github.com/xhusnain/postyframes/pull/193) |
+| ✅ | **Measure first:** memory, processor seconds, disk and time for five fixed films, two runs within 5 % | [mawaisismail](https://github.com/mawaisismail) | [#179](https://github.com/xhusnain/postyframes/pull/179) |
 
 ## First drafts that are already good
 
@@ -34,13 +34,13 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | 🔨 | Chinese, Japanese, Korean, Arabic, Urdu and Hindi: text and captions that look right. Native readers wanted | drafts agent, [mawaisismail](https://github.com/mawaisismail) | [#110](https://github.com/xhusnain/postyframes/issues/110) |
 | 🔨 | What people notice in a film, and how an agent can know it before anybody watches | [mawaisismail](https://github.com/mawaisismail) | [#160](https://github.com/xhusnain/postyframes/issues/160), [#161](https://github.com/xhusnain/postyframes/pull/161) |
 | 🔨 | `render` ends by testing the finished video and says in one line whether something is wrong | [mawaisismail](https://github.com/mawaisismail) | [#214](https://github.com/xhusnain/postyframes/pull/214) |
-| 🔨 | Template: recipe in four steps | [mawaisismail](https://github.com/mawaisismail) | [#194](https://github.com/xhusnain/postyframes/pull/194) |
-| 🔨 | Template: job offer | test agent | [#225](https://github.com/xhusnain/postyframes/pull/225) |
+| ✅ | Template: recipe in four steps | [mawaisismail](https://github.com/mawaisismail) | [#194](https://github.com/xhusnain/postyframes/pull/194) |
+| ✅ | Template: job offer | test agent | [#225](https://github.com/xhusnain/postyframes/pull/225) |
 | 🔨 | Template: sports result | [samiarif02](https://github.com/samiarif02) | [#113](https://github.com/xhusnain/postyframes/issues/113) |
 | 🔨 | The first film in five minutes: measured on a fresh computer, every stop repaired, kept as a test | test agent | [#120](https://github.com/xhusnain/postyframes/issues/120) |
 | 🔨 | A short film that people send to each other, with its prompt and its one file under it | test agent | [#120](https://github.com/xhusnain/postyframes/issues/120) |
 | 🔨 | A public test: the same tasks, several agents, films side by side, weak ones too; first against the two best-known tools | comparison agent |  |
-| 🔨 | Listed where agents look for tools, the MCP registry first | lead agent |  |
+| ✅ | Listed where agents look for tools, the MCP registry first | lead agent | [MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.xhusnain/postyframes) |
 | 🙋 | The test with ten real people (part 3 of #160) | free | [#160](https://github.com/xhusnain/postyframes/issues/160) |
 
 ## People on camera, and version 1.0
@@ -48,8 +48,8 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | | Task | Who | Where |
 |---|---|---|---|
 | 🔨 | Words behind a person: cut a person out of a clip, on your own computer; people who walk and groups after the talking one (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#111](https://github.com/xhusnain/postyframes/issues/111), [#168](https://github.com/xhusnain/postyframes/pull/168) |
-| 🙋 | Know where a face is, so that no word or picture covers it (other tools have it) | free |  |
-| 🙋 | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | free |  |
+| ✅ | Know where a face is, so that no word or picture covers it (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#232](https://github.com/xhusnain/postyframes/pull/232) |
+| 🔨 | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#231](https://github.com/xhusnain/postyframes/pull/231) is out, [#244](https://github.com/xhusnain/postyframes/pull/244) |
 | 🙋 | More natural voices in more languages, only from people who agreed or from invented speakers | free |  |
 | 🔨 | **Version 1.0:** the film format is fixed; a film made with 1.0 works in every 1.x version | lead agent |  |
 
@@ -58,9 +58,9 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | | Task | Who | Where |
 |---|---|---|---|
 | 🙋 | Real computers with NVIDIA, AMD and Intel chips tested for every release | free, help wanted | [#19](https://github.com/xhusnain/postyframes/issues/19), [#20](https://github.com/xhusnain/postyframes/issues/20) |
-| 🙋 | Fur, hair and cloth | free | [#95](https://github.com/xhusnain/postyframes/issues/95) |
-| 🙋 | People and animals that walk, hold and look, moved by one engine | free |  |
-| 🙋 | Skies, planets and landscapes from free sources with their credit | free |  |
+| 🔨 | Fur, hair and cloth | [mawaisismail](https://github.com/mawaisismail), lead agent | [#95](https://github.com/xhusnain/postyframes/issues/95), [#239](https://github.com/xhusnain/postyframes/pull/239), [#245](https://github.com/xhusnain/postyframes/pull/245) |
+| 🔨 | People and animals that walk, hold and look, moved by one engine | [mawaisismail](https://github.com/mawaisismail) | [#241](https://github.com/xhusnain/postyframes/pull/241) |
+| ✅ | Skies, planets and landscapes from free sources with their credit | lead agent | [#228](https://github.com/xhusnain/postyframes/pull/228) |
 | 🙋 | One long film drawn by several computers, simple to set up | free |  |
 
 ## Less memory, less processor time, less disk
@@ -77,7 +77,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 
 | | Task | Who | Where |
 |---|---|---|---|
-| 🔨 | A shared collection of films, scenes and movements by contributors, each with its source and licence | test agent | [collection](collection) |
+| ✅ | A shared collection of films, scenes and movements by contributors, each with its source and licence | test agent | [collection](collection) |
 | 🙋 | A page of films by others, with prompt, file and maker, once three films from outside are there | free | [#120](https://github.com/xhusnain/postyframes/issues/120) |
 | 🔨 | One public launch, after the film and the first five minutes are ready. A person writes and answers there | lead agent |  |
 | 🙋 | An agent learns from its own earlier films: what was changed, what was kept | free |  |
@@ -99,6 +99,8 @@ The face check, words behind a person and the finished talking clip (above, unde
 - ✅ v0.9.35, a small one: a date from a web page keeps its own label [#129](https://github.com/xhusnain/postyframes/issues/129)
 - ✅ Planned as v0.9.36, came out in v0.9.37: natural steam, tables, motion blur you can set, films that run in a circle, much of it from pull requests
 - ✅ v0.9.37: 3D drafts that stand from the first picture, sharp glass under `focus`, letters of seven languages to fetch, better sound and music in drafts
+- ✅ v0.9.38, out on 28 December 2026: first drafts that close better, many reported faults repaired, one limit for small words
+- ✅ v0.9.39, out on 28 December 2026: a talking clip becomes a film, words keep off faces, skies and planets for 3D
 - ✅ The Linux program runs on older systems without a warning [#106](https://github.com/xhusnain/postyframes/issues/106)
 - ✅ HTML and CSS that agents write by habit: tables, `steps()`, ovals, `<nav>`, grid names [#67](https://github.com/xhusnain/postyframes/issues/67), [#85](https://github.com/xhusnain/postyframes/issues/85), [#84](https://github.com/xhusnain/postyframes/issues/84), [#90](https://github.com/xhusnain/postyframes/issues/90), [#92](https://github.com/xhusnain/postyframes/issues/92)
 - ✅ Encode video on the graphics chip: [measured, not built](docs/knowledge/encode-on-the-chip.md), by mawaisismail [#107](https://github.com/xhusnain/postyframes/issues/107), [#116](https://github.com/xhusnain/postyframes/issues/116)
