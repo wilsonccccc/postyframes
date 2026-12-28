@@ -2131,12 +2131,12 @@ impl Loader<'_> {
     fn trimmed(&mut self, e: ElementRef, place: &str, x: &Trim) -> Option<Clip> {
         let file = inside(self.dir, &x.src).ok()?;
         took(x.src.clone());
-        let punch = match e.value().attr("punch").map(str::parse::<f64>) {
-            None => 1.0,
-            Some(Ok(v)) if (1.0..=2.0).contains(&v) => v,
-            Some(_) => {
-                self.fail("attribute", place, "punch is how much larger the picture is after a cut, from 1 to 2, like punch=\"1.08\"");
-                1.0
+        let (punch, aim) = match e.value().attr("punch").map(crate::trim::punch) {
+            None => (1.0, crate::trim::Aim::Middle),
+            Some(Some(p)) => p,
+            Some(None) => {
+                self.fail("attribute", place, "punch is how much larger the picture is after a cut, from 1 to 2, like punch=\"1.08\". What it comes closer to may follow: punch=\"1.3 face\", or a place in the picture, punch=\"1.3 40% 30%\"");
+                (1.0, crate::trim::Aim::Middle)
             }
         };
         let mut all: Vec<Clip> = vec![];
@@ -2161,7 +2161,16 @@ impl Loader<'_> {
             if i > 0 && p.at - turned >= PUNCH - 1e-6 {
                 (turned, large) = (p.at, !large);
             }
-            let cut = clip::Cut { first, frames: c.frames.min(long).max(1), dir: c.dir.clone(), tag: c.tag, grown: if large { punch } else { 1.0 } };
+            let (grown, aim) = match aim {
+                _ if !large => (1.0, None),
+                crate::trim::Aim::Middle => (punch, None),
+                crate::trim::Aim::At(x, y) => (punch, Some((x, y))),
+                crate::trim::Aim::Face => match crate::face::main(&file, p.from, p.from + p.long) {
+                    Some(f) => (punch.min(0.45 / f.h.max(0.01)).max(1.0), Some((f.x + f.w / 2.0, f.y + f.h * 0.4))),
+                    None => (punch, None),
+                },
+            };
+            let cut = clip::Cut { first, frames: c.frames.min(long).max(1), dir: c.dir.clone(), tag: c.tag, grown, aim };
             first += long;
             cut
         }).collect();

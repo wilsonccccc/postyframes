@@ -17934,6 +17934,71 @@ fn a_clip_file_says_where_its_faces_are() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn a_close_up_comes_closer_to_the_face_and_an_upright_film_keeps_it() {
+    let d = temp("closeup");
+    let clip = d.join("talk.mp4");
+    let old = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4");
+    let tone = "0.4*sin(2*PI*400*t)*(between(t,0.2,5)+between(t,6.5,11.8))+0.0006*(random(0)-0.5)";
+    let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-stream_loop", "3", "-i"]).arg(&old).args(["-f", "lavfi", "-i", &format!("aevalsrc='{tone}':s=48000:d=12"), "-map", "0:v", "-map", "1:a", "-vf", "crop=1216:684:0:0,scale=1920:1080", "-pix_fmt", "yuv420p", "-t", "12"]).arg(&clip).status().unwrap();
+    assert!(made.success());
+    std::fs::write(d.join("talk.json"), "{\"words\": [[\"Open\", 0.2, 5], [\"Done.\", 6.5, 11.8]], \"length\": 12}").unwrap();
+    let film = |name: &str, more: &[&str]| {
+        let out = d.join(format!("{name}.html"));
+        let (code, text) = run(&[&["start", clip.to_str().unwrap(), "-o", out.to_str().unwrap()], more].concat());
+        assert_eq!(code, 0, "{text}");
+        (out.clone(), text, std::fs::read_to_string(out).unwrap())
+    };
+    let faces = |page: &str, name: &str| {
+        let f = d.join(format!("{name}.html"));
+        std::fs::write(&f, page).unwrap();
+        let mp4 = d.join(format!("{name}.mp4"));
+        let (code, text) = run(&["render", f.to_str().unwrap(), "-o", mp4.to_str().unwrap(), "--draft"]);
+        assert_eq!(code, 0, "{text}");
+        let facts = run(&["facts", mp4.to_str().unwrap()]).1;
+        let all: Vec<Vec<f64>> = facts.lines().filter(|l| l.contains("% of the picture") && l.contains("  x ")).map(numbers).collect();
+        assert!(!all.is_empty(), "{facts}");
+        all
+    };
+    let (_, text, page) = film("wide", &[]);
+    assert!(page.contains("punch=\"1.3 face\"") && text.contains("Close-ups:"), "{text}");
+    let late = |all: &[Vec<f64>]| {
+        let mut at: Vec<f64> = all.iter().filter(|f| f[0] > 5.5).map(|f| (f[2] + f[3]) / 2.0).collect();
+        at.sort_by(f64::total_cmp);
+        assert!(at.len() > 1, "{all:?}");
+        at[at.len() / 2]
+    };
+    let plain = late(&faces(&page.replace(" punch=\"1.3 face\"", "").replace("<captions/>", ""), "plain"));
+    let near = late(&faces(&page.replace("<captions/>", ""), "near"));
+    let middle = late(&faces(&page.replace("1.3 face", "1.3").replace("<captions/>", ""), "middle"));
+    assert!((near - 50.0).abs() < (plain - 50.0).abs() - 3.0 && (middle - 50.0).abs() > (plain - 50.0).abs(), "plain {plain}, near {near}, middle {middle}");
+    let (_, text, page) = film("up", &["--size", "1080x1920"]);
+    assert!(text.contains("around the face") && page.contains("object-position: "), "{text}");
+    assert!(text.contains("No close-ups: the face is already large") && !page.contains("punch="), "{text}");
+    let seen = late(&faces(&page.replace("<captions/>", ""), "upright"));
+    assert!((seen - 50.0).abs() < 12.0, "{seen}");
+    let (code, text) = run(&["check", d.join("up.html").to_str().unwrap()]);
+    assert!(code == 0 && text.contains(" 0 errors"), "{text}");
+    let upright = Command::new("ffmpeg").args(["-v", "error", "-y", "-stream_loop", "3", "-i"]).arg(&old).arg("-i").arg(&clip).args(["-map", "0:v", "-map", "1:a", "-vf", "crop=406:720:560:0,scale=1080:1920", "-pix_fmt", "yuv420p", "-t", "12"]).arg(d.join("phone.mp4")).status().unwrap();
+    assert!(upright.success());
+    std::fs::rename(d.join("phone.mp4"), &clip).unwrap();
+    let (out, text, page) = film("phone", &[]);
+    assert!(page.contains("width=\"1080\" height=\"1920\""), "{page}");
+    let (code, seen) = run(&["check", out.to_str().unwrap()]);
+    assert!(code == 0 && !seen.contains("face-covered"), "{text}{seen}");
+    std::fs::write(d.join("bad.html"), page.replace(" punch=\"", " data-was=\"").replace("<video ", "<video punch=\"1.3 nose\" ")).unwrap();
+    let (code, text) = run(&["check", d.join("bad.html").to_str().unwrap()]);
+    assert!(code == 1 && text.contains("punch=\"1.3 face\""), "{text}");
+    let pair = Command::new("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(&old).args(["-f", "lavfi", "-i", "aevalsrc='0.4*sin(2*PI*400*t)*between(t,0.2,2.8)+0.0006*(random(0)-0.5)':s=48000:d=3", "-filter_complex", "[0:v]crop=720:720:400:0,split[a][b];[b]hflip[c];[a][c]hstack,scale=1920:960[v]", "-map", "[v]", "-map", "1:a", "-pix_fmt", "yuv420p"]).arg(&clip).status().unwrap();
+    assert!(pair.success());
+    std::fs::write(d.join("talk.json"), "{\"words\": [[\"Both.\", 0.2, 2.8]], \"length\": 3}").unwrap();
+    let (_, text, pair) = film("pair", &["--size", "1080x1920"]);
+    assert!(text.contains("2 FACES WERE FOUND AND ONLY ONE FITS") && !pair.contains("punch="), "{text}");
+    let (_, text, _) = film("both", &[]);
+    assert!(!text.contains("ONLY ONE FITS"), "{text}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
 fn faced(name: &str) -> (PathBuf, impl Fn(&[&str], &str) -> String) {
     let d = temp(name);
     let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4");
