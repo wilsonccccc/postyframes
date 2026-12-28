@@ -953,20 +953,10 @@ A film is drawn in pieces of one second, numbered from 0. Any machine with the s
 ```
 sudo apt-get update && sudo apt-get install -y curl ca-certificates ffmpeg libfontconfig1
 curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh | sh
+~/.postyframes/bin/postyframes serve --share
 ```
 
-Your own computer needs the same two lines. Make the secret there once and copy it to each machine:
-
-```
-(umask 077; openssl rand -hex 32 > token.txt)
-scp -p token.txt render1:
-```
-
-On each machine, in the folder with `token.txt`. It works as long as this command runs:
-
-```
-~/.postyframes/bin/postyframes serve --listen 0.0.0.0:7500 --token-file token.txt
-```
+The first two lines are for your own computer too. `serve --share` works as long as it runs. It makes a secret token in `~/.postyframes/serve/token`, a file that only you can read, and prints three lines for the computer with the film: one that copies this file to `token.txt`, one that checks the machine and one that renders with it. The token itself is never printed. For more machines, copy the same file to `.postyframes/serve/token` in your home folder there, before the first `serve --share`. `postyframes serve --new-token` makes another token, and the old one stops working at once. A token of your own (`--token-file`, `PF_TOKEN_FILE` or `PF_TOKEN`) always wins.
 
 Then, where the film is, after `export PF_TOKEN_FILE="$PWD/token.txt"` in the folder with your `token.txt`:
 
@@ -983,17 +973,17 @@ winget install --exact --id Gyan.FFmpeg
 irm https://raw.githubusercontent.com/xhusnain/postyframes/main/install.ps1 | iex
 ```
 
-Copy `token.txt` into your user folder there. Windows keeps other computers out until a rule lets them in. Make it once, in a PowerShell window opened as administrator. It holds in networks that Windows calls private; in one it calls public, the helper stays closed:
+Then `& "$HOME\.postyframes\bin\postyframes.exe" serve --share`. Windows keeps other computers out until a rule lets them in. Make it once, in a PowerShell window opened as administrator. It holds in networks that Windows calls private; in one it calls public, the helper stays closed:
 
 ```
 New-NetFirewallRule -DisplayName PostyFrames -Direction Inbound -Protocol TCP -LocalPort 7500 -Profile Private -Action Allow
 ```
 
-Then, in your user folder, `& "$HOME\.postyframes\bin\postyframes.exe" serve --listen 0.0.0.0:7500 --token-file token.txt`. If `postyframes machines` says "connection timed out", it is this rule or the kind of network. Windows and Linux with different versions of `ffmpeg` do not give exactly the same frames.
+If `postyframes machines` says "connection timed out", it is this rule or the kind of network. Windows and Linux with different versions of `ffmpeg` do not give exactly the same frames.
 
 `here` is this computer. Pieces are shared by measured work, not by length. A machine that dies or is slow loses its pieces to the others. If all of them are gone, the finished pieces stay and the same command goes on from there. With `--data` or `--languages`, pieces that several versions share are drawn once. It prints how many pieces are drawn, who has how many and about how many seconds are left; `--json` prints one summary at the end.
 
-Safety: `serve` alone listens only to its own computer. For anything else it wants a token of 24 or more characters (`openssl rand -hex 32`, in `PF_TOKEN` or a file with `--token-file`). Its connection is not encrypted: keep it in a private network (WireGuard, Tailscale, an SSH tunnel) or behind a proxy with TLS and use `--on https://render.example.com`. Never open it to the internet. A film is code: give the token only to those who may use the machine. Scripts in a film reach no network, and a job sees only the files of its own pack, and there are limits: `--max-mb`, `--max-length`, `--max-minutes`, `--jobs`, `--max-waiting`, `--max-disk`. Films leave the machine an hour after their last use.
+Safety: `serve` alone listens only to its own computer. With `--share`, or `--listen` and an address, other computers reach it, and only with the token. `--share` listens on every network of the computer, a public Wi-Fi too; `--listen 192.168.1.20:7500` takes one. Its connection is not encrypted, the token and the film travel in the open: keep it in a private network (WireGuard, Tailscale, an SSH tunnel) or behind a proxy with TLS and use `--on https://render.example.com`. Never open it to the internet. A film is code: give the token only to those who may use the machine. Scripts in a film reach no network, and a job sees only the files of its own pack, and there are limits: `--max-mb`, `--max-length`, `--max-minutes`, `--jobs`, `--max-waiting`, `--max-disk`. Films leave the machine an hour after their last use.
 
 **Machines that share nothing** (CI, cloud tasks, a friend's laptop):
 
