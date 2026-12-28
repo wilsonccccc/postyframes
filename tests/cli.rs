@@ -16190,6 +16190,24 @@ fn headlines_in_hindi_arabic_and_urdu_get_room_between_their_lines() {
     std::fs::remove_dir_all(d).unwrap();
 }
 
+#[test]
+fn paragraphs_in_urdu_get_room_unless_the_film_sets_its_own() {
+    let d = temp("urdu-rows");
+    let f = d.join("f.html");
+    let high = |lang: &str, css: &str, text: &str| -> f64 {
+        std::fs::write(&f, format!("<film width=\"1000\" height=\"1000\" fps=\"10\" lang=\"{lang}\" style=\"{css}\"><scene duration=\"1s\" style=\"padding: 0px\"><p style=\"position: absolute; left: 0px; top: 0px; font-size: 100px\">{text}<br>{text}</p></scene></film>")).unwrap();
+        let text = run(&["facts", f.to_str().unwrap(), "--at", "0.5", "--json"]).1;
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
+        let lines = v["elements"].as_array().unwrap().iter().find_map(|e| e["baselines"].as_array().filter(|b| b.len() == 2)).unwrap_or_else(|| panic!("{text}"));
+        lines[1].as_f64().unwrap() - lines[0].as_f64().unwrap()
+    };
+    for (lang, css, text, want) in [("ur", "", "انسان", 210.0), ("ur", "", "Free", 130.0), ("ar", "", "الناس", 130.0), ("ur", "line-height: 1.3", "انسان", 130.0)] {
+        let got = high(lang, css, text);
+        assert!((got - want).abs() < 1.5, "{lang} {css} {text}: {got}, not {want}");
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
 fn numbered(file: &std::path::Path, rate: u32, long: u32) {
     let picture = format!("color=c=black:s=400x40:r={rate}:d={long},format=yuv420p,geq=lum='if(mod(floor(N/pow(2,floor(X/40))),2),235,16)':cb=128:cr=128,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv");
     assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &picture, "-c:v", "libx264", "-crf", "8", "-g", "15"]).arg(file).status().unwrap().success());

@@ -186,7 +186,7 @@ fn cuts(text: &str) -> Vec<usize> {
     CUT.with(|c| c.segment_str(text).collect())
 }
 
-fn arabic(c: char) -> bool {
+pub fn arabic(c: char) -> bool {
     matches!(c as u32, 0x0620..=0x064a | 0x066e..=0x06d3 | 0x06d5 | 0x06ee | 0x06ef | 0x06fa..=0x06fc | 0x06ff | 0x0750..=0x077f | 0x08a0..=0x08c8) && !matches!(c as u32, 0x0621 | 0x0670 | 0x0674 | 0x08ad)
 }
 
