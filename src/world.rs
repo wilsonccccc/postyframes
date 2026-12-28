@@ -2004,6 +2004,7 @@ pub(crate) mod window;
 pub(crate) mod screen;
 pub mod morph;
 mod fur;
+mod hair;
 
 #[derive(Clone, Copy)]
 struct Air {
@@ -3677,6 +3678,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Some(Skin::Marble) => 0.7,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
+                None if g("hair").is_some() => 0.16,
                 _ => 0.35,
             }),
             None if tag == "particles" => Some(0.0),
@@ -3745,7 +3747,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             Mesh { pos: keep.iter().map(pick).collect(), nor: vec![[0.0, 1.0, 0.0]; keep.len()], uv: vec![], tri: (0..keep.len() as u32).map(|i| [i, i, i]).collect(), mats: mesh.mats.iter().take(1).cloned().collect(), tri_mat: vec![] }
         });
         let grain = grain.filter(|x| fur.is_none() && outer.is_some() && live.is_none() && x.same(&mesh));
-        let closed = tag == "mesh" && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
+        let closed = tag == "mesh" && g("hair").is_none() && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
         things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
@@ -4434,9 +4436,17 @@ impl World {
         let mut kept = kept.into_iter();
         all.runs.retain(|_| kept.next().unwrap_or(true));
         let at = self.poses(t);
+        let mut past = None;
         for who in (0..self.things.len()).filter(|k| furry(*k) && fades[*k] > 0.0) {
+            let th = &self.things[who];
+            let seat = self.seated(who, t, &at);
+            let hung = th.fur.as_ref().filter(|f| f.mane.is_some()).and_then(|f| f.hang(&th.mesh, &seat, &self.swung(who, t, past.get_or_insert_with(|| self.past(t)))));
+            let (own, p, n, seat) = match hung {
+                Some((mesh, p, n)) => (Some(mesh), p, n, None),
+                None => (None, vec![], vec![], Some(seat)),
+            };
             all.runs.push(Run::Moved(all.moved.len()));
-            all.moved.push(Moved { who, p: vec![], n: vec![], flat: false, rough: false, drawn: [1.0; 3], own: None, seat: Some(self.seated(who, t, &at)) });
+            all.moved.push(Moved { who, p, n, flat: false, rough: false, drawn: [1.0; 3], own, seat });
         }
         all
     }
@@ -5214,7 +5224,7 @@ impl World {
             let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin } else { 0.0 };
             let sl = air.sunlight;
             let facing = dot(n, view).max(0.0);
-            let rim = (1.0 - facing).powi(3) * 0.12;
+            let rim = if mat.rough > 1.0 { 0.0 } else { (1.0 - facing).powi(3) * 0.12 };
             let own = if th.liquid {
                 let top = base[0].max(base[1]).max(base[2]).max(1e-4);
                 let k = smooth(0.9, 0.99, smooth_n[1]);
