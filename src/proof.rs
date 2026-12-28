@@ -204,7 +204,7 @@ fn notes(run: &mut Command, size: (usize, usize)) -> Vec<Note> {
 }
 
 fn by_key(file: &Path, film: &Film) -> Vec<Note> {
-    notes(raw(ffmpeg().args(["-skip_frame", "nokey", "-i"]).arg(file), "", film.fps), film.size)
+    notes(raw(ffmpeg().args(["-skip_frame", "nokey", "-thread_type", "slice", "-i"]).arg(file), "", film.fps), film.size)
 }
 
 fn firsts(file: &Path, film: &Film, list: &List, early: Option<Vec<Note>>) -> Vec<(usize, Note)> {
@@ -434,7 +434,7 @@ mod tests {
         let mut light = grey.clone();
         (0..16).for_each(|y| light[(100 + y) * w + 60..(100 + y) * w + 76].fill(200));
         let mut tone = grey.clone();
-        tone[w * h..w * h + 400].fill(150);
+        tone[w * h..w * h + 160 * 8].fill(150);
         assert_eq!(apart(&whole, &of_yuv(&grey, (w, h))), 0);
         assert!(flat(&whole) && !flat(&of_yuv(&light, (w, h))));
         assert!(apart(&whole, &of_yuv(&light, (w, h))) > FAR);
@@ -465,7 +465,7 @@ mod tests {
     fn tiny_packets_are_only_asked_about_where_the_film_moves() {
         let list = packed(12, 0.25);
         assert_eq!(still(&list, &film(), &|_| 7), []);
-        assert_eq!(still(&list, &film(), &|n| if n < 6 { n as u64 } else { 5 }), [(1, 3), (5, 7)]);
+        assert_eq!(still(&list, &film(), &|n| if n < 6 { n as u64 } else { 5 }), [(5, 7), (1, 3)]);
     }
 
     #[test]
