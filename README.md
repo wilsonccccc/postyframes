@@ -54,6 +54,7 @@ postyframes sheet  film.html -o sheet.png
 postyframes still  film.html --at 2.5 -o look.png
 postyframes diff   old.html film.html
 postyframes state  film.html
+postyframes lessons                           # what you changed and kept in earlier films
 postyframes back   film.html 3 '#lid'
 postyframes render film.html -o film.mp4
 postyframes embed  film.html -o folder

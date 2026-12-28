@@ -29,6 +29,7 @@ pub struct Kept {
     pub warnings: usize,
     pub looks: Vec<Look>,
     pub out: Option<String>,
+    pub gist: Value,
 }
 
 pub struct Found {
@@ -92,7 +93,7 @@ pub fn data(t: &Text) -> std::collections::BTreeSet<String> {
     all
 }
 
-fn home(file: &Path) -> PathBuf {
+pub fn home(file: &Path) -> PathBuf {
     file.parent().unwrap_or(Path::new("")).join(".postyframes/versions").join(file.file_stem().map_or("film".into(), |s| s.to_string_lossy().to_string()))
 }
 
@@ -108,7 +109,7 @@ impl Log {
         let look = |l: &Value| Look { at: l["at"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect(), whole: l["whole"] == true };
         let word = |x: &Value| x.as_str().map(str::to_string);
         Log {
-            all: v["versions"].as_array().into_iter().flatten().filter_map(|k| Some(Kept { n: k["n"].as_u64()? as usize, by: word(&k["by"])?, when: k["when"].as_u64()?, hash: word(&k["hash"])?, errors: k["errors"].as_u64().map(|e| e as usize), warnings: k["warnings"].as_u64().unwrap_or(0) as usize, looks: k["looks"].as_array().into_iter().flatten().map(look).collect(), out: word(&k["out"]) })).collect(),
+            all: v["versions"].as_array().into_iter().flatten().filter_map(|k| Some(Kept { n: k["n"].as_u64()? as usize, by: word(&k["by"])?, when: k["when"].as_u64()?, hash: word(&k["hash"])?, errors: k["errors"].as_u64().map(|e| e as usize), warnings: k["warnings"].as_u64().unwrap_or(0) as usize, looks: k["looks"].as_array().into_iter().flatten().map(look).collect(), out: word(&k["out"]), gist: k["gist"].clone() })).collect(),
             retell: v["retell"].clone(),
             made: word(&v["made"]),
             found: v["seal"].as_str().map(|s| Found { seal: s.to_string(), list: v["found"].as_array().into_iter().flatten().filter_map(|p| Some(Problem { error: p[0] == true, code: Box::leak(word(&p[1])?.into_boxed_str()), text: word(&p[2])?, place: word(&p[3])?, time: p[4].as_f64().zip(p[5].as_f64()) })).collect() }),
@@ -118,7 +119,7 @@ impl Log {
     }
 
     pub fn close(&self, file: &Path) {
-        let all: Vec<Value> = self.all.iter().map(|k| json!({"n": k.n, "by": k.by, "when": k.when, "hash": k.hash, "errors": k.errors, "warnings": k.warnings, "looks": k.looks.iter().map(|l| json!({"at": l.at, "whole": l.whole})).collect::<Vec<_>>(), "out": k.out})).collect();
+        let all: Vec<Value> = self.all.iter().map(|k| json!({"n": k.n, "by": k.by, "when": k.when, "hash": k.hash, "errors": k.errors, "warnings": k.warnings, "looks": k.looks.iter().map(|l| json!({"at": l.at, "whole": l.whole})).collect::<Vec<_>>(), "out": k.out, "gist": k.gist})).collect();
         let found: Vec<Value> = self.found.iter().flat_map(|f| &f.list).map(|p| json!([p.error, p.code, p.text, p.place, p.time.map(|t| t.0), p.time.map(|t| t.1)])).collect();
         let _ = std::fs::create_dir_all(home(file));
         let _ = put(&home(file).join("log.json"), &json!({"seal": self.found.as_ref().map(|f| &f.seal), "found": found, "versions": all, "retell": self.retell, "made": self.made, "checked": self.checked, "answered": self.answered}).to_string());
@@ -135,9 +136,9 @@ impl Log {
         if std::fs::create_dir_all(&dir).is_err() || put(&dir.join(format!("{n}.json")), &json!({"film": now.film, "parts": now.parts}).to_string()).is_err() {
             return 0;
         }
-        self.all.push(Kept { n, by: by.into(), when, hash, errors: None, warnings: 0, looks: vec![], out: None });
+        self.all.push(Kept { n, by: by.into(), when, hash, errors: None, warnings: 0, looks: vec![], out: None, gist: Value::Null });
         let needed = [self.checked, self.seen().map(|k| k.n), self.all.first().map(|k| k.n), Some(n)];
-        let weight = |k: &Kept| std::fs::metadata(dir.join(format!("{}.json", k.n))).map_or(0, |m| m.len() as usize);
+        let weight = |k: &Kept| std::fs::metadata(dir.join(format!("{}.json", k.n))).map_or(0, |m| m.len() as usize) + if k.gist.is_null() { 0 } else { k.gist.to_string().len() };
         let mut total: usize = self.all.iter().map(weight).sum();
         while self.all.len() > MOST || total > WEIGHT {
             let Some(i) = self.all.iter().position(|k| !needed.contains(&Some(k.n))) else { break };
@@ -249,6 +250,9 @@ pub fn checked(film: &Film, file: &Path, size: Size, by: &str, list: Option<&[Pr
         }
         if let Some(o) = out {
             k.out = Some(o.to_string());
+        }
+        if size.is_none() && crate::lessons::on() {
+            k.gist = crate::lessons::gist(film, list, &k.gist);
         }
     }
     log.close(file);

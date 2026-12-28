@@ -51,6 +51,7 @@ mod gauge;
 mod hear;
 mod icons;
 mod lang;
+mod lessons;
 mod jobs;
 mod lens;
 mod light;
@@ -235,6 +236,9 @@ Ask, in words and numbers
   diff    old.html new.html         what an edit changed, in numbers, and what it left alone. film.html alone: since the version before;
                                     film.html 3: since version 3; film.html 3 5: from 3 to 5
   back    film.html                 the versions kept at each check and render. film.html 3: go back to 3; film.html 3 '#lid': only that element
+  lessons [folder]                  what you changed and kept in your last films here, and which warnings you acted on.
+                                    Before a new film or revision. --all: every film, also in deeper folders.
+                                    PF_LEARN=0 turns the notes off
 
 See
   look    a.html b.html -o look.png     check films and show them all in one picture
@@ -1356,6 +1360,9 @@ fn run() -> Result<bool, String> {
         beat::now(format!("working on {command}"));
         beat::start();
     }
+    if command == "lessons" {
+        return lessons::run(&std::env::args().skip(2).collect::<Vec<_>>());
+    }
     if command == "tidy" {
         return tidy::run(&std::env::args().skip(2).collect::<Vec<_>>());
     }
@@ -1570,7 +1577,7 @@ fn run() -> Result<bool, String> {
         let schema = json!({
             "film": {"width": "even, 64 to 4096", "height": "same", "fps": "10 to 120 (30)", "feel": style::FEELS, "lang": "voice: en fr de es it pt nl", "sound": "auto: at each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": ["style", "scene", "note", "source"]},
             "scene": {"id": "name", "duration": "2.5s, voice, video or story", "enter": "fade 0.5s, one of changes", "changes": changes, "camera": "1 to 2: push in", "contains": "HTML, svg, parts, camera, voice"},
-            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch", "audio": "src volume loop skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look fix", "use": "guide sound"},
+            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look fix", "use": "guide sound"},
             "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": ["crumble", "fall", "stamp", "settle", "unfold", "hinge", "roll", "gather", "scatter"], "fit": "largest in 1 to 8 lines", "split": ["words", "letters", "voice"], "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},
             "expect": {"use": "<expect what=\"#lid\" touches=\"#jar\"/>: check answers", "kinds": expect::KINDS},
             "story": "one event a line, timed: <story>add #a; type #a; click #b; #b becomes #c; mark #c on; remove #a; count #n; look #c; read #c; #c becomes the next scene</story>",
@@ -1665,6 +1672,7 @@ fn run() -> Result<bool, String> {
         let told = asked::told(file, &text, &jobs)?;
         print!("{told}");
         let mut solid = false;
+        let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
         for (pick, out) in jobs {
             let Drafted { film, mut said, lively, more, wishes } = drafted(&text, pick, Path::new(&out))?;
             solid |= film.contains("<world");
@@ -1694,6 +1702,7 @@ fn run() -> Result<bool, String> {
             }
         }
         println!("{}", if solid { brief::NEXT_3D } else { brief::NEXT });
+        earlier.iter().for_each(|n| println!("{n}"));
         return Ok(true);
     }
     if command == "style" {
