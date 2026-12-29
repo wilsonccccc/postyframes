@@ -1111,6 +1111,7 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>) -> Result
         say += "Not taken over, so look at these places:\n";
         cut.lost.iter().for_each(|(k, n)| say += &format!("  {n} × {k}\n"));
     }
+    cut.marks.retain(|m| m.0 > -1e-6 && m.0 <= total);
     cut.marks.sort_by(|a, b| a.0.total_cmp(&b.0));
     if !cut.marks.is_empty() {
         say += &format!("Markers: {}\n", cut.marks.iter().take(30).map(|(t, n)| format!("{} {n}", stamp(*t))).collect::<Vec<_>>().join("; "));
