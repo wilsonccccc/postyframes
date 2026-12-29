@@ -701,7 +701,7 @@ function wave(t, frame) {
 </scene>
 ```
 
-- Films with JavaScript play in the browser player too: `embed --live` runs the scripts once and ships the finished film, and the web library can also run them itself with the page's JavaScript.
+- Films with JavaScript play in the browser player too. `embed film.html --live -o folder` also writes `postyframes.js`: `<postyframes-film src="folder" controls>` plays the film inside any page, and `film.set({headline: "Late soup"})` changes each `{{value}}` and `<source>` while it plays, with no render. So write what a page should change as a value. A script that builds page elements is run at `embed`, and then its values are fixed.
 - `<script>` runs once, before the film is read. What it passes to `emit(...)` takes the place of the script, so it can write any element, part or `<thing>`. Everything it defines stays for later scripts.
 - `<draw js="wave"/>` inside an `<svg>` calls `wave(t, frame)` for every frame of its scene (t in seconds from the scene start) and draws the svg shapes it returns. `for="3s"` sets another length. It takes `id`, `class`, `style`, `opacity` and `transform`.
 - A drawing of hundreds of shapes: give what rests and what moves a `<draw>` each. Frames with the same answer are kept once, so `check` and `render` start sooner, as in `templates/recipe-in-four-steps`.
@@ -984,6 +984,24 @@ New-NetFirewallRule -DisplayName PostyFrames -Direction Inbound -Protocol TCP -L
 
 If `postyframes machines` says "connection timed out", it is this rule or the kind of network. Windows and Linux with different versions of `ffmpeg` do not give exactly the same frames.
 
+**A rented computer you reach by SSH.** Nothing has to run or be open there, and all traffic goes through SSH:
+
+```
+postyframes machines ssh:root@203.0.113.7 --setup
+postyframes render film.html -o film.mp4 --on here,ssh:root@203.0.113.7,ssh:ada@render2:2222
+```
+
+`--setup` installs `ffmpeg` and `postyframes` there, once (Ubuntu and Debian; the user must be root or use `sudo` without a password). It needs a key: `ssh root@203.0.113.7` has to get in without a question. The helper program there starts with the render and ends with it, and its files are removed.
+
+**GitHub machines, up to 20 at once.** In a terminal, in a repository of yours, once: `postyframes cloud --setup`, then commit and push the file it writes. After that:
+
+```
+postyframes cloud film.html -o film.mp4 --parts 8 --repo ada/films
+postyframes cloud film.html --data people.csv -o "out/{name}.mp4" --repo ada/films
+```
+
+It packs the films, sends them as a draft release, waits, joins the parts here and removes them there. It works through the GitHub command line `gh`, signed in as you. A private repository uses its Actions minutes, which cost money when the free ones are gone. In a public one the machines are free, but others can download the parts while the film is drawn, so `cloud` asks for `--public`. Setting up a machine takes about a minute: it pays for long films and for many.
+
 `here` is this computer. Pieces are shared by measured work, not by length. A machine that dies or is slow loses its pieces to the others. If all of them are gone, the finished pieces stay and the same command goes on from there. With `--data` or `--languages`, pieces that several versions share are drawn once. It prints how many pieces are drawn, who has how many and about how many seconds are left; `--json` prints one summary at the end.
 
 Safety: `serve` alone listens only to its own computer. With `--share`, or `--listen` and an address, other computers reach it, and only with the token. `--share` listens on every network of the computer, a public Wi-Fi too; `--listen 192.168.1.20:7500` takes one. Its connection is not encrypted, the token and the film travel in the open: keep it in a private network (WireGuard, Tailscale, an SSH tunnel) or behind a proxy with TLS and use `--on https://render.example.com`. Never open it to the internet. A film is code: give the token only to those who may use the machine. Scripts in a film reach no network, and a job sees only the files of its own pack, and there are limits: `--max-mb`, `--max-length`, `--max-minutes`, `--jobs`, `--max-waiting`, `--max-disk`. Films leave the machine an hour after their last use.
@@ -998,6 +1016,6 @@ postyframes join film.pack *.part -o film.mp4      checks film, version and ever
 
 A missing or damaged part is named with the command that draws it again, like `postyframes part film.pack --pieces 3,7-9 -o more.part`. `join --fill` draws it on the spot. `part` and `join` take several packs, so `pack film.html --data people.csv -o packs` and then four parts of `packs/*.pack` make a hundred versions on four machines. `postyframes stale` knows the videos that `render` made, with or without `--on`, not those of `join`.
 
-**Recipes** in the repository: `.github/workflows/parts.yml` renders a film on several GitHub machines and gives the MP4 as an artifact (free for public repositories); copy it into your own repository. `recipes/compose.yml` runs the render server in Docker. `recipes/task.sh` draws the share of one numbered task (Cloud Run Jobs, AWS Batch, Kubernetes jobs). Its share and join are tested, on no cloud yet.
+**Recipes** in the repository: `.github/workflows/parts.yml` renders a film on several GitHub machines and gives the MP4 as an artifact (free for public repositories); copy it into your own repository. `recipes/compose.yml` runs the render server in Docker. `recipes/task.sh` draws the share of one numbered task (Cloud Run Jobs, AWS Batch, Kubernetes jobs). Its share and join are tested, on no cloud yet. `.github/workflows/postyframes.yml` is the workflow of `cloud`.
 
 Several agents can write one film: each writes a file with its own `<style>` and `<scene>`, and the film lists them, `<scene src="hook.html"/> <scene src="proof.html"/>`. `check` then looks at the whole film, the handovers between the files included.

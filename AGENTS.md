@@ -92,6 +92,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/render.rs`, `src/h264.rs` | frames to video |
 | `src/pack.rs`, `src/farm.rs` | a film in one file, parts of it, joining them |
 | `src/serve.rs`, `src/spread.rs`, `src/net.rs` | the render server, sharing a film over machines, HTTP |
+| `src/reach.rs`, `src/cloud.rs` | machines over SSH; films drawn on GitHub machines, with `.github/workflows/postyframes.yml` |
 | `src/mcp.rs`, `src/main.rs` | the MCP server and the commands |
 | `src/steps.rs` | the list of commands, the nearest one for a slip, and commands turned into MCP calls: a new command goes into `COMMANDS` and `call` |
 | `src/named.rs` | finds the thing a sentence of the brief is about |
@@ -107,7 +108,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `tools/release_table.py` | makes the table for the release text from what `tools/measure.py --json` wrote. Its limits for "same" come from docs/knowledge/memory-and-speed.md |
 | `tools/measure.py` | renders five fixed films and writes memory, processor seconds, time and disk; compares two versions. It takes the 3D film from `examples/nursery.html` and the long one from `tools/longfilm.py`: a change there makes older numbers useless, and the line `Films:` shows it |
 | `tools/first.py` | the way of a newcomer: follows the README in an empty home folder, from nothing to the first `.mp4`, and shows time, size and every stop: `python3 tools/first.py --way npx` or `--way curl`. It downloads the released program |
-| `src/web.rs` | the engine in a browser |
+| `src/web.rs`, `src/player.js`, `src/live.html` | the engine in a browser; `<postyframes-film>`, the element that plays and changes a film in a page |
 | `tests/cli.rs` | nearly all tests, run through the real program |
 | `GUIDE.md` | the manual that agents read before they write a film |
 

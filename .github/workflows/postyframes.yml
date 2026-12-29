@@ -1,0 +1,68 @@
+name: postyframes
+run-name: ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: The draft release with the packs, as `postyframes cloud` made it
+        required: true
+      parts:
+        description: How many machines, 1 to 20
+        default: "4"
+      version:
+        description: The PostyFrames release, like v1.0.0
+        required: true
+permissions:
+  contents: write
+env:
+  JOB: ${{ inputs.job }}
+  PARTS: ${{ inputs.parts }}
+  VERSION: ${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - id: list
+        run: |
+          case "$PARTS" in ''|*[!0-9]*) echo "parts must be a number from 1 to 20"; exit 1;; esac
+          case "$JOB" in postyframes-*[!a-z0-9-]*) echo "not a job of postyframes cloud"; exit 1;; postyframes-*) ;; *) echo "not a job of postyframes cloud"; exit 1;; esac
+          [ "$PARTS" -ge 1 ] && [ "$PARTS" -le 20 ]
+          echo "list=[$(seq -s, 1 "$PARTS")]" >> "$GITHUB_OUTPUT"
+  part:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.list) }}
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - name: Get ffmpeg and PostyFrames
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg libfontconfig1
+          mkdir tool packs
+          gh release download "$VERSION" -R xhusnain/postyframes -D tool -p '*linux-x64.tar.gz*'
+          cd tool
+          sha256sum -c ./*.sha256
+          tar xzf ./*linux-x64.tar.gz
+      - name: Get the film
+        run: gh release download "$JOB" -D packs -p '*.pack'
+      - name: Draw part ${{ matrix.part }}
+        env:
+          GH_TOKEN: ""
+        run: tool/postyframes part packs/*.pack --part "$PART/$PARTS" -o "$PART.part"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: ${{ matrix.part }}.part
+          retention-days: 1
+          compression-level: 0

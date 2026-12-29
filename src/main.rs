@@ -68,6 +68,8 @@ mod named;
 mod note;
 mod page;
 mod shelf;
+mod reach;
+mod cloud;
 mod shown;
 mod site;
 mod fetch;
@@ -275,6 +277,11 @@ Several machines
                                     It listens on every network, a public Wi-Fi too. For one only: --listen 192.168.1.20:7500
                                     The traffic is not encrypted: never open it to the internet
   machines render1,render2          are they ready: version, cores, what they are doing
+                                    ssh:user@host is any computer you reach by SSH: nothing to start or open there.
+                                    machines ssh:user@host --setup installs ffmpeg and postyframes on it, once
+  cloud   film.html -o film.mp4     draw it on up to 20 GitHub machines, in a repository of yours, through `gh`: --parts 8,
+                                    --repo ada/films, --public if others may see the parts. --data makes many films.
+                                    First, once, in that repository: cloud --setup, then commit and push the file
   pack    film.html -o film.pack    one file with the film and all it uses, to draw parts of it anywhere
   part    film.pack --part 1/4 -o 1.part    draw a share of a pack, equal in work and not in length. Or --pieces 3,7-9
   join    film.pack *.part -o film.mp4      put the parts together. It names what is missing; --fill draws that here
@@ -326,6 +333,10 @@ const STYLES: [(&str, &str, &str); 3] = [
     ("poster", "huge words on loud colours, for events, sales and openings", include_str!("../styles/poster.html")),
 ];
 
+fn src_voices(src: &str) -> Vec<String> {
+    src.split("<voice").skip(1).filter_map(|v| v.split_once("</voice>")).flat_map(|v| film::changeable(v.0)).map(|v| v.0).collect()
+}
+
 fn gallery() -> String {
     let all: Vec<String> = SCENES.iter().enumerate().map(|(i, s)| if i == 0 { s.2.to_string() } else { s.2.replacen("<scene ", &format!("<scene enter=\"{}\" ", if s.0 == "close" { "grow #tip 0.6s" } else { ["fade 0.4s", "push 0.5s", "lift 0.6s", "wipe 0.6s", "zoom 0.6s"][i % 5] }), 1) }).collect();
     include_str!("../scenes/film.html").replace("<!-- scenes -->", all.join("\n").trim_end())
@@ -358,6 +369,10 @@ struct Args {
     token_file: Option<String>,
     pieces: Option<String>,
     fill: bool,
+    setup: bool,
+    public: bool,
+    parts: Option<usize>,
+    repo: Option<String>,
     around: Option<f64>,
     over: f64,
     marks: bool,
@@ -369,8 +384,14 @@ struct Args {
     state: bool,
 }
 
+impl Args {
+    fn none() -> Args {
+        Args { files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, setup: false, public: false, parts: None, repo: None, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false }
+    }
+}
+
 fn args() -> Result<Args, String> {
-    let mut a = Args { files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false };
+    let mut a = Args::none();
     let mut it: std::collections::VecDeque<String> = std::env::args().skip(2).collect();
     while let Some(raw) = it.pop_front() {
         let x = if raw.starts_with("--") {
@@ -392,10 +413,14 @@ fn args() -> Result<Args, String> {
             "--live" => a.live = true,
             "--answers" => a.answers = Some(it.pop_front().ok_or("--answers needs a file, like --answers a.json")?),
             "--fill" => a.fill = true,
+            "--setup" => a.setup = true,
+            "--public" => a.public = true,
+            "--repo" => a.repo = Some(it.pop_front().ok_or("--repo needs a repository, like --repo ada/films")?),
+            "--parts" => a.parts = Some(it.pop_front().and_then(|n| n.parse().ok()).filter(|n| (1..=20).contains(n)).ok_or("--parts needs how many machines, 1 to 20")?),
             "--token-file" => a.token_file = Some(it.pop_front().ok_or("--token-file needs a file that holds the token")?),
             "--pieces" => a.pieces = Some(it.pop_front().ok_or("--pieces needs numbers, like --pieces 3,7-9")?),
             "--film" => a.film = Some(it.pop_front().and_then(|v| v.parse().ok()).ok_or("--film needs a number, like --film 2")?),
-            "--on" => a.on = Some(it.pop_front().ok_or("--on needs an id or words, like --on '#cup' or --on 'Order by 11'. For render it needs machines, like --on render1,192.168.1.20")?),
+            "--on" => a.on = Some(it.pop_front().ok_or("--on needs an id or words, like --on '#cup' or --on 'Order by 11'. For render it needs machines, like --on render1,192.168.1.20 or --on here,ssh:user@host")?),
             "--around" => a.around = Some(it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).ok_or("--around needs a time in seconds, like --around 3.2")?),
             "--over" => a.over = it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).filter(|v| *v > 0.0).ok_or("--over needs a length in seconds, like --over 0.5")?,
             "--marks" => a.marks = true,
@@ -2039,22 +2064,27 @@ fn run() -> Result<bool, String> {
                 return Err("embed writes a folder: -o folder".into());
             }
             std::fs::create_dir_all(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
-            ["index.html", "poster.jpg", "film.html", "film.mp4", "film.webm", "sound.json", "sound.m4a", "postyframes.wasm", LICENCES].iter().try_for_each(|n| film::free(dir.join(n)))?;
+            ["index.html", "poster.jpg", "poster.png", "film.html", "film.json", "film.mp4", "film.webm", "sound.json", "sound.m4a", "postyframes.wasm", "postyframes.js", LICENCES].iter().try_for_each(|n| film::free(dir.join(n)))?;
             let title: String = Path::new(file).file_stem().map_or("film".into(), |s| s.to_string_lossy().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).collect());
             let frame = format!("<iframe src=\"{}/index.html\" style=\"width: 100%; aspect-ratio: {} / {}; border: 0\" allow=\"fullscreen\" loading=\"lazy\" title=\"{title}\"></iframe>", dir.file_name().map_or("embed".into(), |n| n.to_string_lossy().to_string()), film.w, film.h);
             if a.live {
-                let files = film::TAKEN.with_borrow(|t| t.clone());
+                let open = film::open_source(Path::new(file), a.size)?;
+                let fixed = if open.is_none() { film::changeable(&film::film_text(Path::new(file))?) } else { vec![] };
                 let src = film::source(Path::new(file), a.size)?;
+                let values = film::changeable(open.as_deref().unwrap_or(""));
                 let home0 = Path::new(file).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
                 let mut bad = vec![];
                 let src = script::expand(&note::strip(&src), home0, &mut bad);
                 if let Some((w, m)) = bad.first() {
                     return Err(format!("{w} {m}"));
                 }
-                if src.contains("<video") || film.clear {
-                    return Err("a live player draws the film in the browser, and it has no video clips or see-through ground yet. Leave --live away for this film".into());
+                if src.contains("<video") {
+                    return Err("a live player draws the film in the browser, and it has no video clips yet. Leave --live away for this film".into());
                 }
                 let facts = sound::KEPT.with_borrow(|k| k.clone());
+                film::TAKEN.with_borrow_mut(Vec::clear);
+                film::read(&film::shaped(open.as_deref().unwrap_or(&src), Path::new(file), None)?, Path::new(file))?;
+                let files = film::TAKEN.with_borrow(|t| t.clone());
                 let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
                 let engine = [exe.join("postyframes.wasm"), exe.join("../wasm32-unknown-unknown/release/postyframes_web.wasm")].into_iter().find(|p| p.is_file()).ok_or("postyframes.wasm was not found beside the postyframes program. It comes in the same download")?;
                 let licences = [LICENCES, "THIRD-PARTY.txt", "../../licenses/THIRD-PARTY.txt"].iter().map(|n| exe.join(n)).find(|p| p.is_file());
@@ -2091,7 +2121,7 @@ fn run() -> Result<bool, String> {
                     Some(from) => std::fs::copy(from, dir.join(LICENCES)).map(|_| ()).map_err(|e| format!("can't copy the licences of the engine: {e}"))?,
                     None => println!("warning: the licences of the libraries in postyframes.wasm are not beside the postyframes program, so they are missing in this folder. Install PostyFrames again, or put licenses/THIRD-PARTY.txt from {} into the folder as {LICENCES} before you publish it", env!("CARGO_PKG_REPOSITORY")),
                 }
-                std::fs::write(dir.join("film.html"), note::strip(&src)).map_err(|e| format!("can't write the film: {e}"))?;
+                std::fs::write(dir.join("film.html"), note::strip(open.as_deref().unwrap_or(&src))).map_err(|e| format!("can't write the film: {e}"))?;
                 if !facts.is_empty() {
                     std::fs::write(dir.join("sound.json"), json!(facts).to_string()).map_err(|e| format!("can't write the sound facts: {e}"))?;
                 }
@@ -2101,14 +2131,31 @@ fn run() -> Result<bool, String> {
                     let track = sound::track(&film.cues, film.loud, film.dur, film.back > 0.0, &cache)?;
                     std::fs::copy(&track, dir.join("sound.m4a")).map_err(|e| format!("can't copy the sound: {e}"))?;
                 }
-                let px = render::over_grey(draw::Canvas::new(&film).average(&film, (film.dur * 0.6).min(film.dur - 0.01), 1, 0.0));
-                let poster = image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).ok_or("the picture could not be made")?;
-                image::DynamicImage::ImageRgba8(poster).to_rgb8().save(dir.join("poster.jpg")).map_err(|e| format!("can't write the poster: {e}"))?;
-                let page = include_str!("live.html").replace("__TITLE__", &title).replace("__W__", &film.w.to_string()).replace("__H__", &film.h.to_string()).replace("__FPS__", &film.fps.to_string()).replace("__DUR__", &film.dur.to_string()).replace("__POSTER__", "poster.jpg").replace("__FILES__", &json!(names).to_string()).replace("__FACTS__", &(!facts.is_empty()).to_string()).replace("__SOUND__", &(!film.cues.is_empty()).to_string()).replace("__BACK__", &(film.back > 0.0).to_string());
+                let px = draw::Canvas::new(&film).average(&film, (film.dur * 0.6).min(film.dur - 0.01), 1, 0.0);
+                let poster = image::RgbaImage::from_raw(film.w as u32, film.h as u32, if film.clear { render::straight(px) } else { render::over_grey(px) }).ok_or("the picture could not be made")?;
+                let still = if film.clear { "poster.png" } else { "poster.jpg" };
+                let poster = image::DynamicImage::ImageRgba8(poster);
+                if film.clear { poster } else { poster.to_rgb8().into() }.save(dir.join(still)).map_err(|e| format!("can't write the poster: {e}"))?;
+                let about = json!({"title": title, "width": film.w, "height": film.h, "fps": film.fps, "duration": film.dur, "poster": still, "files": names, "facts": !facts.is_empty(), "sound": !film.cues.is_empty(), "back": film.back > 0.0, "clear": film.clear, "values": values.iter().cloned().collect::<std::collections::BTreeMap<String, String>>()});
+                std::fs::write(dir.join("film.json"), about.to_string()).map_err(|e| format!("can't write film.json: {e}"))?;
+                std::fs::write(dir.join("postyframes.js"), include_str!("player.js")).map_err(|e| format!("can't write the player: {e}"))?;
+                let page = include_str!("live.html").replace("__TITLE__", &title).replace("__W__", &film.w.to_string()).replace("__H__", &film.h.to_string());
                 std::fs::write(dir.join("index.html"), page).map_err(|e| format!("can't write the page: {e}"))?;
                 let weight: u64 = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|f| f.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum();
                 println!("{}  the live player: the film is drawn in the browser from film.html, with no video file ({:.1} MB in the folder, the engine is fetched on the first play). Put the folder on your site, then:", dir.join("index.html").display(), weight as f64 / 1e6);
                 println!("{frame}");
+                let place = dir.file_name().map_or("embed".into(), |n| n.to_string_lossy().to_string());
+                println!("Or as an element of your page, which your page can play and change:\n<script type=\"module\" src=\"{place}/postyframes.js\"></script>\n<postyframes-film src=\"{place}\" controls loop></postyframes-film>");
+                if let Some((k, _)) = values.first() {
+                    println!("Values your page can change while it plays: {}. Like: document.querySelector(\"postyframes-film\").set({{{k}: \"…\"}})", values.iter().map(|v| v.0.as_str()).collect::<Vec<_>>().join(", "));
+                    let spoken: Vec<&str> = src_voices(open.as_deref().unwrap_or("")).into_iter().filter_map(|n| values.iter().find(|v| v.0.eq_ignore_ascii_case(&n)).map(|v| v.0.as_str())).collect();
+                    if !spoken.is_empty() {
+                        println!("warning: the voice says {}. The sound was made now and stays as it is when the page changes the value", spoken.join(", "));
+                    }
+                }
+                if let Some((k, _)) = fixed.first() {
+                    println!("note: the values of this film ({k}{}) are fixed in the page, because {}", if fixed.len() > 1 { ", …" } else { "" }, if a.language.is_some() { "it was made for one language" } else { "its scripts build the page and were run already" });
+                }
                 bare::told(&washed).iter().for_each(|t| println!("{t}"));
                 println!("Add ?autoplay to the address to start it. Space plays and pauses, the arrows step a second. It needs a web server: a page opened as a file can not fetch the film.");
                 return Ok(true);

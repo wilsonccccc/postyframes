@@ -991,3 +991,102 @@ fn only_its_owner_can_read_the_token_and_a_link_is_never_followed() {
     assert!(std::fs::symlink_metadata(&file).unwrap().is_file() && rights() == 0o600 && std::fs::read_to_string(&aim).unwrap() == "a".repeat(64), "a new token takes the place of the link and leaves its aim alone");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[cfg(unix)]
+fn tool(at: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(at, text).unwrap();
+    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_computer_reached_by_ssh_draws_and_is_left_clean() {
+    let d = temp("ssh");
+    let f = film(&d);
+    let far = d.join("far");
+    std::fs::create_dir_all(far.join("tmp")).unwrap();
+    tool(&d.join("bin/ssh"), "#!/bin/sh\necho \"$@\" >> \"$FAR/asked\"\nfor a in \"$@\"; do case \"$b\" in -L) l=${a#127.0.0.1:}; here=${l%%:*}; there=${l##*:};; esac; b=$a; done\ncase \"$*\" in *nobody@*) echo 'nobody@far: Permission denied (publickey).' >&2; exit 255;; esac\nHOME=\"$FAR\" TMPDIR=\"$FAR/tmp\" exec sh -c \"$(printf '%s' \"$b\" | sed \"s/127.0.0.1:$there/127.0.0.1:$here/\")\"\n");
+    let path = format!("{}:{}", d.join("bin").display(), std::env::var("PATH").unwrap());
+    let go = |args: &[&str]| {
+        let o = pf().env("PATH", &path).env("FAR", &far).env("PF_DRAW", "processor").args(args).output().unwrap();
+        (o.status.code().unwrap(), String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr))
+    };
+    if !Command::new("sh").args(["-c", "command -v postyframes"]).output().unwrap().status.success() {
+        let (code, text) = go(&["machines", "ssh:ada@far"]);
+        assert!(code != 0 && text.contains("ada@far has no postyframes yet. Set it up with: postyframes machines ssh:ada@far --setup"), "{text}");
+    }
+    tool(&far.join(".postyframes/bin/postyframes"), &format!("#!/bin/sh\nexec '{}' \"$@\"\n", env!("CARGO_BIN_EXE_postyframes")));
+    let (code, text) = go(&["machines", "ssh:ada@far:2222"]);
+    assert!(code == 0 && text.contains("ada@far  ready: postyframes"), "{text}");
+    let (code, text) = go(&["render", s(&f), "-o", s(&d.join("far.mp4")), "--on", "ssh:ada@far"]);
+    assert!(code == 0 && text.contains("ada@far  8 pieces"), "{text}");
+    let _ = std::fs::remove_dir_all(d.join(".postyframes"));
+    let (code, text) = alone(&["render", s(&f), "-o", s(&d.join("here.mp4"))]);
+    assert_eq!(code, 0, "{text}");
+    assert_eq!(frames(&d.join("far.mp4")), frames(&d.join("here.mp4")));
+    let end = Instant::now();
+    while std::fs::read_dir(far.join("tmp")).unwrap().count() > 0 && end.elapsed().as_secs() < 5 {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(std::fs::read_dir(far.join("tmp")).unwrap().count(), 0, "files of the film stayed on the other computer");
+    assert!(!std::fs::read_to_string(far.join("asked")).unwrap().contains("PF_TOKEN="), "a token in the words of a command can be read by others");
+    let (code, text) = go(&["machines", "ssh:nobody@far"]);
+    assert!(code != 0 && text.contains("Permission denied") && text.contains("Connect once by hand"), "{text}");
+    for bad in ["ssh:-oProxyCommand=x", "ssh:a b", "ssh:x;y", "ssh:"] {
+        let (code, text) = go(&["machines", bad]);
+        assert!(code != 0 && text.contains("is not a machine to reach by SSH"), "{bad}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[cfg(unix)]
+#[test]
+fn github_machines_draw_films_and_the_packs_are_taken_away() {
+    let d = temp("cloud");
+    let f = film(&d);
+    let hub = d.join("hub");
+    std::fs::create_dir_all(&hub).unwrap();
+    tool(&d.join("gh"), "#!/bin/sh\necho \"$1 $2\" >> \"$HUB/asked\"\ncase \"$1 $2\" in\n'repo view') echo \"{\\\"nameWithOwner\\\":\\\"ada/films\\\",\\\"visibility\\\":\\\"$SEEN\\\"}\";;\n'workflow view') [ -z \"$NOFILE\" ];;\n'release create') echo \"$3\" > \"$HUB/tag\"; mkdir -p \"$HUB/packs\"; for a in \"$@\"; do case \"$a\" in *.pack) cp \"$a\" \"$HUB/packs/\";; esac; done;;\n'workflow run') for a in \"$@\"; do case \"$a\" in parts=*) n=${a#parts=};; esac; done; i=1; while [ $i -le $n ]; do mkdir -p \"$HUB/out/part-$i\"; [ \"$i\" = \"$LOSE\" ] || \"$PF\" part \"$HUB\"/packs/*.pack --part $i/$n -o \"$HUB/out/part-$i/$i.part\" >&2; i=$((i+1)); done;;\n'run list') echo \"[{\\\"databaseId\\\":7,\\\"displayTitle\\\":\\\"$(cat \"$HUB/tag\")\\\",\\\"url\\\":\\\"https://x/7\\\"}]\";;\n'run view') echo \"{\\\"status\\\":\\\"completed\\\",\\\"conclusion\\\":\\\"${LOSE:+failure}${LOSE:-success}\\\",\\\"jobs\\\":[{\\\"name\\\":\\\"part (1)\\\",\\\"status\\\":\\\"completed\\\"}]}\";;\n'run download') while [ \"$1\" != -D ]; do shift; done; cp -r \"$HUB/out\" \"$2\";;\n'release delete') rm -r \"$HUB/packs\";;\n'run delete') ;;\n*) echo \"what is $1 $2\" >&2; exit 1;;\nesac\n");
+    let go = |args: &[&str], more: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(hub.join("out"));
+        let o = pf().env("PF_GH", d.join("gh")).env("HUB", &hub).env("SEEN", "PRIVATE").env("PF", env!("CARGO_BIN_EXE_postyframes")).env("PF_CLOUD_WAIT", "20").envs(more.iter().copied()).args(args).output().unwrap();
+        (o.status.code().unwrap(), String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr))
+    };
+    let y = d.join("y.mp4");
+    let (code, text) = go(&["cloud", s(&f), "-o", s(&y)], &[("SEEN", "PUBLIC")]);
+    assert!(code != 0 && text.contains("--public") && !hub.join("packs").exists(), "{text}");
+    let (code, text) = go(&["cloud", s(&f), "-o", s(&y)], &[("NOFILE", "1")]);
+    assert!(code != 0 && text.contains("postyframes cloud --setup"), "{text}");
+    let (code, text) = go(&["cloud", s(&f), "-o", s(&y), "--parts", "3"], &[]);
+    assert!(code == 0 && text.contains("ada/films draws it in 3 parts") && !text.contains("drawn here"), "{text}");
+    assert!(!hub.join("packs").exists(), "the film stayed on GitHub");
+    let _ = std::fs::remove_dir_all(d.join(".postyframes"));
+    assert_eq!(alone(&["render", s(&f), "-o", s(&d.join("here.mp4"))]).0, 0);
+    assert_eq!(frames(&y), frames(&d.join("here.mp4")));
+    let csv = d.join("p.csv");
+    std::fs::write(&csv, "who\nAda\nOmar\n").unwrap();
+    let to = d.join("out/{who}.mp4");
+    let (code, text) = go(&["cloud", s(&f), "--data", s(&csv), "-o", s(&to), "--parts", "2"], &[("LOSE", "2")]);
+    assert!(code == 0 && text.contains("not every part was drawn there") && text.contains("drawing the missing piece"), "{text}");
+    assert!(frames(&d.join("out/Ada.mp4")) != frames(&d.join("out/Omar.mp4")) && !hub.join("packs").exists());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn cloud_setup_writes_the_workflow_once_and_leaves_other_files() {
+    let d = temp("cloud-setup");
+    let go = || {
+        let o = pf().args(["cloud", "--setup"]).current_dir(&d).output().unwrap();
+        (o.status.code().unwrap(), String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr))
+    };
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(&d).status().unwrap().success());
+    let at = d.join(".github/workflows/postyframes.yml");
+    assert!(go().1.contains("Commit it and push it") && std::fs::read_to_string(&at).unwrap().contains("--part \"$PART/$PARTS\""));
+    assert!(go().1.contains("up to date"));
+    std::fs::write(&at, "name: mine\n").unwrap();
+    let (code, text) = go();
+    assert!(code != 0 && text.contains("left as it is") && std::fs::read_to_string(&at).unwrap() == "name: mine\n", "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}

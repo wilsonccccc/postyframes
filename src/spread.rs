@@ -1,7 +1,7 @@
 use crate::{
     net::{self, Body, Host},
     pack::{self, From, Packed},
-    serve,
+    reach, serve,
 };
 use serde_json::{Value, json};
 use std::{
@@ -458,6 +458,11 @@ pub fn hosts(list: &str, token: &Option<String>, start: bool) -> Result<Vec<Host
             let mut h = Host::new(&real.to_string(), Some(key))?;
             h.name = "here".into();
             h
+        } else if reach::is(name) {
+            if start {
+                eprintln!("opening {name}");
+            }
+            reach::open(name)?
         } else {
             Host::new(name, token.clone())?
         };
@@ -470,6 +475,7 @@ pub fn hosts(list: &str, token: &Option<String>, start: bool) -> Result<Vec<Host
 }
 
 pub fn tidy() {
+    reach::close();
     let _ = fs::remove_dir_all(std::env::temp_dir().join(format!("postyframes-here-{}", std::process::id())));
 }
 

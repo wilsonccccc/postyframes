@@ -67,6 +67,19 @@ postyframes review film.html
 
 There is no browser inside. `render` needs `ffmpeg`, or, for a silent `.mp4`, the small encoder that `postyframes codec get` downloads (see "Without ffmpeg"). `embed` writes the video with a small web player (play, scrub, repeat, sound, full screen, keyboard) and prints the `<iframe>` line for your site. With `--live` there is no video file at all: the folder holds the film's source and the engine as one WebAssembly file (about 3 MB over the wire, fetched on the first play), and the browser draws every frame itself, sharp at any size. A 1080 × 1080 frame takes about 5 ms in Chrome on a laptop. Sound plays from one small track beside it. Live films have no video clips yet.
 
+**A film your page can change.** The same folder holds `postyframes.js`, an element that works like `<video>`:
+
+```html
+<script type="module" src="film/postyframes.js"></script>
+<postyframes-film src="film" controls loop values='{"name": "Ada"}'></postyframes-film>
+<script type="module">
+  const film = document.querySelector("postyframes-film");
+  await film.set({ headline: "Late soup", ground: "#203040" });
+</script>
+```
+
+Every `{{name}}` and `<source>` of the film is a value the page can set, also while it plays: the next frame shows it, there is no render and no server. `film.values` lists them. It has `play()`, `pause()`, `currentTime`, `duration`, `paused`, `ended`, `loop`, `muted`, `volume`, and the events `loadedmetadata`, `play`, `pause`, `seeked`, `timeupdate`, `ended`, `change`, `error`. `set` with a wrong value fails with the reason and the film stays as it was. See-through films lie over your page. In an `<iframe>`, send `{postyframes: {set: {name: "Ada"}}}` with `postMessage`. The sound track is made once: a spoken `{{price}}` keeps its voice.
+
 How to write a film: [GUIDE.md](GUIDE.md), or `postyframes guide`.
 
 **On several machines.** `postyframes serve` makes any computer a render machine, and `render film.html --on here,render1` shares the film by measured work, moves work away from a slow or dead machine, and gives the same frames and sound as one computer (a `<world>` as the processor draws it, see Graphics chip). Machines that share nothing use `pack`, `part` and `join`: one file with the film, one file from each machine. [parts.yml](.github/workflows/parts.yml) does this on GitHub runners, free for public repositories. How, and how to keep it safe: `postyframes guide machines`.

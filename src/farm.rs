@@ -164,6 +164,38 @@ fn pack_up(a: &Args, tasks: &[Task]) -> Result<bool, String> {
     Ok(true)
 }
 
+pub fn packs(a: &Args, tasks: &[Task], dir: &Path) -> Result<(Vec<String>, f64), String> {
+    crate::world::chip::never();
+    let set = settings(a);
+    let (mut out, mut work) = (vec![], 0.0);
+    for (i, t) in tasks.iter().enumerate() {
+        fill(t)?;
+        let kind = ending(&t.out)?;
+        let Some(film) = crate::open(&t.file, a.json, a.size)? else { break };
+        let p = pack::make(&film, &t.file, a.size, &format!("{i:04}"), &kind, &set)?;
+        let costs = pack::costs(&film, &p.about, &set);
+        let to = dir.join(format!("{i:04}.pack"));
+        pack::write(&p, &costs, &to)?;
+        work += p.about.unique().iter().map(|i| costs[*i]).sum::<f64>();
+        p.notes.iter().for_each(|n| println!("warning: {n}"));
+        out.push(to.to_string_lossy().to_string());
+    }
+    Ok((out, work))
+}
+
+pub fn bring(files: &[String], tasks: &[Task], made: &Path) -> Result<(), String> {
+    let one = tasks.len() == 1;
+    let to = if one { tasks[0].out.clone() } else { made.to_string_lossy().to_string() };
+    join(&Args { files: files.to_vec(), out: Some(to), fill: true, ..Args::none() })?;
+    for (i, t) in tasks.iter().enumerate().filter(|_| !one) {
+        folder_of(&t.out)?;
+        let from = made.join(format!("{i:04}.{}", ending(&t.out)?));
+        std::fs::rename(&from, &t.out).or_else(|_| std::fs::copy(&from, &t.out).map(|_| ())).map_err(|e| format!("can't write {}: {e}", t.out))?;
+        println!("{}", t.out);
+    }
+    Ok(())
+}
+
 fn every(files: &[String]) -> Result<Vec<String>, String> {
     let mut out = vec![];
     for f in files {
@@ -299,6 +331,15 @@ fn join(a: &Args) -> Result<bool, String> {
 
 fn machines(a: &Args) -> Result<bool, String> {
     let list = a.on.clone().unwrap_or(a.files.join(","));
+    if a.setup {
+        let far: Vec<&str> = list.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
+        if far.is_empty() || !far.iter().all(|n| crate::reach::is(n)) {
+            return Err("--setup installs ffmpeg and postyframes over SSH: postyframes machines ssh:user@host --setup".into());
+        }
+        for n in far {
+            println!("{}", crate::reach::setup(n)?);
+        }
+    }
     let hosts = spread::hosts(&list, &net::token(a.token_file.as_deref())?, false)?;
     if hosts.is_empty() {
         return Err("which machines? Like: postyframes machines render1,192.168.1.20. Each one runs `postyframes serve`".into());
@@ -329,6 +370,7 @@ fn machines(a: &Args) -> Result<bool, String> {
         }
         all.push(v);
     }
+    spread::tidy();
     if a.json {
         println!("{}", json!(all));
     }
@@ -349,13 +391,14 @@ pub fn here(dir: &str, pieces: &str) -> Result<bool, String> {
 }
 
 pub fn command(command: &str, a: &Args) -> Result<Option<bool>, String> {
-    if matches!(command, "part" | "join" | "pack") || command == "render" && a.on.is_some() {
+    if matches!(command, "part" | "join" | "pack" | "cloud") || command == "render" && a.on.is_some() {
         crate::world::chip::never();
     }
     Ok(Some(match command {
         "part" => part(a)?,
         "join" => join(a)?,
         "machines" => machines(a)?,
+        "cloud" => crate::cloud::command(a)?,
         "pack" => pack_up(a, &crate::tasks(a, "pack")?)?,
         "render" if a.on.is_some() => spread_out(a, &crate::tasks(a, &a.format)?, a.on.as_deref().unwrap_or(""))?,
         _ => return Ok(None),

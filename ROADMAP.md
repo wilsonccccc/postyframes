@@ -85,8 +85,8 @@ One month, all of it. Every task of the year is on this page; none of them waits
 The face check, words behind a person and the finished talking clip (above, under people on camera) are the first three of these. Clips that slow down and speed up are done.
 
 - ✅ A much larger catalog of ready-made scenes: 47 titles, name bars, callouts, moving charts, app screens, transitions and endings, each checked in tall, square and wide, next to the 27 templates. `postyframes scene` lists them, `postyframes scene all title` prints a kind as one film
-- ⏳ A video player for websites: a film plays and can be changed live in a page, without rendering an MP4 first
-- ⏳ Render in the cloud: many films or long ones at the same time on rented machines, with the same result as on your own computer
+- ✅ A video player for websites: `embed --live` writes `<postyframes-film>`, an element like `<video>`. A page plays the film and changes its words, colours and numbers while it plays, without rendering an MP4 first. No video clips in it yet
+- ✅ Render in the cloud: `--on ssh:user@host` uses any rented computer you reach by SSH, `postyframes cloud` draws many or long films on up to 20 GitHub machines of your own account. The same pictures as from one computer of that kind
 - ⏳ Open the timeline of another tool and turn it into a film
 - ⏳ A simple visual editor for people: move and time things on a timeline, and the film file changes with it. Agents keep working on the file
 - ⏳ More natural voices in more languages, only from people who agreed or from invented speakers. The voices of today stay; this comes last

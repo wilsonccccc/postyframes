@@ -4548,6 +4548,39 @@ pub fn shaped(src: &str, path: &Path, shape: Option<(u32, u32)>) -> Result<Strin
     Ok(reshape(&filled(&crate::lang::mark(&src), 0)?, shape))
 }
 
+pub fn changeable(src: &str) -> Vec<(String, String)> {
+    let given = VALUES.read().map(|v| v.clone()).unwrap_or_default();
+    let mut out: Vec<(String, String)> = vec![];
+    for inner in src.split("{{").skip(1).filter_map(|p| p.split_once("}}")).map(|p| p.0) {
+        let (name, default) = inner.split_once('|').map_or((inner.trim(), None), |(n, d)| (n.trim(), Some(d.trim())));
+        if !a_name(name) || out.iter().any(|o| o.0.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let value = given.iter().rev().find(|v| v.0.eq_ignore_ascii_case(name)).map(|v| v.1.clone()).filter(|v| !v.trim().is_empty()).or_else(|| crate::truth::value(name));
+        out.push((name.to_string(), value.or(default.map(str::to_string)).unwrap_or_default()));
+    }
+    out
+}
+
+pub fn open_source(path: &Path, shape: Option<(u32, u32)>) -> Result<Option<String>, String> {
+    if crate::lang::NOW.with_borrow(Option::is_some) {
+        return Ok(None);
+    }
+    let given = VALUES.read().map_err(|_| "values")?.clone();
+    let src = film_text(path)?.replace("\r\n", "\n");
+    let src = if src.contains("<scene") && src.contains("src=") { joined(&src, path)? } else { src };
+    let text = crate::truth::begin(&src, path, &given)?;
+    let names = changeable(&text);
+    if names.is_empty() || !crate::script::plain(&text) {
+        return Ok(None);
+    }
+    let safe = |v: &str| v.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;");
+    let first: String = names.iter().map(|(k, v)| format!("<source name=\"{k}\" value=\"{}\"/>", safe(v))).collect();
+    let text = reshape(&text, shape);
+    let at = text.find("<film").and_then(|a| text[a..].find('>').map(|b| a + b + 1)).ok_or("the film has no <film>")?;
+    Ok(Some(format!("{}{first}{}", &text[..at], &text[at..])))
+}
+
 pub fn load(path: &Path, shape: Option<(u32, u32)>) -> Result<(Film, Vec<Problem>), String> {
     TAKEN.with_borrow_mut(|t| t.clear());
     READS.with_borrow_mut(|t| t.clear());

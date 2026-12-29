@@ -1636,18 +1636,55 @@ fn a_film_becomes_a_page_the_browser_draws() {
     }
     assert_eq!(code, 0, "{text}");
     let page = std::fs::read_to_string(to.join("index.html")).unwrap();
-    assert!(page.contains(r#"files: ["art/p.png"]"#) && page.contains("fps: 30, dur: 1") && page.contains("facts: false, sound: true") && !page.contains("__") && !page.contains("<video"), "{page}");
+    assert!(page.contains("<postyframes-film src=\".\" controls loop") && !page.contains("__") && !page.contains("<video"), "{page}");
+    let about: serde_json::Value = serde_json::from_slice(&std::fs::read(to.join("film.json")).unwrap()).unwrap();
+    assert!(about["files"] == serde_json::json!(["art/p.png"]) && about["fps"] == 30 && about["duration"] == 1.0 && about["facts"] == false && about["sound"] == true && about["values"]["name"] == "Ada", "{about}");
     assert!(std::fs::metadata(to.join("sound.m4a")).unwrap().len() > 500);
-    assert!(std::fs::read_to_string(to.join("film.html")).unwrap().contains(">Ada<"));
+    assert!(std::fs::read_to_string(to.join("film.html")).unwrap().contains("<source name=\"name\" value=\"Ada\"/>"));
     assert!(to.join("art/p.png").is_file() && std::fs::read(to.join("postyframes.wasm")).unwrap().starts_with(b"\0asm") && std::fs::metadata(to.join("poster.jpg")).unwrap().len() > 500);
     assert!(text.contains("<iframe src=\"web/index.html\"") && !to.join("film.mp4").exists(), "{text}");
     std::fs::write(&f, r##"<film width="320" height="180" fps="30"><style>film { background: transparent }</style><scene duration="1s"><h1>Hello</h1></scene></film>"##).unwrap();
-    assert!(run(&["embed", f.to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]).1.contains("Leave --live away"));
+    assert_eq!(run(&["embed", f.to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]).0, 0);
+    assert!(image::open(to.join("poster.png")).unwrap().to_rgba8().pixels().any(|p| p.0[3] == 0));
     std::fs::write(&f, r##"<film width="320" height="180" fps="30"><scene duration="1s"><script>emit(`<h1>${[1, 2, 3].map(n => n * 2).join("-")}</h1>`); function dot(t) { return `<circle cx="${10 + t * 100}" cy="20" r="5"/>`; }</script><svg viewBox="0 0 320 180" style="width: 320px"><draw js="dot"/></svg></scene></film>"##).unwrap();
     let (code, text) = run(&["embed", f.to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]);
     assert_eq!(code, 0, "{text}");
     let shipped = std::fs::read_to_string(to.join("film.html")).unwrap();
     assert!(shipped.contains("<h1>2-4-6</h1>") && shipped.contains("data-draw=\"dot\"") && !shipped.contains("<script"), "{shipped}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_page_changes_the_words_of_a_film_while_it_plays() {
+    let engine = std::path::Path::new(env!("CARGO_BIN_EXE_postyframes")).parent().unwrap().join("../wasm32-unknown-unknown/release/postyframes_web.wasm");
+    if !engine.is_file() || !Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let d = temp("live-change");
+    let f = d.join("f.html");
+    std::fs::write(d.join("p.json"), r#"{"now": 9, "margin": "71%"}"#).unwrap();
+    std::fs::write(&f, r##"<film width="320" height="180" fps="30"><source name="headline" value="Bread &amp; tea"/><source name="price" from="p.json" at="now" as="$0"/><style>film { background: #fff }</style><scene duration="1s" style="background: {{ground | #ffffff}}"><h1 style="font-size: 30px">{{headline}} {{price}}</h1></scene></film>"##).unwrap();
+    let to = d.join("web");
+    let (code, text) = run(&["embed", f.to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("Values your page can change while it plays: ground, headline, price"), "{text}");
+    assert!(!to.join("p.json").exists(), "a page got a data file of which it needs one value");
+    std::fs::write(to.join("try.mjs"), r##"
+import fs from "node:fs";
+import { Engine } from "./postyframes.js";
+const e = await Engine.open({ engine: fs.readFileSync("postyframes.wasm"), film: fs.readFileSync("film.html", "utf8") });
+const dot = () => [...e.frame(0.5).slice(0, 4)];
+const out = { first: e.about.values, before: dot() };
+out.now = e.change({ ground: "#203040", headline: "<b>Soup</b>" }).values;
+out.after = dot();
+for (const v of [{ nope: 1 }, { ground: "#zzz" }]) try { e.change(v); } catch (x) { (out.no ||= []).push(x.message); }
+out.kept = dot();
+console.log(JSON.stringify(out));
+"##).unwrap();
+    let ran = Command::new("node").arg("try.mjs").current_dir(&to).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&ran.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&ran.stderr)));
+    assert!(v["first"]["headline"] == "Bread & tea" && v["first"]["price"] == "$9" && v["before"] == serde_json::json!([255, 255, 255, 255]), "{v}");
+    assert!(v["now"]["headline"] == "<b>Soup</b>" && v["after"] == serde_json::json!([32, 48, 64, 255]) && v["kept"] == v["after"], "{v}");
+    assert!(v["no"][0].as_str().unwrap().contains("It has: ground, headline, price") && v["no"][1].as_str().unwrap().contains("not a colour"), "{v}");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -5017,7 +5054,7 @@ fn texts_over_mcp_name_tools_that_exist() {
     for (ask, g) in asks.iter().zip(&got).skip(1) {
         let mut text = said(g);
         if ask["arguments"]["part"] == "machines" {
-            for c in ["postyframes serve ", "postyframes part "] {
+            for c in ["postyframes serve ", "postyframes part ", "postyframes cloud "] {
                 assert!(text.contains(c), "{c}{text}");
                 text = text.replace(c, "");
             }

@@ -136,10 +136,44 @@ struct Open {
 thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
     static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static KEPT: RefCell<(String, Vec<serde_json::Value>)> = const { RefCell::new((String::new(), Vec::new())) };
 }
 
 fn say(text: String) {
     TEXT.with_borrow_mut(|t| *t = text.into_bytes());
+}
+
+fn given(at: *const u8, len: usize) -> &'static [u8] {
+    unsafe { std::slice::from_raw_parts(at, len) }
+}
+
+fn open() -> Result<(), String> {
+    let (src, facts) = KEPT.with_borrow(|k| k.clone());
+    film::GIVEN.with_borrow_mut(|g| {
+        g.get_or_insert_default();
+    });
+    sound::TOLD.with_borrow_mut(|t| *t = Some(facts.into()));
+    let path = std::path::Path::new("film.html");
+    let (film, bad) = film::read(&film::shaped(&src, path, None)?, path)?;
+    let bad: Vec<String> = bad.iter().filter(|p| p.error).map(|p| format!("{} [{}] {}", p.code, p.place, p.text)).collect();
+    if !bad.is_empty() {
+        return Err(bad.join("\n"));
+    }
+    let canvas = draw::Canvas::new(&film);
+    OPEN.with_borrow_mut(|o| *o = Some(Open { film, canvas, frame: vec![] }));
+    Ok(())
+}
+
+fn about() -> String {
+    let src = KEPT.with_borrow(|k| k.0.clone());
+    let values: serde_json::Map<String, serde_json::Value> = film::changeable(&src).into_iter().map(|(k, v)| (k, v.into())).collect();
+    OPEN.with_borrow(|o| o.as_ref().map_or(String::new(), |o| serde_json::json!({"width": o.film.w, "height": o.film.h, "fps": o.film.fps, "duration": o.film.dur, "clear": o.film.clear, "values": values}).to_string()))
+}
+
+fn told(done: Result<(), String>) -> i32 {
+    let good = done.is_ok();
+    say(done.map_or_else(|m| m, |()| about()));
+    good as i32
 }
 
 #[unsafe(no_mangle)]
@@ -167,29 +201,39 @@ pub extern "C" fn pf_text_len() -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn pf_load(at: *const u8, len: usize) -> i32 {
-    let src = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(at, len) }).into_owned();
-    film::GIVEN.with_borrow_mut(|g| {
-        g.get_or_insert_default();
-    });
-    sound::TOLD.with_borrow_mut(|t| {
-        t.get_or_insert_default();
-    });
-    match film::read(&src, std::path::Path::new("film.html")) {
-        Err(m) => {
-            say(m);
-            0
+    KEPT.with_borrow_mut(|k| k.0 = String::from_utf8_lossy(given(at, len)).into_owned());
+    told(open())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pf_change(at: *const u8, len: usize) -> i32 {
+    told(change(given(at, len)))
+}
+
+fn change(json: &[u8]) -> Result<(), String> {
+    let new: serde_json::Map<String, serde_json::Value> = serde_json::from_slice(json).map_err(|_| "the values come as an object: {\"headline\": \"Fresh bread\"}")?;
+    let names = film::changeable(&KEPT.with_borrow(|k| k.0.clone()));
+    let before = film::VALUES.read().map_err(|_| "values")?.clone();
+    let mut now = before.clone();
+    for (k, v) in new {
+        if !names.iter().any(|n| n.0.eq_ignore_ascii_case(&k)) {
+            let all = names.iter().map(|n| n.0.as_str()).collect::<Vec<_>>().join(", ");
+            return Err(if all.is_empty() { format!("this film has no value to change. Write {{{{{k} | first text}}}} where it belongs and make the page again") } else { format!("this film has no value called \"{k}\". It has: {all}") });
         }
-        Ok((_, bad)) if !bad.is_empty() => {
-            say(bad.iter().map(|p| format!("{} [{}] {}", p.code, p.place, p.text)).collect::<Vec<_>>().join("\n"));
-            0
-        }
-        Ok((film, _)) => {
-            say(format!("{{\"width\":{},\"height\":{},\"fps\":{},\"duration\":{}}}", film.w, film.h, film.fps, film.dur));
-            let canvas = draw::Canvas::new(&film);
-            OPEN.with_borrow_mut(|o| *o = Some(Open { film, canvas, frame: vec![] }));
-            1
+        now.retain(|n| !n.0.eq_ignore_ascii_case(&k));
+        match v {
+            serde_json::Value::Null => {}
+            serde_json::Value::String(t) => now.push((k, t)),
+            v => now.push((k, v.to_string())),
         }
     }
+    *film::VALUES.write().map_err(|_| "values")? = now;
+    let done = open();
+    if done.is_err() {
+        *film::VALUES.write().map_err(|_| "values")? = before;
+        let _ = open();
+    }
+    done
 }
 
 #[unsafe(no_mangle)]
@@ -203,8 +247,7 @@ pub extern "C" fn pf_file(name: *const u8, name_len: usize, at: *const u8, len: 
 
 #[unsafe(no_mangle)]
 pub extern "C" fn pf_facts(at: *const u8, len: usize) {
-    let list: Vec<serde_json::Value> = serde_json::from_slice(unsafe { std::slice::from_raw_parts(at, len) }).unwrap_or_default();
-    sound::TOLD.with_borrow_mut(|t| *t = Some(list.into()));
+    KEPT.with_borrow_mut(|k| k.1 = serde_json::from_slice(given(at, len)).unwrap_or_default());
 }
 
 #[unsafe(no_mangle)]
@@ -212,7 +255,8 @@ pub extern "C" fn pf_frame(t: f64) -> *const u8 {
     OPEN.with_borrow_mut(|o| {
         let Some(o) = o.as_mut() else { return std::ptr::null() };
         let t = t.clamp(0.0, (o.film.dur - 0.001).max(0.0));
-        o.frame = render::over_grey(o.canvas.average(&o.film, t, 1, 0.0));
+        let px = o.canvas.average(&o.film, t, 1, 0.0);
+        o.frame = if o.film.clear { render::straight(px) } else { render::over_grey(px) };
         o.frame.as_ptr()
     })
 }

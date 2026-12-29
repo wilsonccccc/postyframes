@@ -6,169 +6,30 @@
 <title>__TITLE__</title>
 <style>
   html, body { margin: 0; height: 100%; background: transparent; }
-  body { display: grid; place-items: center; font: 13px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .pf { position: relative; aspect-ratio: __W__ / __H__; max-width: 100%; max-height: 100vh; width: min(100%, calc(100vh * __W__ / __H__)); border-radius: 14px; overflow: hidden; background: #000; container-type: inline-size; }
-  .pf canvas { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; background: center / contain no-repeat url("__POSTER__"); }
-  .note { position: absolute; inset: auto 12px 56px 12px; color: #fff; font-size: 13px; line-height: 1.4; text-shadow: 0 1px 3px #000; white-space: pre-wrap; }
-  .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 28px 12px 10px; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.62)); opacity: 0; transition: opacity 0.2s; }
-  .pf:hover .bar, .pf:focus-within .bar, .pf.paused .bar { opacity: 1; }
-  button { all: unset; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; }
-  button:hover { background: rgba(255, 255, 255, 0.16); }
-  button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-  button[aria-pressed="false"] { opacity: 0.5; }
-  svg { width: 18px; height: 18px; fill: currentColor; }
-  input[type=range] { flex: 1; min-width: 40px; height: 4px; margin: 0; appearance: none; -webkit-appearance: none; border-radius: 2px; cursor: pointer; background: linear-gradient(to right, #fff var(--at, 0%), rgba(255, 255, 255, 0.3) var(--at, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
-  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #fff; }
-  time { font-variant-numeric: tabular-nums; min-width: 74px; text-align: right; }
-  @container (max-width: 340px) { #loop, time { display: none; } .bar { gap: 4px; padding: 24px 6px 6px; } }
-  @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+  body { display: grid; place-items: center; }
+  postyframes-film { width: min(100%, calc(100vh * __W__ / __H__)); max-height: 100vh; aspect-ratio: __W__ / __H__; border-radius: 14px; }
 </style>
 </head>
 <body>
-<div class="pf paused" id="pf">
-  <canvas id="c" width="__W__" height="__H__" role="img" aria-label="__TITLE__"></canvas>
-  <div class="note" id="note" role="status"></div>
-  <div class="bar">
-    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="icon" d="M8 5v14l11-7z"/></svg></button>
-    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
-    <time id="clock">0:00 / 0:00</time>
-    <button id="loop" aria-label="Repeat" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
-    <button id="sound" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg></button>
-    <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></svg></button>
-  </div>
-</div>
-<script>
-  const q = (id) => document.getElementById(id);
-  const c = q("c"), box = q("pf"), seek = q("seek"), clock = q("clock"), icon = q("icon"), g = c.getContext("2d");
-  const film = { w: __W__, h: __H__, fps: __FPS__, dur: __DUR__, files: __FILES__, facts: __FACTS__, sound: __SOUND__, back: __BACK__ };
-  const tune = film.sound ? new Audio("sound.m4a") : null;
-  q("sound").hidden = !tune;
-  if (!tune) q("sound").style.display = "none";
-  const v = { paused: true, at: 0, loop: true, drawn: -1 };
-  let engine = null, opening = null, last = 0;
-  const show = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
-  const host = (memory) => {
-    let box = null, last = new Uint8Array(0), said = "";
-    const text = (p, n) => new TextDecoder().decode(new Uint8Array(memory().buffer, p, n));
-    const give = (v, bad) => { last = new TextEncoder().encode(String(v)); return bad ? -last.length - 1 : last.length; };
-    const run = (code) => {
-      let err = null;
-      box.onerror = (m) => { err = String(m).replace(/^Uncaught /, ""); return true; };
-      const s = box.document.createElement("script");
-      s.textContent = code;
-      box.document.head.appendChild(s);
-      s.remove();
-      return err;
-    };
-    return { pf: {
-      js_start: (p, n) => { const f = document.createElement("iframe"); f.style.display = "none"; document.body.appendChild(f); box = f.contentWindow; box.emit = (v) => { said += String(v); }; return run(text(p, n)) ? -1 : 0; },
-      js_eval: (p, n) => { said = ""; const err = run(text(p, n)); return err ? give(err, true) : give(said); },
-      js_has: (p, n) => (typeof box[text(p, n)] === "function" ? 1 : 0),
-      js_call: (p, n, t, k) => { try { const v = box[text(p, n)](t, k); if (v == null) return 0; return typeof v === "string" ? give(v) : give("must return the shapes as a string", true); } catch (e) { return give((e && e.message) || e, true); } },
-      js_read: (p) => { new Uint8Array(memory().buffer, p, last.length).set(last); },
-    } };
-  };
-  const open = () => (opening ||= (async () => {
-    const got = await Promise.all(["postyframes.wasm", "film.html", ...film.files].map((f) => fetch(f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f + " is missing"))))));
-    let x = null;
-    const x0 = (await WebAssembly.instantiate(got[0], host(() => x.memory))).instance.exports;
-    x = x0;
-    const put = (bytes) => {
-      const at = x.pf_alloc(bytes.length);
-      new Uint8Array(x.memory.buffer, at, bytes.length).set(bytes);
-      return at;
-    };
-    film.files.forEach((name, i) => {
-      const n = new TextEncoder().encode(name), d = new Uint8Array(got[i + 2]), a = put(n), b = put(d);
-      x.pf_file(a, n.length, b, d.length);
-      x.pf_free(a, n.length);
-      x.pf_free(b, d.length);
-    });
-    if (film.facts) {
-      const known = new Uint8Array(await fetch("sound.json").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("sound.json is missing"))))), k = put(known);
-      x.pf_facts(k, known.length);
-      x.pf_free(k, known.length);
-    }
-    const src = new Uint8Array(got[1]), at = put(src), ok = x.pf_load(at, src.length);
-    x.pf_free(at, src.length);
-    if (!ok) throw new Error(new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.pf_text(), x.pf_text_len())));
-    engine = x;
-  })().catch((e) => { q("note").textContent = "This film can't play here: " + e.message; throw e; }));
-  const draw = () => {
-    const n = Math.min(Math.floor(v.at * film.fps + 1e-6), Math.ceil(film.dur * film.fps) - 1);
-    if (!engine || n === v.drawn) return;
-    const p = engine.pf_frame(n / film.fps);
-    g.putImageData(new ImageData(new Uint8ClampedArray(engine.memory.buffer, p, film.w * film.h * 4), film.w, film.h), 0, 0);
-    v.drawn = n;
-  };
-  const paint = () => {
-    seek.value = (v.at / film.dur) * 1000;
-    seek.style.setProperty("--at", seek.value / 10 + "%");
-    clock.textContent = show(v.at) + " / " + show(film.dur);
-  };
-  const state = () => {
-    box.classList.toggle("paused", v.paused);
-    icon.setAttribute("d", v.paused ? "M8 5v14l11-7z" : "M6 5h4v14H6zm8 0h4v14h-4z");
-    q("play").setAttribute("aria-label", v.paused ? "Play" : "Pause");
-  };
-  const tick = (now) => {
-    if (v.paused) return;
-    const live = tune && !tune.paused && !tune.ended;
-    v.at = live ? tune.currentTime : v.at + Math.min((now - last) / 1000, 0.25);
-    last = now;
-    if (film.back && tune) tune.loop = v.loop;
-    if (v.at >= film.dur || (tune && tune.ended)) {
-      if (v.loop && film.back && live && tune.loop) { v.at = film.dur - 1 / film.fps; }
-      else if (v.loop) { v.at = tune ? 0 : v.at % film.dur; if (tune) { tune.currentTime = 0; tune.play().catch(() => {}); } }
-      else { v.at = film.dur - 1 / film.fps; v.paused = true; if (tune) tune.pause(); state(); }
-    }
-    draw();
-    paint();
-    if (!v.paused) requestAnimationFrame(tick);
-  };
-  const go = (t) => {
-    v.at = Math.max(0, Math.min(film.dur - 1 / film.fps, t));
-    if (tune) tune.currentTime = v.at;
-    paint();
-    open().then(draw, () => {});
-  };
-  const toggle = () => {
-    if (!v.paused) { v.paused = true; if (tune) tune.pause(); state(); return; }
-    open().then(() => {
-      if (v.at >= film.dur - 1.5 / film.fps) v.at = 0;
-      v.paused = false;
-      if (tune) { tune.currentTime = v.at; tune.play().catch(() => { tune.muted = true; q("sound").setAttribute("aria-pressed", "false"); tune.play().catch(() => {}); }); }
-      last = performance.now();
-      state();
-      requestAnimationFrame(tick);
-    }, () => {});
-  };
-  c.addEventListener("click", toggle);
-  q("play").addEventListener("click", toggle);
-  seek.addEventListener("input", () => go((seek.value / 1000) * film.dur));
-  q("loop").addEventListener("click", (e) => {
-    v.loop = !v.loop;
-    e.currentTarget.setAttribute("aria-pressed", v.loop);
+<postyframes-film src="." controls loop title="__TITLE__"></postyframes-film>
+<script type="module">
+  const film = document.querySelector("postyframes-film");
+  if (new URLSearchParams(location.search).has("autoplay")) film.setAttribute("autoplay", "");
+  await import("./postyframes.js");
+  addEventListener("message", async (e) => {
+    const ask = e.source === parent && parent !== window && e.data && e.data.postyframes;
+    if (!ask) return;
+    const answer = (x) => e.source.postMessage({ postyframes: x }, e.origin === "null" ? "*" : e.origin);
+    try {
+      if (ask.set) await film.set(ask.set);
+      if ("time" in ask) film.currentTime = ask.time;
+      if (ask.play) await film.play();
+      if (ask.pause) film.pause();
+      await film.ready;
+      answer({ values: film.values, time: film.currentTime, duration: film.duration, paused: film.paused });
+    } catch (x) { answer({ error: x.message }); }
   });
-  q("sound").addEventListener("click", (e) => {
-    if (!tune) return;
-    tune.muted = !tune.muted;
-    e.currentTarget.setAttribute("aria-pressed", !tune.muted);
-  });
-  q("full").addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen && box.requestFullscreen()));
-  document.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return;
-    if (e.key === " ") { e.preventDefault(); toggle(); }
-    if (e.key === "ArrowRight") go(v.at + 1);
-    if (e.key === "ArrowLeft") go(v.at - 1);
-  });
-  document.addEventListener("visibilitychange", () => { last = performance.now(); });
-  paint();
-  if (new URLSearchParams(location.search).has("autoplay")) {
-    if (tune) { tune.muted = true; q("sound").setAttribute("aria-pressed", "false"); }
-    toggle();
-  }
+  addEventListener("keydown", (e) => { if (e.target === document.body) film.dispatchEvent(new KeyboardEvent("keydown", { key: e.key })); });
 </script>
 </body>
 </html>

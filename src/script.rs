@@ -537,6 +537,10 @@ fn naked(text: &str) -> Option<String> {
     (!quoted && open.is_empty()).then_some(out)
 }
 
+pub fn plain(src: &str) -> bool {
+    !paged(src) && !scripts(src).any(|(tag, _)| attr(tag, "src").is_some())
+}
+
 fn paged(src: &str) -> bool {
     scripts(src).any(|(tag, text)| {
         let code = naked(text);
