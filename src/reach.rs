@@ -59,7 +59,10 @@ pub fn open(name: &str) -> Result<Host, String> {
     let (here, there) = (free()?, 20_000 + (u16::from_str_radix(&net::secret()[..4], 16).unwrap_or(7) % 40_000));
     let extra = ["-o".to_string(), "ExitOnForwardFailure=yes".into(), "-L".into(), format!("127.0.0.1:{here}:127.0.0.1:{there}")];
     let mut child = ssh(&to, port, &extra).arg(format!("{FIND}{}", SERVE.replace("PORT", &there.to_string()))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("ssh can't be started here: {e}"))?;
-    child.stdin.as_mut().ok_or("ssh takes no input")?.write_all(format!("{token}\n").as_bytes()).map_err(|e| format!("{to}: {e}"))?;
+    let sent = child.stdin.as_mut().ok_or("ssh takes no input")?.write_all(format!("{token}\n").as_bytes());
+    if let Some(e) = sent.err().filter(|e| e.kind() != std::io::ErrorKind::BrokenPipe) {
+        return Err(format!("{to}: {e}"));
+    }
     let (tell, told) = std::sync::mpsc::channel();
     let out = child.stdout.take().ok_or("ssh gives no output")?;
     std::thread::spawn(move || BufReader::new(out).lines().map_while(Result::ok).for_each(|l| drop(tell.send(l))));

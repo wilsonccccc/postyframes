@@ -12215,7 +12215,7 @@ fn a_picture_can_be_stretched_and_a_glow_can_have_a_size() {
 }
 
 fn shot(d: &std::path::Path, name: &str, more: &[&str]) {
-    let picture = "color=c=0x303030:s=640x360:r=30:d=6,format=gbrp,drawbox=x=0:y=0:w=80:h=90:c=0xE02020:t=fill,drawbox=x=0:y=90:w=320:h=90:c=white:t=fill:enable='between(mod(t,1),0,0.0999)*gte(t,0.9)',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv";
+    let picture = "color=c=0x303030:s=320x180:r=30:d=6,format=gbrp,drawbox=x=0:y=0:w=80:h=90:c=0xE02020:t=fill,drawbox=x=0:y=90:w=320:h=90:c=white:t=fill:enable='between(mod(t,1),0,0.0999)*gte(t,0.9)',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv";
     let sound = "aevalsrc='0.5*sin(2*PI*1000*t)*lt(mod(t,1),0.1)*gte(t,0.9)':s=48000:d=6";
     let base = d.join("base.mp4");
     if !base.exists() {
