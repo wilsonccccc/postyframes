@@ -1989,11 +1989,13 @@ pub struct World {
     rides: Vec<std::sync::Arc<Ride>>,
     written: usize,
     steam: Vec<plume::Steam>,
+    lets: Vec<(String, Num)>,
 }
 
 pub mod keep;
 pub mod carry;
 pub mod rest;
+pub mod clash;
 pub mod lamps;
 pub mod brink;
 pub mod broad;
@@ -3315,7 +3317,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     for l in e.descendants().filter_map(scraper::ElementRef::wrap).filter(|c| c.value().name() == "let" && !c.ancestors().filter_map(scraper::ElementRef::wrap).any(|x| x.value().name() == "skin")) {
         lets.extend(l.value().attrs().map(|(n, v)| (n.to_ascii_lowercase(), v.trim().trim_start_matches('{').trim_end_matches('}').to_string())));
     }
+    let values: Vec<String> = lets.iter().map(|l| l.0.clone()).collect();
     LETS.with_borrow_mut(|l| *l = lets);
+    let values: Vec<(String, Num)> = values.into_iter().filter_map(|n: String| live(&n).ok().map(|v| (n, v))).collect();
     let a = |k: &str| e.value().attr(k);
     let triple = |k: &str, d: &str| nums(a(k).unwrap_or(d), 3, 0.0).map_err(|m| format!("{k}: {m}"));
     let mut things = vec![];
@@ -3893,6 +3897,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         rides: trips,
         written: 0,
         steam: vec![],
+        lets: values,
     };
     made.bulk = made.things.iter().map(|th| th.mesh.pos.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))))).collect();
     made.drift = slow.filter(|d| *d != 0.0 && made.camera.iter().chain(&made.look).all(|n| matches!(n, Num::Still(_)))).map(|d| (d, long));

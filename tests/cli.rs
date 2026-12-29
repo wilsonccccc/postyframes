@@ -19092,7 +19092,7 @@ fn films_made_with_1_0_look_the_same() {
             for f in std::fs::read_dir(&beside).unwrap().flatten() {
                 if f.path().is_dir() {
                     std::fs::create_dir_all(to.join(f.file_name())).unwrap();
-                    std::fs::read_dir(f.path()).unwrap().flatten().filter(|g| g.path().is_file()).for_each(|g| drop(std::fs::copy(g.path(), to.join(f.file_name()).join(g.file_name())).unwrap()));
+                    std::fs::read_dir(f.path()).unwrap().flatten().filter(|g| g.path().is_file()).for_each(|g| assert!(std::fs::copy(g.path(), to.join(f.file_name()).join(g.file_name())).is_ok()));
                 } else {
                     std::fs::copy(f.path(), to.join(f.file_name())).unwrap();
                 }
@@ -19158,5 +19158,26 @@ fn a_film_for_a_newer_program_says_so() {
     };
     assert!(see("99.1").contains("this film needs PostyFrames 99.1") && see("soon").contains("needs=\"1.0\"") && !see("0.9").contains("needs="));
     assert!(!see("0.9\" loud=\"yes").contains("does nothing"));
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
+    let d = temp("clash");
+    let f = d.join("f.html");
+    let see = |body: &str| {
+        std::fs::write(&f, format!("<film width=\"540\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"5s\"><world light=\"studio\" camera=\"0 2 8\" look=\"0 1 0\"><let fold=\"ramp(t, 1, 3)\"/>{body}</world></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("clash-3d")).collect::<Vec<_>>().join("\n")
+    };
+    let cups = |far: f64| format!("<mesh id=\"left\" shape=\"box\" size=\"1 1 1\" pos=\"{{-2 + {far}*fold}} 1 0\" color=\"#444\"/><mesh id=\"right\" shape=\"box\" size=\"1 1 1\" pos=\"{{2 - {far}*fold}} 1 0\" color=\"#855\"/>");
+    let bad = see(&cups(1.7));
+    assert!(bad.contains("#left") && bad.contains("#right") && bad.contains("0.40 deep") && bad.contains("fold is 0.88 there"), "{bad}");
+    for (why, body) in [
+        ("they stop side by side", cups(1.49)),
+        ("they stand in each other from the start", "<mesh shape=\"box\" size=\"1 1 1\" pos=\"0 1 0\" color=\"#444\"/><mesh shape=\"box\" size=\"1 1 1\" pos=\"0.4 1 0\" color=\"#855\"/>".into()),
+        ("a small thing goes into a large one", "<mesh shape=\"box\" size=\"4 2 2\" pos=\"0 1 0\" color=\"#444\"/><mesh shape=\"box\" size=\"0.3 0.3 0.3\" pos=\"0 {4 - 2.5*fold} 0\" color=\"#855\"/>".into()),
+    ] {
+        assert_eq!(see(&body), "", "{why}");
+    }
     std::fs::remove_dir_all(d).unwrap();
 }

@@ -763,6 +763,25 @@ pub fn hanging(film: &Film) -> Vec<Problem> {
     out
 }
 
+pub fn clashing(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            let held = spots.world.get();
+            let Some(world) = held.as_ref() else { continue };
+            let all = world.clashes(film.reads(s));
+            for c in all.iter().take(1) {
+                let lets: Vec<String> = c.lets.iter().take(3).map(|(n, a, b)| format!("{n} is {a:.2} there and {b:.2} at the worst")).collect();
+                let lets = if lets.is_empty() { String::new() } else { format!(" ({})", lets.join(", ")) };
+                let text = format!("{} runs into {}: {:.0}% of the smaller part is inside the other, {:.2} deep. They are apart until {:.1} s{lets}: end the movement there, or move one of them {:.2} further away{}", c.a, c.b, c.part * 100.0, c.deep, s.start + c.touch, c.deep, if all.len() > 1 { format!(". {} other pairs do it too", all.len() - 1) } else { String::new() });
+                out.push(Problem { error: false, code: "clash-3d", text, place: s.id.clone(), time: Some((s.start + c.from, s.start + c.to)) });
+            }
+        }
+    }
+    out
+}
+
 pub fn resting(film: &Film) -> [Vec<String>; 3] {
     let (mut loose, mut inside, mut edges) = (vec![], vec![], vec![]);
     for s in &film.scenes {

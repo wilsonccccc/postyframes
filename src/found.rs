@@ -86,6 +86,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     let passed = crate::clear::passed();
     let mut list = whole.list;
     list.extend(crate::clear::hanging(film));
+    list.extend(crate::clear::clashing(film));
     let extra = list.len();
     let (kept, broken) = crate::expect::answers(film);
     list.extend(broken);
