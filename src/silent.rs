@@ -6,7 +6,7 @@ use crate::{
 use std::{collections::BTreeMap, path::Path};
 
 const EVERY: &str = "id class style title lang role tabindex translate spellcheck contenteditable draggable slot part is nonce itemprop itemscope itemtype";
-const HTML: &str = "over at dir until sound depth decorative join path time ease arc turn tip loop motion split stagger fit count-from count-duration count-delay count-ease mirror becomes tips falls lands push hang solid bounce mass grip made soft moves goal volume shutter";
+const HTML: &str = "over at dir until sound depth decorative join path time ease arc turn tip loop motion split stagger fit count-from count-duration count-delay count-ease mirror becomes tips falls lands push hang solid bounce mass grip made soft moves goal volume over-music shutter";
 const PLAIN: &str = "alt loading decoding fetchpriority crossorigin referrerpolicy srcset sizes href target rel download type start value reversed cite datetime for name";
 pub const FLAT: &str = "at until join sound motion decorative tips falls lands push hang solid bounce mass grip made soft moves goal volume over-music stagger morph each hold level liquid level-time";
 const SVG: &str = "accumulate additive alignment-baseline amplitude attributename attributetype azimuth basefrequency baseline-shift baseprofile begin bias by calcmode clip clip-path clip-rule clippathunits color color-interpolation color-interpolation-filters color-rendering cursor cx cy d diffuseconstant direction display divisor dominant-baseline dur dx dy edgemode elevation end enable-background exponent fill fill-opacity fill-rule filter filterunits flood-color flood-opacity font font-family font-feature-settings font-size font-size-adjust font-stretch font-style font-variant font-variant-numeric font-weight fr from fx fy glyph-orientation-vertical gradienttransform gradientunits height href image-rendering in in2 intercept isolation k1 k2 k3 k4 kernelmatrix kerning keypoints keysplines keytimes lengthadjust letter-spacing lighting-color limitingconeangle marker marker-end marker-mid marker-start markerheight markerunits markerwidth mask mask-type maskcontentunits maskunits max media method min mix-blend-mode mode numoctaves offset opacity operator order orient origin overflow paint-order path pathlength patterncontentunits patterntransform patternunits pointer-events points pointsatx pointsaty pointsatz preservealpha preserveaspectratio primitiveunits r radius refx refy repeatcount repeatdur result rotate rx ry scale seed shape-rendering side slope spacing specularconstant specularexponent spreadmethod startoffset stddeviation stitchtiles stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width surfacescale systemlanguage tablevalues targetx targety text-anchor text-decoration text-rendering textlength to transform transform-box transform-origin type unicode-bidi values vector-effect version viewbox visibility white-space width word-spacing writing-mode x x1 x2 xchannelselector y y1 y2 ychannelselector z zoomandpan";
@@ -372,6 +372,15 @@ pub fn read(src: &str, path: &Path) -> Vec<Problem> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn over_music_beside_a_sound_is_no_empty_word_and_alone_it_is_one() {
+        let told = |tag: &str, more: &str| super::read(&format!("<film width=\"640\" height=\"360\"><scene duration=\"2s\"><{tag} at=\"1s\" {more}>Hi</{tag}></scene></film>"), std::path::Path::new("film.html")).len();
+        for tag in ["p", "h1", "pre", "div"] {
+            assert_eq!(told(tag, "sound=\"keyboard key\" over-music"), 0, "{tag}");
+            assert_eq!(told(tag, "over-music"), 1, "{tag}");
+        }
+    }
+
     #[test]
     fn every_template_holds_only_words_that_do_something() {
         let mut seen = 0;
