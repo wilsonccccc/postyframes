@@ -18954,7 +18954,7 @@ fn a_timeline_of_another_program_becomes_the_same_film() {
     let secret = d.join("secret.txt");
     std::fs::write(&secret, "private").unwrap();
     let bad = media.join("bad.otio");
-    let text = std::fs::read_to_string(media.join("tour.otio")).unwrap().replace("blue.mp4", secret.to_str().unwrap()).replace("music.wav", "gone.wav");
+    let text = std::fs::read_to_string(media.join("tour.otio")).unwrap().replace("blue.mp4", &secret.to_str().unwrap().replace('\\', "/")).replace("music.wav", "gone.wav");
     std::fs::write(&bad, text).unwrap();
     let (code, said) = run(&["start", bad.to_str().unwrap(), "-o", d.join("bad/film.html").to_str().unwrap()]);
     assert!(code == 0 && said.contains("missing: ") && said.contains("secret.txt (1 clip)") && said.contains("gone.wav (1 clip)"), "{said}");
@@ -19067,6 +19067,19 @@ fn a_person_moves_times_and_retypes_things_and_the_film_file_changes() {
     assert!(code == 0 && said.contains("in the editor"), "{said}");
     let plain = Page::open(&f);
     assert_ne!(plain.post("/edit", json!({"do": "undo"})).0, 200);
+}
+
+#[test]
+fn words_made_by_a_script_stand_on_the_timeline_from_the_moment_they_are_seen() {
+    let d = temp("edit-loose");
+    let f = d.join("film.html");
+    std::fs::write(&f, "<film width=\"640\" height=\"360\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><script>emit(`<h1 split=\"words\" stagger=\"0.1s\" at=\"2s\">Second line here</h1>`)</script></scene></film>").unwrap();
+    let page = Page::start("edit", &f, &[]);
+    let v = page.json("/timeline");
+    let it = v["items"].as_array().unwrap().iter().find(|i| i["name"] == "Second line here").unwrap_or_else(|| panic!("{v}"));
+    assert!(it["loose"] == true && (it["from"].as_f64().unwrap() - 2.0).abs() < 0.2, "{it}");
+    drop(page);
+    std::fs::remove_dir_all(d).unwrap();
 }
 
 #[test]

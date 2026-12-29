@@ -74,7 +74,8 @@ fn lives(film: &Film) -> HashMap<(usize, usize), (f64, f64)> {
     loop {
         for t in &times {
             review::facts(film, &[*t], &mut |t, f| {
-                if f.opacity > 0.02 && f.shown.area() > 1.0 && f.buried.is_none() && f.hidden.is_none_or(|h| h.1 < 0.95) {
+                let silent = matches!(film.scenes[f.scene].nodes[f.node].kind, Kind::Text(_)) && f.base.is_empty();
+                if !silent && f.opacity > 0.02 && f.shown.area() > 1.0 && f.buried.is_none() && f.hidden.is_none_or(|h| h.1 < 0.95) {
                     let near = (t - step / 2.0, t + step / 2.0);
                     let e = out.entry((f.scene, f.node)).or_insert(near);
                     *e = (e.0.min(near.0).max(0.0), e.1.max(near.1).min(film.dur));
@@ -190,7 +191,7 @@ pub fn table(path: &Path, size: Size) -> Result<(Value, Trace), String> {
             let Some(life) = lives.get(&(s, n)).filter(|_| !given && many < 60) else { continue };
             many += 1;
             let value = known.iter().find(|k| k.1.chars().count() > 1 && k.1.split_whitespace().collect::<Vec<_>>().join(" ") == text).map(|k| k.0.clone());
-            let name = if text.is_empty() { node.label.split(" \"").next().unwrap_or(kind).trim_matches(['<', '>', '.', '#']).to_string() } else { text.clone() };
+            let name = if text.is_empty() { match node.label.split(" \"").next().unwrap_or(kind).trim_matches(['<', '>', '.', '#']) { "svg" => kind.to_string(), n => n.to_string() } } else { text.clone() };
             items.push(json!({"tag": null, "key": node.key, "scene": s, "kind": kind, "name": crate::tree::short(&name, 60), "from": life.0, "to": life.1, "loose": true, "words": value.is_some().then_some(text), "value": value, "line": "made by a rule in the film"}));
         }
     }
