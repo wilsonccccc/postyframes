@@ -67,6 +67,7 @@ mod mcp;
 mod named;
 mod note;
 mod page;
+mod shelf;
 mod shown;
 mod site;
 mod fetch;
@@ -1724,18 +1725,39 @@ fn run() -> Result<bool, String> {
         return Ok(true);
     }
     if command == "scene" {
-        let Some(name) = a.files.first() else {
+        let words = a.files.join(" ");
+        if words.is_empty() {
             println!("Ready-made scenes. Print one with: postyframes scene <name>\n");
             SCENES.iter().for_each(|s| println!("  {:<10} {}", s.0, s.1));
-            println!("\nAll of them in one film: postyframes scene all");
+            println!("\nMore, by kind. A kind or a word lists them: postyframes scene title, postyframes scene needle\n");
+            for (k, about) in shelf::KINDS {
+                let names: Vec<&str> = shelf::all().filter(|p| p.kind == k).map(|p| p.name).collect();
+                println!("  {k}: {about}\n    {}", names.join(", "));
+            }
+            println!("\nAs a film to look at: postyframes scene all (the first ten), scene all title, scene all data-race");
             return Ok(true);
-        };
-        if name == "all" {
+        }
+        if words == "all" {
             println!("{}", gallery());
             return Ok(true);
         }
-        let s = SCENES.iter().find(|s| s.0 == name).ok_or(format!("there is no scene called \"{name}\". See: postyframes scene"))?;
-        print!("{}", s.2);
+        if let Some(rest) = words.strip_prefix("all ") {
+            println!("{}", shelf::film(rest).ok_or(format!("there is no scene for \"{rest}\". See: postyframes scene"))?);
+            return Ok(true);
+        }
+        if let Some(s) = SCENES.iter().find(|s| s.0 == words) {
+            print!("{}", s.2);
+            return Ok(true);
+        }
+        if let Some(p) = shelf::one(&words) {
+            println!("{}", p.code);
+            return Ok(true);
+        }
+        let found = shelf::found(&words);
+        if found.is_empty() {
+            return Err(format!("there is no scene called \"{words}\". See: postyframes scene"));
+        }
+        println!("Print one with: postyframes scene <name>\n\n{}", shelf::list(&found).trim_end());
         return Ok(true);
     }
     if command == "hear" && !a.files.first().is_some_and(|f| f.to_ascii_lowercase().ends_with(".html")) {

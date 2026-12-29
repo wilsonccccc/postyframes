@@ -1,0 +1,670 @@
+= title-split | title | one strong word is cut in two halves that slide together and lock
+<scene id="title-split" class="title-split" duration="3s">
+  <style>
+    .title-split { background: var(--accent, #ff5a36); color: var(--on, #1b0f0a); padding: 0px }
+    .title-split h1 { position: absolute; left: 6fu; width: calc(100vw - 12fu); top: 0px; height: 100vh; margin: 0px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; font-size: 27fu }
+    [data-shape="square"] .title-split h1 { font-size: 40fu }
+    [data-shape="wide"] .title-split h1 { font-size: 72fu }
+    .title-split .top { clip-path: inset(0% 0% 50% 0%); animation: in-left 0.7s both }
+    .title-split .low { clip-path: inset(50% 0% 0% 0%); animation: in-right 0.7s both }
+    .title-split .cut { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 0.4fu); height: 0.8fu; background: var(--on, #1b0f0a); transform-origin: left center; animation: stretch 0.35s, thin 0.4s 0.7s both }
+    @keyframes in-left { from { transform: translateX(-46vw) } to { transform: translateX(0vw) } }
+    @keyframes in-right { from { transform: translateX(46vw) } to { transform: translateX(0vw) } }
+    @keyframes thin { from { opacity: 1 } to { opacity: 0 } }
+  </style>
+  <h1 class="top">Louder</h1>
+  <h1 class="low" decorative>Louder</h1>
+  <div class="cut" decorative></div>
+</scene>
+
+= title-rows | title | the same words run past in rows, the middle row stands out and stays
+<scene id="title-rows" class="title-rows" duration="3.4s">
+  <style>
+    .title-rows { background: var(--ground, #14213d); color: var(--ink-light, #fdf6e3); padding: 0px; overflow: hidden }
+    .title-rows .row { position: absolute; left: 50vw; width: 400fu; margin: 0px 0px 0px -200fu; text-align: center; white-space: nowrap; font-weight: 800; font-size: 26fu; line-height: 1; letter-spacing: -0.03em; opacity: 0.2 }
+    .title-rows h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 13fu); margin: 0px; text-align: center; white-space: nowrap; font-weight: 800; font-size: 21fu; line-height: 1.24; letter-spacing: -0.03em; color: var(--accent, #fca311); animation: pop 0.5s -0.2s }
+    [data-shape="square"] .title-rows h1 { font-size: 29fu; top: calc(50vh - 18fu) }
+    [data-shape="wide"] .title-rows .row, [data-shape="wide"] .title-rows h1 { font-size: 36fu }
+    [data-shape="wide"] .title-rows h1 { top: calc(50vh - 18fu); line-height: 1 }
+    .title-rows .a { animation: go-left 3.4s linear }
+    .title-rows .b { animation: go-right 3.4s linear }
+    @keyframes go-left { from { transform: translateX(30fu) } to { transform: translateX(-30fu) } }
+    @keyframes go-right { from { transform: translateX(-30fu) } to { transform: translateX(30fu) } }
+  </style>
+  <p class="row a" decorative style="top: calc(50vh - 91fu)">Open late Open late Open late</p>
+  <p class="row b" decorative style="top: calc(50vh - 53fu)">Open late Open late Open late</p>
+  <p class="row b" decorative style="top: calc(50vh + 23fu)">Open late Open late Open late</p>
+  <p class="row a" decorative style="top: calc(50vh + 61fu)">Open late Open late Open late</p>
+  <h1>Open late</h1>
+</scene>
+
+= title-chapter | title | a chapter opens: a giant number, a line, the name of the part
+<scene id="title-chapter" class="title-chapter" duration="3.2s">
+  <style>
+    .title-chapter { background: var(--paper, #efe7da); color: var(--ink, #22201c); padding: 0px }
+    .title-chapter .number { position: absolute; right: -4fu; bottom: -13fu; margin: 0px; font-family: "Instrument Serif"; font-size: 128fu; line-height: 0.9; color: var(--accent, #b3402a); animation: lift-in 0.9s -0.35s both }
+    .title-chapter .rule { position: absolute; left: 8fu; top: 16fu; width: calc(100vw - 16fu); height: 0.5fu; background: var(--ink, #22201c); transform-origin: left center; animation: stretch 0.8s }
+    .title-chapter .part { position: absolute; left: 8fu; top: 19fu; margin: 0px; font-size: 7.2fu; font-weight: 600 }
+    .title-chapter h1 { position: absolute; left: 8fu; top: 32fu; width: 84fu; margin: 0px; font-family: "Instrument Serif"; font-weight: 400; font-size: 21fu; line-height: 0.98; letter-spacing: -0.02em }
+    [data-shape="wide"] .title-chapter h1 { width: 150fu; font-size: 27fu }
+    [data-shape="square"] .title-chapter .number { font-size: 96fu }
+    [data-shape="square"] .title-chapter h1 { width: 120fu; font-size: 26fu }
+    @keyframes lift-in { from { transform: translateY(70fu) } to { transform: translateY(0fu) } }
+  </style>
+  <p class="number" decorative>2</p>
+  <div class="rule" decorative></div>
+  <p class="part" at="0.3s">Part two</p>
+  <h1 split="words" stagger="0.09s" at="0.4s">The long way home</h1>
+</scene>
+
+= title-marker | title | a plain sentence, and a felt pen draws over the words that count
+<scene id="title-marker" class="title-marker" duration="3.4s" camera="1.05">
+  <style>
+    .title-marker { background: var(--paper, #ffffff); color: var(--ink, #16181d); padding: 8fu; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1.5fu }
+    .title-marker h1 { position: relative; margin: 0px; white-space: nowrap; font-weight: 800; font-size: 20fu; line-height: 1.14; letter-spacing: -0.045em }
+    [data-shape="square"] .title-marker h1 { font-size: 29fu }
+    [data-shape="wide"] .title-marker { padding: 0px 30fu }
+    [data-shape="wide"] .title-marker h1 { font-size: 36fu }
+    .title-marker .line { position: relative }
+    .title-marker .pen { position: absolute; left: -2fu; right: -2fu; top: 10%; bottom: 2%; background: var(--accent, #ffe14d); border-radius: 1fu 4fu 1.4fu 3fu; transform: rotate(-1deg); animation: mark 0.6s both }
+    @keyframes mark { from { clip-path: inset(0% 100% 0% 0%) } to { clip-path: inset(0% 0% 0% 0%) } }
+  </style>
+  <h1>You pay</h1>
+  <div class="line"><div class="pen" decorative style="animation-delay: 0.9s"></div><h1>when it</h1></div>
+  <div class="line"><div class="pen" decorative style="animation-delay: 1.4s"></div><h1>works.</h1></div>
+</scene>
+
+= title-typed | title | a line is typed, the cursor waits, and one word is answered below
+<scene id="title-typed" class="title-typed" duration="4s">
+  <style>
+    .title-typed { background: var(--ground, #0f1512); color: var(--ink-light, #e9f5ec); padding: 9fu; display: flex; flex-direction: column; justify-content: center; gap: 5fu; font-family: "JetBrains Mono" }
+    [data-shape="wide"] .title-typed { padding: 0px 24fu }
+    .title-typed p { margin: 0px; font-size: 11.5fu; line-height: 1.2 }
+    [data-shape="wide"] .title-typed p { font-size: 15fu }
+    .title-typed .ask { animation: type 1.5s -0.35s linear }
+    .title-typed .say { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: 34fu; line-height: 0.95; letter-spacing: -0.04em; color: var(--accent, #7cf29a) }
+    [data-shape="square"] .title-typed .say { font-size: 48fu }
+    [data-shape="wide"] .title-typed .say { font-size: 68fu }
+    .title-typed .cursor { width: 4.6fu; height: 1.2fu; background: var(--accent, #7cf29a); animation: blink 0.8s infinite }
+    @keyframes blink { 0% { opacity: 1 } 50% { opacity: 1 } 51% { opacity: 0 } 100% { opacity: 0 } }
+  </style>
+  <p class="ask">How long does it take?</p>
+  <p class="say" at="1.7s" style="animation: slam 0.35s">9 sec</p>
+  <div class="cursor" decorative></div>
+</scene>
+
+= title-torch | title | a light searches the dark and finds the words
+<scene id="title-torch" class="title-torch" duration="3.8s">
+  <style>
+    .title-torch { background: #07080c; padding: 0px }
+    .title-torch h1 { position: absolute; left: 0px; width: 100vw; padding: 0px 7fu; box-sizing: border-box; top: 0px; height: 100vh; margin: 0px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; font-size: 25fu }
+    [data-shape="square"] .title-torch h1 { font-size: 34fu }
+    [data-shape="wide"] .title-torch h1 { font-size: 50fu }
+    .title-torch .dark { color: #232735 }
+    .title-torch .lit { color: #1c1405; background: var(--accent, #ffd873); animation: search 2.6s both }
+    @keyframes search { 0% { clip-path: circle(20fu at 12% 22%) } 35% { clip-path: circle(22fu at 84% 40%) } 65% { clip-path: circle(24fu at 30% 62%) } 100% { clip-path: circle(190fu at 50% 50%) } }
+  </style>
+  <h1 class="dark" decorative>Who was here?</h1>
+  <h1 class="lit">Who was here?</h1>
+</scene>
+
+= title-blocks | title | coloured blocks run in and leave one line of words each
+<scene id="title-blocks" class="title-blocks" duration="3.4s">
+  <style>
+    .title-blocks { background: var(--paper, #f3f0ff); color: var(--ink, #1c1340); padding: 8fu; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2fu }
+    [data-shape="wide"] .title-blocks { padding: 0px 26fu }
+    .title-blocks .line { position: relative; overflow: hidden }
+    .title-blocks h1 { margin: 0px; padding: 0fu 2fu 1.4fu 0fu; white-space: nowrap; font-weight: 800; font-size: 17.6fu; line-height: 1.1; letter-spacing: -0.045em; animation: shown 0.01s 0.25s both }
+    [data-shape="square"] .title-blocks h1 { font-size: 26fu }
+    [data-shape="wide"] .title-blocks h1 { font-size: 38fu }
+    .title-blocks .block { position: absolute; inset: 0px; animation: pass 0.9s -0.2s both }
+    .title-blocks .one { background: var(--accent, #6b3df5) }
+    .title-blocks .two { background: var(--pop, #ff7a59) }
+    .title-blocks .three { background: var(--ink, #1c1340) }
+    @keyframes shown { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes pass { 0% { transform: translateX(-101%) } 45% { transform: translateX(0%) } 55% { transform: translateX(0%) } 100% { transform: translateX(101%) } }
+  </style>
+  <div class="line"><h1>New shoes</h1><div class="block one" decorative></div></div>
+  <div class="line"><h1 style="animation-delay: 0.45s">Same feet</h1><div class="block two" decorative style="animation-delay: 0s"></div></div>
+  <div class="line"><h1 style="animation-delay: 0.65s">More road</h1><div class="block three" decorative style="animation-delay: 0.2s"></div></div>
+</scene>
+
+= title-date | title | a day to remember: the month above, the day huge, the place below
+<scene id="title-date" class="title-date" duration="3.4s">
+  <style>
+    .title-date { background: var(--accent, #1f6f5c); color: var(--on, #fff7e6); padding: 0px }
+    .title-date .sheet { position: absolute; left: calc(50vw - 41fu); top: calc(50vh - 52fu); width: 82fu; height: 104fu; border-radius: 5fu; background: var(--paper, #fff7e6); color: var(--ink, #14342c); overflow: hidden; box-shadow: 0px 3fu 8fu rgba(0,0,0,0.25); animation: tip 0.8s both }
+    .title-date .month { position: absolute; left: 0px; top: 0px; width: 82fu; height: 22fu; background: var(--pop, #f2643d); color: #2a0d04; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 9.5fu }
+    .title-date .day { position: absolute; left: 0px; top: 22fu; width: 82fu; margin: 0px; text-align: center; font-weight: 800; font-size: 58fu; line-height: 1; letter-spacing: -0.06em }
+    .title-date .old { animation: fall-off 0.7s 0.9s both }
+    .title-date .place { position: absolute; left: 0px; bottom: 6fu; width: 82fu; margin: 0px; text-align: center; font-weight: 600; font-size: 6.4fu }
+    @keyframes tip { from { transform: rotate(-5deg) } to { transform: rotate(0deg) } }
+    [data-shape="square"] .title-date .sheet, [data-shape="wide"] .title-date .sheet { scale: 1.3 }
+    @keyframes fall-off { 0% { transform: translate(0fu, 0fu) rotate(0deg) } 100% { transform: translate(24fu, 100fu) rotate(28deg) } }
+    .title-date .page { position: absolute; left: 0px; top: 22fu; width: 82fu; height: 64fu; background: var(--paper, #fff7e6) }
+  </style>
+  <div class="sheet">
+    <h1 class="day">14</h1>
+    <p class="place">Harbour Hall, 7 pm</p>
+    <div class="page old" decorative><p class="day" style="top: 0px">13</p></div>
+    <div class="month">March</div>
+  </div>
+</scene>
+
+= name-line | name bar | a name and a role beside a line, low on the left, over a clip of a person
+<div class="name-line" at="0.5s" until="3.6s" style="animation: fade 0.1s">
+  <style>
+    .name-line { position: absolute; left: 7fu; bottom: 34fu; padding: 1.6fu 5fu 1.6fu 4fu; background: linear-gradient(90deg, rgba(8,12,16,0.72), rgba(8,12,16,0.5)) }
+    [data-shape="wide"] .name-line, [data-shape="square"] .name-line { bottom: 12fu }
+    .name-line .stroke { position: absolute; left: 0px; top: 0px; bottom: 0px; width: 1.1fu; background: var(--accent, #ffd23f); transform-origin: center bottom; animation: grow-up 0.4s both }
+    .name-line .who { margin: 0px; font-weight: 800; font-size: 9.4fu; line-height: 1.1; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0px 0.3fu 1.6fu rgba(0,0,0,0.55); animation: from-left 0.5s 0.2s both }
+    .name-line .what { margin: 0px; font-weight: 600; font-size: 7fu; line-height: 1.3; color: #ffffff; text-shadow: 0px 0.3fu 1.6fu rgba(0,0,0,0.6); animation: from-left 0.5s 0.32s both }
+    @keyframes grow-up { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+  </style>
+  <div class="stroke" decorative></div>
+  <p class="who">Mara Lindqvist</p>
+  <p class="what">Baker for 31 years</p>
+</div>
+
+= name-block | name bar | two solid bars slide in one after the other: the name, then the role
+<div class="name-block" at="0.4s" until="3.6s" style="animation: fade 0.05s">
+  <style>
+    .name-block { position: absolute; left: 0px; bottom: 34fu; display: flex; flex-direction: column; align-items: flex-start }
+    [data-shape="wide"] .name-block, [data-shape="square"] .name-block { bottom: 12fu }
+    .name-block .who { margin: 0px; padding: 2.4fu 5fu 2.4fu 7fu; background: var(--accent, #d93320); color: var(--on, #ffffff); font-weight: 800; font-size: 9fu; line-height: 1.1; letter-spacing: -0.02em; animation: run-in 0.45s both }
+    .name-block .what { margin: 0px; padding: 1.8fu 5fu 1.8fu 7fu; background: #16181d; color: #ffffff; font-weight: 600; font-size: 7fu; line-height: 1.2; animation: run-in 0.45s 0.15s both }
+    @keyframes run-in { from { transform: translateX(-101%) } to { transform: translateX(0%) } }
+  </style>
+  <p class="who">Tomas Okafor</p>
+  <p class="what">Head of repairs</p>
+</div>
+
+= name-glass | name bar | a pane of frosted glass with a round picture, a name and a handle
+<div class="name-glass" at="0.4s" until="3.6s" style="animation: rise 0.5s">
+  <style>
+    .name-glass { position: absolute; left: 6fu; bottom: 34fu; display: flex; align-items: center; gap: 3.4fu; padding: 2.6fu 7fu 2.6fu 2.6fu; border-radius: 12fu; background: rgba(12,16,22,0.42); border: 0.25fu solid rgba(255,255,255,0.35); backdrop-filter: blur(24px) }
+    [data-shape="wide"] .name-glass, [data-shape="square"] .name-glass { bottom: 10fu }
+    .name-glass .face { width: 18fu; height: 18fu; color: var(--accent, #f7b267) }
+    .name-glass .who { margin: 0px; font-weight: 700; font-size: 8fu; line-height: 1.15; letter-spacing: -0.02em; color: #ffffff }
+    .name-glass .what { margin: 0px; font-weight: 600; font-size: 7fu; line-height: 1.2; color: #ffffff }
+  </style>
+  <svg class="face" decorative viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="currentColor"/><circle cx="50" cy="40" r="17" fill="#3a2a24"/><path d="M16 86C18 66 34 60 50 60C66 60 82 66 84 86A50 50 0 0 1 16 86Z" fill="#3a2a24"/></svg>
+  <div><p class="who">Ida Moreau</p><p class="what">@ida.builds</p></div>
+</div>
+
+= place-pin | name bar | a pin drops and the name of the place opens beside it
+<div class="place-pin" at="0.4s" until="3.6s" style="animation: fade 0.05s">
+  <style>
+    .place-pin { position: absolute; left: 7fu; top: 30fu; display: flex; align-items: center; gap: 2.6fu }
+    [data-shape="wide"] .place-pin, [data-shape="square"] .place-pin { top: 10fu }
+    .place-pin .pin { width: 11fu; height: 14fu; color: var(--accent, #ff4d4d); animation: plant 0.5s both }
+    .place-pin .where { margin: 0px; padding: 1.6fu 3.4fu; border-radius: 2fu; background: #ffffff; color: #14202b; font-weight: 700; font-size: 7.4fu; line-height: 1.15; animation: place-pin-opens 0.4s 0.35s both }
+    @keyframes plant { 0% { transform: translateY(-24fu) } 70% { transform: translateY(0.8fu) } 100% { transform: translateY(0fu) } }
+    @keyframes place-pin-opens { from { clip-path: inset(0% 100% 0% 0%) } to { clip-path: inset(0% 0% 0% 0%) } }
+  </style>
+  <svg class="pin" decorative viewBox="0 0 88 112"><path d="M44 110C18 76 4 60 4 42A40 40 0 0 1 84 42C84 60 70 76 44 110Z" fill="currentColor"/><circle cx="44" cy="42" r="15" fill="#ffffff"/></svg>
+  <p class="where">Lisbon, Portugal</p>
+</div>
+
+= caption-word | name bar | one short spoken line, each word on its own card as it is said
+<div class="caption-word" at="0.3s" until="3.7s" style="animation: fade 0.05s">
+  <style>
+    .caption-word { position: absolute; left: 6fu; width: calc(100vw - 12fu); bottom: 40fu; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6fu }
+    [data-shape="wide"] .caption-word, [data-shape="square"] .caption-word { bottom: 12fu }
+    .caption-word p { margin: 0px; padding: 1.2fu 3fu; border-radius: 1.6fu; background: #ffffff; color: #101318; font-weight: 800; font-size: 10fu; line-height: 1.15; letter-spacing: -0.02em; animation: pop 0.3s both }
+    .caption-word .key { background: var(--accent, #ffd23f) }
+  </style>
+  <p>It</p>
+  <p style="animation-delay: 0.25s">took</p>
+  <p class="key" style="animation-delay: 0.5s">nine</p>
+  <p class="key" style="animation-delay: 0.75s">tries</p>
+</div>
+
+= callout-ring | callout | a ring draws itself round a detail, a line runs out to its name
+<svg class="callout-ring" viewBox="0 0 1000 1000" style="position: absolute; left: calc(50vw - 50fu); top: calc(50vh - 50fu); width: 100fu; height: 100fu; color: var(--accent, #ffd23f)">
+  <let word="ramp(t, 1.2, 1.5)"/>
+  <circle cx="500" cy="330" r="150" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" transform="rotate(45 500 330)" style="animation: draw 0.6s 0.4s both"/>
+  <path d="M606 436L710 545" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" style="animation: draw 0.3s 0.95s both"/>
+  <g opacity="{word}" transform="translate(0 {30*(1 - word) + 5*sin(t*2)})"><rect x="480" y="544" width="460" height="130" rx="24" fill="currentColor"/><text x="710" y="634" text-anchor="middle" font-size="76" font-weight="800" fill="#14161a">Real wool</text></g>
+</svg>
+
+= callout-versus | callout | two numbers, and the better one pushes the other out of the way
+<scene id="callout-versus" class="callout-versus" duration="3.6s">
+  <style>
+    .callout-versus { padding: 0px; background: var(--ink, #15171c) }
+    .callout-versus .side { position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh }
+    .callout-versus .them { background: #d5d1c7; color: #35332d }
+    .callout-versus .us { background: var(--accent, #1846ff); color: var(--on, #ffffff); animation: push-up 0.9s 1s both }
+    @keyframes push-up { from { clip-path: inset(50% 0% 0% 0%) } to { clip-path: inset(32% 0% 0% 0%) } }
+    .callout-versus p { position: absolute; left: 8fu; margin: 0px; font-weight: 700; font-size: 8fu; line-height: 1.1 }
+    .callout-versus h1 { position: absolute; left: 7fu; margin: 0px; font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; white-space: nowrap }
+    .callout-versus .them p { top: 10fu }
+    .callout-versus .them h1 { top: 21fu; font-size: 27fu }
+    .callout-versus .us p { bottom: 48fu }
+    .callout-versus .us h1 { bottom: 12fu; font-size: 36fu; transform-origin: left bottom; animation: swell 0.9s 1s both }
+    [data-shape="square"] .callout-versus .them h1, [data-shape="wide"] .callout-versus .them h1 { font-size: 22fu }
+    [data-shape="square"] .callout-versus .us h1, [data-shape="wide"] .callout-versus .us h1 { font-size: 50fu; bottom: 10fu }
+    [data-shape="square"] .callout-versus .us p, [data-shape="wide"] .callout-versus .us p { bottom: 60fu }
+    @keyframes swell { from { transform: scale(0.62) } to { transform: scale(1) } }
+  </style>
+  <div class="side them"><p>By post</p><h1>6 days</h1></div>
+  <div class="side us"><p>By bike</p><h1>2 hrs</h1></div>
+</scene>
+
+= data-race | data | bars that overtake each other while the years run on
+<scene id="data-race" class="data-race" duration="5s">
+  <style>
+    .data-race { padding: 0px; background: var(--paper, #f7f3ea); color: var(--ink, #1f2328) }
+    .data-race h1 { position: absolute; left: 7fu; top: 9fu; width: 86fu; margin: 0px; font-weight: 800; font-size: 11fu; line-height: 1.02; letter-spacing: -0.03em }
+    .data-race svg { position: absolute; left: 7fu; right: 7fu; bottom: 8fu; width: 86fu; height: 118fu }
+    [data-shape="square"] .data-race h1, [data-shape="wide"] .data-race h1 { width: 60fu; font-size: 12fu; top: 12fu }
+    [data-shape="square"] .data-race svg, [data-shape="wide"] .data-race svg { left: auto; right: 8fu; bottom: 14fu; height: 120fu; width: 87fu }
+    [data-shape="square"] .data-race h1 { width: 46fu; font-size: 10fu }
+    [data-shape="wide"] .data-race svg { width: 150fu; right: 20fu }
+  </style>
+  <h1>Bikes left the cars behind</h1>
+  <svg viewBox="0 0 860 1180">
+    <let k="ramp(t, 0.4, 4.2)" cars="820 - 330*k" bikes="410 + 410*k" trams="520 - 20*k" swap="ramp(t, 2.25, 2.6)" low="ramp(t, 1.45, 1.75)"/>
+    <text x="860" y="150" text-anchor="end" font-size="170" font-weight="800" fill="#1f2328" opacity="0.18">{round(2004 + 22*k)}</text>
+    <g transform="translate(0 {220 + 310*swap})"><rect width="{cars}" height="220" rx="28" fill="#b9b2a3"/><text x="36" y="136" font-size="76" font-weight="700" fill="#1f2328">Cars</text><text x="{cars - 30}" y="136" text-anchor="end" font-size="76" font-weight="800" fill="#1f2328">{round(cars/10)}</text></g>
+    <g transform="translate(0 {530 + 310*low})"><rect width="{trams}" height="220" rx="28" fill="#7fb7be"/><text x="36" y="136" font-size="76" font-weight="700" fill="#10292c">Trams</text><text x="{trams - 30}" y="136" text-anchor="end" font-size="76" font-weight="800" fill="#10292c">{round(trams/10)}</text></g>
+    <g transform="translate(0 {840 - 310*low - 310*swap})"><rect width="{bikes}" height="220" rx="28" fill="#f2542d"/><text x="36" y="136" font-size="76" font-weight="700" fill="#2b0a02">Bikes</text><text x="{bikes - 30}" y="136" text-anchor="end" font-size="76" font-weight="800" fill="#2b0a02">{round(bikes/10)}</text></g>
+  </svg>
+</scene>
+
+= data-gauge | data | a needle swings over a scale and stops at the value
+<scene id="data-gauge" class="data-gauge" duration="3.6s">
+  <style>
+    .data-gauge { padding: 0px; background: var(--ground, #101820); color: var(--ink-light, #f4f7f5) }
+    .data-gauge svg { position: absolute; left: calc(50vw - 47fu); top: calc(50vh - 58fu); width: 94fu; height: 94fu }
+    .data-gauge h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh + 22fu); margin: 0px; text-align: center; font-weight: 700; font-size: 9fu; line-height: 1.1 }
+    [data-shape="square"] .data-gauge svg, [data-shape="wide"] .data-gauge svg { left: calc(50vw - 62fu); top: calc(50vh - 66fu); width: 124fu; height: 124fu }
+    [data-shape="square"] .data-gauge h1, [data-shape="wide"] .data-gauge h1 { top: calc(50vh + 50fu) }
+  </style>
+  <svg viewBox="0 0 1000 1000">
+    <let v="86*ramp(t, 0.2, 1.6)" live="v + 0.7*sin(t*7)*ramp(t, 1.4, 1.8)"/>
+    <repeat n="41" as="i"><rect x="488" y="60" width="24" height="96" rx="12" fill="#7ef0b8" opacity="{0.16 + 0.84*min(1, max(0, v - i*2.5 + 1))}" transform="rotate({-120 + i*6} 500 500)"/></repeat>
+    <path d="M488 500L496 210H504L512 500Z" fill="#ffffff" transform="rotate({-120 + 2.4*live} 500 500)"/>
+    <circle cx="500" cy="500" r="34" fill="#ffffff"/>
+    <text x="500" y="740" text-anchor="middle" font-size="220" font-weight="800" fill="#ffffff">{round(v)}</text>
+  </svg>
+  <h1>out of 100 for sleep</h1>
+</scene>
+
+= data-stack | data | one tall column is built from its parts, each named beside it
+<scene id="data-stack" class="data-stack" duration="4s">
+  <style>
+    .data-stack { padding: 0px; background: var(--paper, #fdf7ef); color: var(--ink, #2a211a) }
+    .data-stack svg { position: absolute; left: calc(50vw - 46fu); top: calc(50vh - 80fu); width: 92fu; height: 160fu }
+    [data-shape="square"] .data-stack svg, [data-shape="wide"] .data-stack svg { left: calc(50vw - 41fu); top: calc(50vh - 71fu); width: 82fu; height: 142fu }
+  </style>
+  <svg viewBox="0 0 920 1600">
+    <let a="ramp(t, 0, 0.6)" b="ramp(t, 0.8, 1.3)" c="ramp(t, 1.6, 2.1)" d="ramp(t, 2.4, 2.8)"/>
+    <text x="0" y="110" font-size="112" font-weight="800" fill="#2a211a">Your $4 coffee</text>
+    <rect x="0" y="{1540 - 700*a}" width="360" height="{700*a}" fill="#5b3a29"/>
+    <rect x="0" y="{840 - 400*b}" width="360" height="{400*b}" fill="#d98e4a"/>
+    <rect x="0" y="{440 - 230*c}" width="360" height="{230*c}" fill="#f0c987"/>
+    <g opacity="{a}"><text x="410" y="1170" font-size="150" font-weight="800" fill="#5b3a29">$2.10</text><text x="414" y="1260" font-size="76" font-weight="600" fill="#5b3a29">rent, wages</text></g>
+    <g opacity="{b}"><text x="410" y="630" font-size="150" font-weight="800" fill="#9a5312">$1.20</text><text x="414" y="720" font-size="76" font-weight="600" fill="#9a5312">milk, cup</text></g>
+    <g opacity="{c}"><text x="410" y="300" font-size="150" font-weight="800" fill="#80590c">$0.70</text><text x="414" y="390" font-size="76" font-weight="600" fill="#80590c">beans</text></g>
+  </svg>
+</scene>
+
+= data-ring | data | a ring is cut into shares that open one after another round a total
+<scene id="data-ring" class="data-ring" duration="4s">
+  <style>
+    .data-ring { padding: 0px; background: var(--ground, #1b1340) }
+    .data-ring svg { position: absolute; left: calc(50vw - 48fu); top: calc(50vh - 78fu); width: 96fu; height: 156fu }
+    [data-shape="square"] .data-ring svg, [data-shape="wide"] .data-ring svg { left: calc(50vw - 43fu); top: calc(50vh - 70fu); width: 86fu; height: 140fu }
+  </style>
+  <svg viewBox="0 0 960 1560">
+    <let a="ramp(t, 0, 0.8)" b="ramp(t, 0.7, 1.3)" c="ramp(t, 1.2, 1.7)"/>
+    <curve u="0 1" x="480 + 370*sin(6.283*0.5417*u*a)" y="480 - 370*cos(6.283*0.5417*u*a)" fill="none" stroke="#ff7a59" stroke-width="150"/>
+    <curve u="0 1" x="480 + 370*sin(6.283*(0.5417 + 0.2916*u*b))" y="480 - 370*cos(6.283*(0.5417 + 0.2916*u*b))" fill="none" stroke="#ffd166" stroke-width="150"/>
+    <curve u="0 1" x="480 + 370*sin(6.283*(0.8333 + 0.1667*u*c))" y="480 - 370*cos(6.283*(0.8333 + 0.1667*u*c))" fill="none" stroke="#8be0c9" stroke-width="150"/>
+    <text x="480" y="520" text-anchor="middle" font-size="200" font-weight="800" fill="#ffffff">{round(24*a)} h</text>
+    <text x="480" y="610" text-anchor="middle" font-size="76" font-weight="600" fill="#ffffff">one day</text>
+    <g opacity="{a}"><rect x="40" y="1060" width="80" height="80" rx="18" fill="#ff7a59"/><text x="160" y="1127" font-size="84" font-weight="700" fill="#ffffff">Work and way</text><text x="920" y="1127" text-anchor="end" font-size="84" font-weight="800" fill="#ffffff">13</text></g>
+    <g opacity="{b}"><rect x="40" y="1220" width="80" height="80" rx="18" fill="#ffd166"/><text x="160" y="1287" font-size="84" font-weight="700" fill="#ffffff">Sleep</text><text x="920" y="1287" text-anchor="end" font-size="84" font-weight="800" fill="#ffffff">7</text></g>
+    <g opacity="{c}"><rect x="40" y="1380" width="80" height="80" rx="18" fill="#8be0c9"/><text x="160" y="1447" font-size="84" font-weight="700" fill="#ffffff">For you</text><text x="920" y="1447" text-anchor="end" font-size="84" font-weight="800" fill="#ffffff">4</text></g>
+  </svg>
+</scene>
+
+= data-slope | data | two moments, one line up and one line down: who won and who lost
+<scene id="data-slope" class="data-slope" duration="3.8s">
+  <style>
+    .data-slope { padding: 0px; background: var(--paper, #eef4f1); color: var(--ink, #14231d) }
+    .data-slope svg { position: absolute; left: calc(50vw - 44fu); top: calc(50vh - 71fu); width: 88fu; height: 142fu }
+    [data-shape="square"] .data-slope svg, [data-shape="wide"] .data-slope svg { left: calc(50vw - 43fu); top: calc(50vh - 70fu); width: 86fu; height: 140fu }
+  </style>
+  <svg viewBox="0 0 940 1520">
+    <let k="ramp(t, 0.4, 1.8)" late="ramp(t, 1.6, 1.9)"/>
+    <text x="0" y="110" font-size="118" font-weight="800" fill="#14231d">Coffee or tea?</text>
+    <path d="M290 300V1330M650 300V1330" stroke="#14231d" stroke-width="5" opacity="0.25"/>
+    <text x="290" y="1450" text-anchor="middle" font-size="80" font-weight="700" fill="#14231d">2015</text><text x="650" y="1450" text-anchor="middle" font-size="80" font-weight="700" fill="#14231d">2025</text>
+    <path d="M290 430L{290 + 360*k} {430 + 630*k}" stroke="#8a9a92" stroke-width="22" stroke-linecap="round"/>
+    <path d="M290 1150L{290 + 360*k} {1150 - 652*k}" stroke="#0f8a5f" stroke-width="30" stroke-linecap="round"/>
+    <circle cx="290" cy="430" r="34" fill="#8a9a92"/><circle cx="290" cy="1150" r="38" fill="#0f8a5f"/>
+    <circle cx="{290 + 360*k}" cy="{430 + 630*k}" r="34" fill="#8a9a92"/><circle cx="{290 + 360*k}" cy="{1150 - 652*k}" r="{38 + 8*sin(t*4)*k}" fill="#0f8a5f"/>
+    <text x="230" y="440" text-anchor="end" font-size="112" font-weight="800" fill="#4c5a53">61%</text><text x="230" y="530" text-anchor="end" font-size="72" font-weight="700" fill="#4c5a53">Coffee</text>
+    <text x="230" y="1160" text-anchor="end" font-size="112" font-weight="800" fill="#0a6344">29%</text><text x="230" y="1250" text-anchor="end" font-size="72" font-weight="700" fill="#0a6344">Tea</text>
+    <g opacity="{late}"><text x="700" y="540" font-size="106" font-weight="800" fill="#0a6344">58%</text><text x="700" y="1100" font-size="106" font-weight="800" fill="#4c5a53">33%</text></g>
+  </svg>
+</scene>
+
+= data-dots | data | a hundred dots, and the few that matter change colour
+<scene id="data-dots" class="data-dots" duration="3.8s">
+  <style>
+    .data-dots { padding: 0px; background: var(--ground, #0d2b45); color: #ffffff }
+    .data-dots svg { position: absolute; left: calc(50vw - 43fu); top: 12fu; width: 86fu; height: 86fu }
+    .data-dots h1 { position: absolute; left: 7fu; width: 86fu; top: 108fu; margin: 0px; font-weight: 800; font-size: 14fu; line-height: 1.05; letter-spacing: -0.03em }
+    [data-shape="square"] .data-dots svg { left: 34fu; top: 6fu; width: 80fu; height: 80fu }
+    [data-shape="square"] .data-dots h1 { left: 12fu; width: 124fu; top: 92fu; text-align: center }
+    [data-shape="wide"] .data-dots svg { left: 22fu; top: calc(50vh - 60fu); width: 120fu; height: 120fu }
+    [data-shape="wide"] .data-dots h1 { left: 158fu; width: 90fu; top: calc(50vh - 32fu); font-size: 18fu }
+  </style>
+  <svg viewBox="0 0 1000 1000"><repeat n="10" as="r"><repeat n="10" as="c"><let i="r*10 + c" lit="min(1, max(0, i - 86))*ramp(t, 1 + (i - 87)*0.07, 1.25 + (i - 87)*0.07)"/><circle cx="{50 + c*100}" cy="{50 + r*100}" r="{33 + 9*lit + 1.5*lit*sin(t*4 + i)}" fill="#5d7f9c" /><circle cx="{50 + c*100}" cy="{50 + r*100}" r="{33 + 9*lit + 1.5*lit*sin(t*4 + i)}" fill="#ffb627" opacity="{lit}"/></repeat></repeat></svg>
+  <h1 split="words" stagger="0.08s" at="0.9s">13 in 100 never back up their photos</h1>
+</scene>
+
+= data-timeline | data | a line runs through the years and each stop lights up as it is reached
+<scene id="data-timeline" class="data-timeline" duration="4.6s">
+  <style>
+    .data-timeline { padding: 0px; background: var(--paper, #fff8ec) }
+    .data-timeline svg { position: absolute; left: calc(50vw - 46fu); top: calc(50vh - 80fu); width: 92fu; height: 160fu }
+    [data-shape="square"] .data-timeline svg, [data-shape="wide"] .data-timeline svg { left: calc(50vw - 41fu); top: calc(50vh - 71fu); width: 82fu; height: 142fu }
+  </style>
+  <svg viewBox="0 0 920 1600">
+    <let k="ramp(t, 0.1, 3.4)"/>
+    <path d="M90 130V1470" stroke="#e6d8bd" stroke-width="22" stroke-linecap="round"/>
+    <path d="M90 130V{130 + 1340*k}" stroke="#d1495b" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="90" cy="{130 + 1340*k}" r="{44 + 6*sin(t*5)}" fill="#d1495b"/>
+    <repeat n="4" as="i"><circle cx="90" cy="{130 + i*446}" r="40" fill="#ffffff" stroke="#d1495b" stroke-width="18" opacity="{ramp(k, i*0.333 - 0.02, i*0.333)}"/></repeat>
+    <g><text x="200" y="150" font-size="130" font-weight="800" fill="#2b2118">1998</text><text x="204" y="250" font-size="78" font-weight="600" fill="#5a4a3a">A shed and a saw</text></g>
+    <g opacity="{ramp(k, 0.3, 0.36)}" transform="translate({40*(1 - ramp(k, 0.3, 0.38))} 0)"><text x="200" y="596" font-size="130" font-weight="800" fill="#2b2118">2007</text><text x="204" y="696" font-size="78" font-weight="600" fill="#5a4a3a">The first shop</text></g>
+    <g opacity="{ramp(k, 0.63, 0.69)}" transform="translate({40*(1 - ramp(k, 0.63, 0.71))} 0)"><text x="200" y="1042" font-size="130" font-weight="800" fill="#2b2118">2016</text><text x="204" y="1142" font-size="78" font-weight="600" fill="#5a4a3a">Forty people</text></g>
+    <g opacity="{ramp(k, 0.94, 0.99)}" transform="translate({40*(1 - ramp(k, 0.94, 1))} 0)"><text x="200" y="1478" font-size="130" font-weight="800" fill="#d1495b">Today</text><text x="204" y="1588" font-size="78" font-weight="600" fill="#5a4a3a">Still by hand</text></g>
+  </svg>
+</scene>
+
+= app-alerts | app | messages stack up on a locked phone until one of them matters
+<scene id="app-alerts" class="app-alerts" duration="4s">
+  <style>
+    .app-alerts { padding: 0px; background: linear-gradient(160deg, #2b3a67, #b56576) }
+    .app-alerts .clock { position: absolute; left: 0px; width: 100vw; top: 20fu; margin: 0px; text-align: center; font-weight: 700; font-size: 32fu; line-height: 1; letter-spacing: -0.04em; color: #ffffff }
+    .app-alerts .pile { position: absolute; left: calc(50vw - 44fu); width: 88fu; top: 66fu; display: flex; flex-direction: column; gap: 2.4fu }
+    [data-shape="square"] .app-alerts .clock, [data-shape="wide"] .app-alerts .clock { top: 7fu; font-size: 26fu }
+    [data-shape="square"] .app-alerts .pile, [data-shape="wide"] .app-alerts .pile { top: 39fu }
+    .app-alerts .card { display: flex; align-items: center; gap: 3fu; padding: 3fu 4fu; border-radius: 5fu; background: rgba(255,255,255,0.9); color: #1b1d26 }
+    .app-alerts svg { width: 13fu; height: 13fu; flex: none }
+    .app-alerts .from { margin: 0px; font-weight: 800; font-size: 7fu; line-height: 1.15; letter-spacing: -0.02em }
+    .app-alerts .says { margin: 0px; font-weight: 500; font-size: 7fu; line-height: 1.2 }
+    .app-alerts .last { background: var(--accent, #ffd23f); animation: drop 0.4s 1.7s both, pulse 0.7s 2.4s }
+  </style>
+  <h1 class="clock">6:42</h1>
+  <div class="pile">
+    <div class="card"><svg decorative viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#4d7cfe"/><path d="M24 34H76V68H24Z" fill="#fff"/></svg><div><p class="from">Mail</p><p class="says">41 new messages</p></div></div>
+    <div class="card" style="animation: drop 0.4s 0.5s both"><svg decorative viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#ff7a59"/><circle cx="50" cy="50" r="24" fill="#fff"/></svg><div><p class="from">Calendar</p><p class="says">Stand-up in 5 min</p></div></div>
+    <div class="card last"><svg decorative viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#1b1d26"/><path d="M50 74L26 50C16 38 34 24 50 40C66 24 84 38 74 50Z" fill="#ffd23f"/></svg><div><p class="from">Lena</p><p class="says">She said yes!</p></div></div>
+  </div>
+</scene>
+
+= app-search | app | somebody types a question, and the answer opens under the search field
+<scene id="app-search" class="app-search" duration="4.2s">
+  <style>
+    .app-search { padding: 0px; background: var(--paper, #eef1f8); color: #161a26 }
+    .app-search .all { position: absolute; left: calc(50vw - 45fu); width: 90fu; top: calc(50vh - 46fu); display: flex; flex-direction: column; gap: 4fu }
+    .app-search .field { display: flex; align-items: center; gap: 3fu; padding: 4fu 5fu; border-radius: 12fu; background: #ffffff; box-shadow: 0px 1.4fu 5fu rgba(30,40,80,0.16) }
+    .app-search svg { width: 9fu; height: 9fu; flex: none }
+    .app-search .typed { margin: 0px; font-weight: 600; font-size: 7.6fu; line-height: 1.2; white-space: nowrap }
+    .app-search .answer { padding: 6fu; border-radius: 6fu; background: var(--accent, #3b28cc); color: var(--on, #ffffff) }
+    .app-search .answer h1 { margin: 0px; white-space: nowrap; font-weight: 800; font-size: 20fu; line-height: 1; letter-spacing: -0.045em }
+    .app-search .answer p { margin: 2fu 0px 0px 0px; font-weight: 600; font-size: 7.4fu; line-height: 1.2 }
+  </style>
+  <div class="all">
+    <div class="field"><svg decorative viewBox="0 0 100 100"><circle cx="42" cy="42" r="28" fill="none" stroke="#161a26" stroke-width="11"/><path d="M63 63L88 88" stroke="#161a26" stroke-width="12" stroke-linecap="round"/></svg><p class="typed" split="letters" stagger="0.05s" style="animation: fade 0.03s -0.3s both">When is low tide?</p></div>
+    <div class="answer" at="1.5s" style="animation: rise 0.5s"><h1>4:18 pm</h1><p>Open until sunset</p></div>
+  </div>
+</scene>
+
+= app-switch | app | a finger flips a switch and the whole picture turns from day to night
+<scene id="app-switch" class="app-switch" duration="3.8s">
+  <style>
+    .app-switch { padding: 0px; background: #ffe8b0 }
+    .app-switch .stage { position: absolute; left: 0px; top: 0px; width: 100vw; height: 100vh }
+    .app-switch .night { background: #151a3c; animation: app-switch-opens 0.7s 1.5s both }
+    @keyframes app-switch-opens { from { clip-path: circle(0fu at 50% 64%) } to { clip-path: circle(190fu at 50% 64%) } }
+    .app-switch h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 34fu); margin: 0px; text-align: center; white-space: nowrap; font-weight: 800; font-size: 18fu; line-height: 1; letter-spacing: -0.045em }
+    [data-shape="square"] .app-switch h1 { font-size: 27fu; top: calc(50vh - 42fu) }
+    [data-shape="wide"] .app-switch h1 { font-size: 34fu; top: calc(50vh - 46fu) }
+    .app-switch .day h1 { color: #4a2e00 } .app-switch .night h1 { color: #ffffff }
+    .app-switch .knob { position: absolute; left: calc(50vw - 30fu); top: calc(64vh - 16fu); width: 60fu; height: 32fu }
+  </style>
+  <div class="stage day"><h1 until="1.7s">Too bright</h1></div>
+  <div class="stage night"><h1 at="1.7s" style="animation: fade 0.2s">Just right</h1></div>
+  <svg class="knob" decorative viewBox="0 0 600 320">
+    <let k="ramp(t, 1.25, 1.6)"/>
+    <rect x="10" y="10" width="580" height="300" rx="150" fill="#d9b25a"/><rect x="10" y="10" width="580" height="300" rx="150" fill="#6f7bff" opacity="{k}"/>
+    <circle cx="{160 + 280*k}" cy="160" r="122" fill="#ffffff"/>
+    <circle cx="{120 + 400*k}" cy="{230 + 260*(1 - ramp(t, 0.6, 1.2)) + 200*ramp(t, 1.8, 2.3)}" r="44" fill="#20222c" opacity="{0.55*(1 - ramp(t, 1.9, 2.2))}"/>
+  </svg>
+</scene>
+
+= app-terminal | app | a command is typed, the lines run, and a green tick ends it
+<scene id="app-terminal" class="app-terminal" duration="4.2s">
+  <style>
+    .app-terminal { padding: 0px; background: var(--accent, #ff8552) }
+    .app-terminal .window { position: absolute; left: calc(50vw - 45fu); width: 90fu; top: calc(50vh - 50fu); height: 100fu; border-radius: 4fu; overflow: hidden; background: #14161c; color: #eaf0ee; box-shadow: 0px 3fu 9fu rgba(60,20,0,0.35); font-family: "JetBrains Mono" }
+    [data-shape="wide"] .app-terminal .window { left: calc(50vw - 78fu); width: 156fu }
+    .app-terminal .head { position: absolute; left: 0px; top: 0px; width: 100%; height: 11fu; background: #262a33 }
+    .app-terminal .head svg { position: absolute; left: 4fu; top: 3.5fu; width: 18fu; height: 4fu }
+    .app-terminal .text { position: absolute; left: 6fu; right: 5fu; top: 17fu; display: flex; flex-direction: column; gap: 2.6fu }
+    .app-terminal p { margin: 0px; font-size: 7.1fu; line-height: 1.25; white-space: nowrap }
+    .app-terminal .done { color: #6ff2a0; font-weight: 700; font-size: 11.6fu }
+  </style>
+  <div class="window">
+    <div class="head" decorative><svg viewBox="0 0 180 40"><circle cx="20" cy="20" r="18" fill="#ff5f57"/><circle cx="76" cy="20" r="18" fill="#febc2e"/><circle cx="132" cy="20" r="18" fill="#28c840"/></svg></div>
+    <div class="text">
+      <p split="letters" stagger="0.05s" style="animation: fade 0.03s -0.2s both">$ ship it</p>
+      <p at="1s">building 214 files</p>
+      <p at="1.5s">testing 1,347</p>
+      <p at="2s">sending it out</p>
+      <p class="done" at="2.6s" style="animation: slam 0.3s">live in 9 s</p>
+    </div>
+  </div>
+</scene>
+
+= app-upload | app | a file goes up, the bar fills, and the card turns into a link to share
+<scene id="app-upload" class="app-upload" duration="4s">
+  <style>
+    .app-upload { padding: 0px; background: var(--ground, #e6f4ea) }
+    .app-upload svg { position: absolute; left: calc(50vw - 46fu); top: calc(50vh - 46fu); width: 92fu; height: 92fu }
+    [data-shape="square"] .app-upload svg, [data-shape="wide"] .app-upload svg { left: calc(50vw - 62fu); top: calc(50vh - 62fu); width: 124fu; height: 124fu }
+  </style>
+  <svg viewBox="0 0 920 920">
+    <let k="ramp(t, 0.2, 2.2)" ok="ramp(t, 2.3, 2.7)"/>
+    <rect x="20" y="80" width="880" height="760" rx="70" fill="#ffffff"/>
+    <g transform="translate(460 {300 - 24*sin(t*3)*(1 - ok)}) scale({1 + 0.12*ok})"><path d="M-110 -140H50L110 -80V140H-110Z" fill="#1f7a4d"/><path d="M50 -140V-80H110Z" fill="#a9dfc0"/><path d="M0 74V-34M-46 8L0 -38L46 8" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" opacity="{1 - ok}"/><path d="M-52 20L-14 58L56 -26" fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" opacity="{ok}"/></g>
+    <g opacity="{1 - ramp(t, 2.2, 2.4)}"><rect x="110" y="560" width="700" height="52" rx="26" fill="#d6e9dc"/><rect x="110" y="560" width="{52 + 648*k}" height="52" rx="26" fill="#1f7a4d"/><text x="460" y="740" text-anchor="middle" font-size="96" font-weight="800" fill="#123d29">{round(100*k)}%</text></g>
+    <g opacity="{ramp(t, 2.45, 2.7)}"><rect x="110" y="570" width="700" height="170" rx="85" fill="#1f7a4d"/><text x="460" y="684" text-anchor="middle" font-size="84" font-weight="800" fill="#ffffff">Copy the link</text></g>
+  </svg>
+</scene>
+
+= app-post | app | a post in a feed: a picture, a like that bursts, and the count climbs
+<scene id="app-post" class="app-post" duration="4s">
+  <style>
+    .app-post { padding: 0px; background: var(--ground, #ece7fb) }
+    .app-post svg { position: absolute; left: calc(50vw - 45fu); top: calc(50vh - 62fu); width: 90fu; height: 124fu }
+    [data-shape="square"] .app-post svg, [data-shape="wide"] .app-post svg { left: calc(50vw - 49fu); top: calc(50vh - 68fu); width: 98fu; height: 136fu }
+  </style>
+  <svg viewBox="0 0 900 1240">
+    <defs><clipPath id="app-post-cut"><rect x="50" y="210" width="800" height="760" rx="40"/></clipPath></defs>
+    <let hit="ramp(t, 1.3, 1.5)" big="ramp(t, 1.3, 1.6) - ramp(t, 2.0, 2.3)"/>
+    <rect width="900" height="1240" rx="70" fill="#ffffff"/>
+    <circle cx="120" cy="116" r="58" fill="#ff8a5c"/><text x="210" y="142" font-size="76" font-weight="800" fill="#201a33">nora.paints</text>
+    <g clip-path="url(#app-post-cut)"><rect x="50" y="210" width="800" height="760" fill="#ffd9a0"/><circle cx="{610 + 10*t}" cy="430" r="130" fill="#ff6f4e"/><path d="M50 760Q250 {560 + 14*sin(t)} 450 740T850 700V970H50Z" fill="#3d7a8c"/><path d="M50 860Q300 {720 + 14*sin(t + 1)} 520 840T850 820V970H50Z" fill="#1f4d63"/></g>
+    <g transform="translate(450 590) scale({0.001 + 2.6*big})"><path d="M0 60L-66 -8C-96 -54 -36 -92 0 -46C36 -92 96 -54 66 -8Z" fill="#ffffff"/></g>
+    <g transform="translate(120 1106) scale({0.86 + 0.24*hit})"><path d="M0 60L-66 -8C-96 -54 -36 -92 0 -46C36 -92 96 -54 66 -8Z" fill="#cfc8e0"/><path d="M0 60L-66 -8C-96 -54 -36 -92 0 -46C36 -92 96 -54 66 -8Z" fill="#f0325a" opacity="{hit}"/></g>
+    <text x="230" y="1136" font-size="100" font-weight="800" fill="#201a33">{round(1204 + 1893*ramp(t, 1.4, 3.6))}</text>
+  </svg>
+</scene>
+
+= change-stripes | change | two scenes: coloured stripes close over the first and run off the second
+<scene id="stripes-from" class="change-stripes" duration="2s" style="background: #dfe9e2; color: #17251c">
+  <style>
+    .change-stripes h1 { margin: 0px; font-weight: 800; font-size: 24fu; line-height: 1; letter-spacing: -0.045em }
+    [data-shape="wide"] .change-stripes h1 { font-size: 40fu }
+    .change-stripes .bar { position: absolute; left: 0px; width: 100vw; height: 25.5vh }
+    .change-stripes .shut { animation: stripe-in 0.4s cubic-bezier(0.6, 0, 0.2, 1) both }
+    .change-stripes .leave { animation: stripe-out 0.45s cubic-bezier(0.7, 0, 0.3, 1) both }
+    @keyframes stripe-in { from { transform: translateX(-101vw) } to { transform: translateX(0vw) } }
+    @keyframes stripe-out { from { transform: translateX(0vw) } to { transform: translateX(101vw) } }
+  </style>
+  <h1>Before</h1>
+  <div class="bar shut" decorative style="top: 0vh; background: #ff5a36; animation-delay: 1.35s"></div>
+  <div class="bar shut" decorative style="top: 25vh; background: #ffd23f; animation-delay: 1.42s"></div>
+  <div class="bar shut" decorative style="top: 50vh; background: #2ec4b6; animation-delay: 1.49s"></div>
+  <div class="bar shut" decorative style="top: 75vh; background: #16181d; animation-delay: 1.56s"></div>
+</scene>
+<scene id="stripes-to" class="change-stripes" duration="2s" style="background: #f6d9c4; color: #40200c">
+  <h1>After</h1>
+  <div class="bar leave" decorative style="top: 0vh; background: #ff5a36"></div>
+  <div class="bar leave" decorative style="top: 25vh; background: #ffd23f; animation-delay: 0.07s"></div>
+  <div class="bar leave" decorative style="top: 50vh; background: #2ec4b6; animation-delay: 0.14s"></div>
+  <div class="bar leave" decorative style="top: 75vh; background: #16181d; animation-delay: 0.21s"></div>
+</scene>
+
+= change-shutter | change | two scenes: two halves slam shut on the first and open on the second
+<scene id="shutter-from" class="change-shutter" duration="2s" style="background: #f4ead5; color: #33261a">
+  <style>
+    .change-shutter h1 { margin: 0px; font-weight: 800; font-size: 24fu; line-height: 1; letter-spacing: -0.045em }
+    [data-shape="wide"] .change-shutter h1 { font-size: 40fu }
+    .change-shutter .top, .change-shutter .low { position: absolute; left: 0px; width: 100vw; height: 50.2vh }
+    .change-shutter .top { top: 0px; background: var(--accent, #16181d); border-bottom: 1.6fu solid #ffd23f; box-sizing: border-box } .change-shutter .low { bottom: 0px; background: var(--second, #2b303b) }
+    @keyframes shut-top { from { transform: translateY(-51vh) } to { transform: translateY(0vh) } }
+    @keyframes shut-low { from { transform: translateY(51vh) } to { transform: translateY(0vh) } }
+    @keyframes open-top { from { transform: translateY(0vh) } to { transform: translateY(-51vh) } }
+    @keyframes open-low { from { transform: translateY(0vh) } to { transform: translateY(51vh) } }
+  </style>
+  <h1>Closed</h1>
+  <div class="top" decorative style="animation: shut-top 0.3s 1.62s cubic-bezier(0.7, 0, 1, 1) both"></div>
+  <div class="low" decorative style="animation: shut-low 0.3s 1.62s cubic-bezier(0.7, 0, 1, 1) both"></div>
+</scene>
+<scene id="shutter-to" class="change-shutter" duration="2s" style="background: #ff7f51; color: #2b0d02">
+  <h1>Open</h1>
+  <div class="top" decorative style="animation: open-top 0.45s cubic-bezier(0.2, 0, 0, 1) both"></div>
+  <div class="low" decorative style="animation: open-low 0.45s cubic-bezier(0.2, 0, 0, 1) both"></div>
+</scene>
+
+= change-word | change | one word on a full colour between two parts of a film: a breath; the next scene should enter with "push up 0.4s" too
+<scene id="change-word" class="change-word" duration="1.4s" enter="push up 0.4s">
+  <style>
+    .change-word { padding: 0px; background: var(--accent, #2b2bff); color: var(--on, #ffffff) }
+    .change-word h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 17fu); margin: 0px; text-align: center; font-weight: 800; font-size: 34fu; line-height: 1; letter-spacing: -0.05em; animation: swell-word 1.4s linear both }
+    [data-shape="wide"] .change-word h1 { font-size: 60fu; top: calc(50vh - 30fu) }
+    @keyframes swell-word { from { transform: scale(0.94) } to { transform: scale(1.06) } }
+  </style>
+  <h1>Then</h1>
+</scene>
+
+= end-button | end | the offer in one line, and a finger presses the button
+<scene id="end-button" class="end-button" duration="3.8s">
+  <style>
+    .end-button { padding: 0px; background: var(--paper, #fff3e2); color: var(--ink, #2a1608) }
+    .end-button h1 { position: absolute; left: 6fu; width: calc(100vw - 12fu); top: calc(50vh - 50fu); margin: 0px; text-align: center; font-weight: 800; font-size: 20fu; line-height: 1; letter-spacing: -0.045em }
+    [data-shape="wide"] .end-button h1 { font-size: 27fu }
+    .end-button .press { position: absolute; left: calc(50vw - 38fu); top: calc(50vh + 10fu); width: 76fu; height: 24fu; border-radius: 12fu; background: var(--accent, #d62828); color: var(--on, #ffffff); animation: pressed 0.4s 1.5s }
+    .end-button .press p { position: absolute; left: 0px; width: 100%; top: 6.6fu; margin: 0px; text-align: center; font-weight: 800; font-size: 9.4fu; line-height: 1.15 }
+    @keyframes pressed { 0% { transform: scale(1) } 40% { transform: scale(0.92) } 100% { transform: scale(1) } }
+    .end-button svg { position: absolute; left: calc(50vw - 40fu); top: calc(50vh - 18fu); width: 80fu; height: 80fu }
+  </style>
+  <h1 split="words" stagger="0.06s">First box is on us</h1>
+  <div class="press"><p>Try it free</p></div>
+  <svg decorative viewBox="0 0 800 800"><let k="ramp(t, 0.7, 1.4)" ring="ramp(t, 1.6, 2.2)"/><circle cx="640" cy="440" r="{40 + 130*ring}" fill="none" stroke="#2a1608" stroke-width="{0.1 + 14*(1 - ring)}" opacity="{(1 - ring)*ramp(t, 1.58, 1.62)}"/><g transform="translate({640 + 120*(1 - k)} {440 + 420*(1 - k) + 5*sin(t*3)*k})"><path d="M0 0L0 150L38 116L64 176L92 164L66 106L116 102Z" fill="#2a1608" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/></g></svg>
+</scene>
+
+= end-card | end | a visiting card lands on the table: name, trade, phone, address
+<scene id="end-card" class="end-card" duration="3.8s" camera="1.04">
+  <style>
+    .end-card { padding: 0px; background: linear-gradient(150deg, #365f54, #213f38) }
+    .end-card .card { position: absolute; left: calc(50vw - 43fu); top: calc(50vh - 30fu); width: 86fu; height: 60fu; border-radius: 2fu; background: #f8f3e6; color: #21332d; box-shadow: 0px 4fu 9fu rgba(0,0,0,0.4); animation: land 0.7s both }
+    [data-shape="square"] .end-card .card, [data-shape="wide"] .end-card .card { scale: 1.45 }
+    @keyframes land { from { transform: translateY(-14fu) rotate(-6deg) scale(1.1) } to { transform: translateY(0fu) rotate(-3deg) scale(1) } }
+    .end-card h1 { position: absolute; left: 7fu; top: 7fu; margin: 0px; white-space: nowrap; font-family: "Instrument Serif"; font-weight: 400; font-size: 12.5fu; line-height: 1; letter-spacing: -0.03em }
+    .end-card p { position: absolute; left: 7fu; margin: 0px; font-weight: 600; font-size: 7fu; line-height: 1.1 }
+    .end-card .rule { position: absolute; left: 7fu; right: 7fu; top: 35fu; height: 0.5fu; background: var(--accent, #c8553d); transform-origin: left center; animation: along 0.5s 0.6s both }
+    @keyframes along { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+  </style>
+  <div class="card">
+    <h1>Ferro &amp; Daughters</h1>
+    <p style="top: 22.5fu">Roofs and gutters</p>
+    <div class="rule" decorative></div>
+    <p style="top: 38fu">555 0142</p>
+    <p style="top: 49.5fu">9 Mill Lane, open Sat</p>
+  </div>
+</scene>
+
+= end-follow | end | the handle, and a button that turns from Follow to Following
+<scene id="end-follow" class="end-follow" duration="3.6s">
+  <style>
+    .end-follow { padding: 0px; background: var(--ground, #14121f); color: var(--ink-light, #ffffff) }
+    .end-follow .face { position: absolute; left: calc(50vw - 21fu); top: calc(50vh - 58fu); width: 42fu; height: 42fu; animation: pop 0.5s -0.2s }
+    .end-follow h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 9fu); margin: 0px; text-align: center; font-weight: 800; font-size: 13fu; line-height: 1.1; letter-spacing: -0.03em }
+    .end-follow .press { position: absolute; left: calc(50vw - 30fu); top: calc(50vh + 16fu); width: 60fu; height: 20fu; border-radius: 10fu; overflow: hidden; background: var(--accent, #8b7bff); color: #14121f; animation: squeeze 0.35s 1.5s }
+    .end-follow .after { position: absolute; left: 0px; top: 0px; width: 100%; height: 100%; background: #ffffff; animation: fills 0.35s 1.6s both }
+    .end-follow .press p { position: absolute; left: 0px; width: 100%; top: 5fu; margin: 0px; text-align: center; font-weight: 800; font-size: 8.4fu; line-height: 1.2 }
+    @keyframes squeeze { 0% { transform: scale(1) } 40% { transform: scale(0.92) } 100% { transform: scale(1) } }
+    @keyframes fills { from { clip-path: circle(0% at 50% 50%) } to { clip-path: circle(100% at 50% 50%) } }
+  </style>
+  <svg class="face" decorative viewBox="0 0 200 200"><defs><clipPath id="end-follow-cut"><circle cx="100" cy="100" r="88"/></clipPath></defs><circle cx="100" cy="100" r="98" fill="#8b7bff"/><circle cx="100" cy="100" r="88" fill="#ffd9a0"/><g clip-path="url(#end-follow-cut)"><path d="M20 200C24 150 60 134 100 134C140 134 176 150 180 200Z" fill="#e4572e"/><circle cx="100" cy="88" r="36" fill="#7a4a32"/><path d="M62 84C58 40 142 40 138 84C126 66 78 64 62 84Z" fill="#1f1612"/></g></svg>
+  <h1>@slowbakes</h1>
+  <div class="press"><p until="1.65s">Follow</p><div class="after"><p at="1.65s" style="animation: fade 0.1s">Following</p></div></div>
+</scene>
+
+= end-sign | end | a shop sign swings on its chains with the name and the hours
+<scene id="end-sign" class="end-sign" duration="3.8s">
+  <style>
+    .end-sign { padding: 0px; background: var(--ground, #f3c969) }
+    .end-sign svg { position: absolute; left: calc(50vw - 47fu); top: 0px; width: 94fu; height: 141fu }
+    [data-shape="wide"] .end-sign svg { left: calc(50vw - 49fu); width: 98fu; height: 147fu }
+  </style>
+  <svg viewBox="0 0 940 1410">
+    <let swing="3.4*exp(-t*0.7)*cos(t*3.4) + 0.7*sin(t*1.5)"/>
+    <g transform="rotate({swing} 470 -200)">
+      <path d="M200 -300V560M740 -300V560" stroke="#3b2a1a" stroke-width="16" stroke-dasharray="34 14"/>
+      <rect x="50" y="540" width="840" height="620" rx="50" fill="#1f4b43"/><rect x="82" y="572" width="776" height="556" rx="32" fill="none" stroke="#f3c969" stroke-width="8"/>
+      <circle cx="200" cy="600" r="16" fill="#f3c969"/><circle cx="740" cy="600" r="16" fill="#f3c969"/>
+      <text x="470" y="820" text-anchor="middle" font-size="188" font-weight="800" fill="#ffffff">Olive</text>
+      <text x="470" y="942" text-anchor="middle" font-size="84" font-weight="700" fill="#f3c969">Bread from 6</text>
+      <text x="470" y="1052" text-anchor="middle" font-size="76" font-weight="600" fill="#ffffff">12 Harbour Road</text>
+    </g>
+  </svg>
+</scene>
+
+= end-loop | end | the last word becomes the first one again: for a film that plays in a circle
+<scene id="end-loop" class="end-loop" duration="4s">
+  <style>
+    .end-loop { padding: 0px; background: var(--accent, #d7263d); color: var(--on, #ffffff) }
+    .end-loop svg { position: absolute; left: calc(50vw - 46fu); top: calc(50vh - 46fu); width: 92fu; height: 92fu }
+    [data-shape="square"] .end-loop svg, [data-shape="wide"] .end-loop svg { left: calc(50vw - 64fu); top: calc(50vh - 64fu); width: 128fu; height: 128fu }
+    .end-loop h1 { position: absolute; left: 0px; width: 100vw; top: calc(50vh - 15fu); margin: 0px; text-align: center; font-weight: 800; font-size: 16fu; line-height: 1; letter-spacing: -0.04em }
+    [data-shape="square"] .end-loop h1, [data-shape="wide"] .end-loop h1 { font-size: 23fu; top: calc(50vh - 23fu) }
+  </style>
+  <svg decorative viewBox="0 0 1000 1000"><g transform="rotate({90*t} 500 500)"><path d="M500 70A430 430 0 1 1 127.6 285" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round"/><path d="M40 330L130 270L190 366" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+  <h1>Wash it<br/>again</h1>
+</scene>
+
+= title-question | title | a question whose mark is the largest thing in the picture
+<scene id="title-question" class="title-question" duration="3.2s">
+  <style>
+    .title-question { padding: 0px; background: var(--ground, #0f3d3e); color: var(--ink-light, #ffffff) }
+    .title-question .mark { position: absolute; right: -4fu; bottom: -24fu; font-weight: 800; font-size: 150fu; line-height: 1; color: var(--accent, #ff9b54); transform-origin: 50% 90%; animation: nod 0.9s both }
+    @keyframes nod { 0% { transform: rotate(26deg) } 60% { transform: rotate(-5deg) } 100% { transform: rotate(6deg) } }
+    .title-question h1 { position: absolute; left: 7fu; top: 12fu; width: 86fu; margin: 0px; font-weight: 800; font-size: 17fu; line-height: 1; letter-spacing: -0.045em }
+    [data-shape="square"] .title-question h1 { width: 86fu; font-size: 20fu }
+    [data-shape="square"] .title-question .mark { font-size: 140fu; right: -8fu }
+    [data-shape="wide"] .title-question h1 { left: 14fu; top: 30fu; width: 150fu; font-size: 32fu }
+  </style>
+  <div class="mark" decorative>?</div>
+  <h1 split="words" stagger="0.07s" style="animation-delay: -0.2s">Why is it still so slow</h1>
+</scene>

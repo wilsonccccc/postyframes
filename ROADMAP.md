@@ -84,7 +84,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 
 The face check, words behind a person and the finished talking clip (above, under people on camera) are the first three of these. Clips that slow down and speed up are done.
 
-- ⏳ A much larger catalog of templates and ready-made scenes (titles, lower thirds, transitions, charts, endings), each checked and with its film
+- ✅ A much larger catalog of ready-made scenes: 47 titles, name bars, callouts, moving charts, app screens, transitions and endings, each checked in tall, square and wide, next to the 27 templates. `postyframes scene` lists them, `postyframes scene all title` prints a kind as one film
 - ⏳ A video player for websites: a film plays and can be changed live in a page, without rendering an MP4 first
 - ⏳ Render in the cloud: many films or long ones at the same time on rented machines, with the same result as on your own computer
 - ⏳ Open the timeline of another tool and turn it into a film

@@ -298,6 +298,54 @@ fn ready_made_scenes_fit_every_shape() {
 }
 
 #[test]
+fn every_piece_on_the_shelf_fits_every_shape() {
+    let d = temp("shelf");
+    let (_, list) = run(&["scene"]);
+    let names: Vec<&str> = list.lines().filter(|l| l.starts_with("    ")).flat_map(|l| l.trim().split(", ")).collect();
+    assert!(names.len() >= 37, "{names:?}");
+    let left = std::sync::Mutex::new(names.iter().flat_map(|n| ["1080x1920", "1080x1080", "1920x1080"].map(|s| (n.to_string(), s))).collect::<Vec<_>>());
+    let bad = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| loop {
+                let Some((name, size)) = left.lock().unwrap().pop() else { break };
+                let f = d.join(format!("{name}-{size}.html"));
+                std::fs::write(&f, run(&["scene", "all", &name]).1).unwrap();
+                let (code, text) = run(&["check", f.to_str().unwrap(), "--size", size]);
+                if code != 0 {
+                    bad.lock().unwrap().push(format!("{name} {size}\n{text}"));
+                }
+            });
+        }
+    });
+    let bad = bad.into_inner().unwrap();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
+    let (code, text) = run(&["scene", "transitions"]);
+    assert!(code == 0 && text.contains("change-shutter") && !text.contains("title-"), "{text}");
+    let (code, text) = run(&["scene", "needle"]);
+    assert!(code == 0 && text.contains("data-gauge") && !text.contains("data-race"), "{text}");
+    let (code, text) = run(&["scene", "data-gauge"]);
+    assert!(code == 0 && text.starts_with("<scene id=\"data-gauge\""), "{text}");
+    let d = temp("shelf-kind");
+    for kind in ["title", "name bar", "callout", "data", "app", "change", "end"] {
+        let f = d.join("all.html");
+        let (code, text) = run(&["scene", "all", kind]);
+        assert_eq!(code, 0, "{text}");
+        std::fs::write(&f, text).unwrap();
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{kind}\n{text}");
+    }
+    let (code, text) = run(&["scene", "submarine"]);
+    assert!(code != 0 && text.contains("there is no scene called \"submarine\""), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_video_clip_plays_and_must_be_long_enough() {
     let d = temp("clip");
     let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:d=1:r=30", "-pix_fmt", "yuv420p"]).arg(d.join("c.mp4")).status().unwrap();
