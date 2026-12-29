@@ -229,7 +229,7 @@ pub fn stand() -> Option<i32> {
 pub fn late() {
     static ONCE: Once = Once::new();
     let command = args().first().cloned().unwrap_or_default();
-    if watched() || ALONE.get().is_some() || std::env::var_os("PF_CHIP_TRIAL").is_some() || ["mcp", "preview", "serve", "part-here", "chip"].contains(&command.as_str()) {
+    if watched() || ALONE.get().is_some() || std::env::var_os("PF_CHIP_TRIAL").is_some() || ["mcp", "preview", "edit", "serve", "part-here", "chip"].contains(&command.as_str()) {
         return;
     }
     ONCE.call_once(|| {

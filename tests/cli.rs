@@ -897,7 +897,11 @@ impl Page {
     }
 
     fn open_with(film: &std::path::Path, env: &[(&str, &str)]) -> Page {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("preview").arg(film).envs(env.iter().copied()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        Page::start("preview", film, env)
+    }
+
+    fn start(command: &str, film: &std::path::Path, env: &[(&str, &str)]) -> Page {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_postyframes")).arg(command).arg(film).envs(env.iter().copied()).stdout(std::process::Stdio::piped()).spawn().unwrap();
         let mut line = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut line).unwrap();
         let port = line.split("127.0.0.1:").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap();
@@ -5060,7 +5064,7 @@ fn texts_over_mcp_name_tools_that_exist() {
             }
         }
         if ask["arguments"]["part"] == "work" {
-            for c in ["postyframes preview ", "postyframes tidy`"] {
+            for c in ["postyframes preview ", "postyframes edit ", "postyframes tidy`"] {
                 assert!(text.contains(&format!("in a terminal, `{c}")), "{c}{text}");
                 text = text.replace(c, "");
             }
@@ -18945,4 +18949,95 @@ fn music_stops_where_until_says() {
     assert!(["Silent 74%", "Silent 75%", "Silent 76%"].iter().any(|s| cut.contains(s) && !whole.contains(s)), "{whole}\n{cut}");
     let (code, bad) = film("until=\"0.5s\"");
     assert!(code != 0 && bad.contains("until lies before start"), "{bad}");
+}
+
+const EDITED: &str = r##"<film width="640" height="360" fps="30">
+  <style>film { background: #f4efe6; color: #20242c } h1 { position: absolute; left: 40px; top: 60px; margin: 0px; font-size: 60px } .card { position: absolute; left: 380px; top: 100px; width: 160px; height: 160px; background: #e0632f }</style>
+  <audio src="m.wav" start="0.5s" volume="0.3"/>
+  <scene id="open" duration="3s">
+    <h1 id="title" at="0.2s">Fresh bread</h1>
+    <p id="sub" at="1s" until="2.5s" style="position: absolute; left: 40px; top: 200px">Baked <b>while</b> you sleep</p>
+    <div class="card" at="beat 2"></div>
+  </scene>
+  <scene id="end" duration="2s"><h1>{{name | Harbor Bakery}}</h1></scene>
+</film>"##;
+
+#[test]
+fn a_person_moves_times_and_retypes_things_and_the_film_file_changes() {
+    use serde_json::json;
+    let d = temp("editor");
+    let f = d.join("f.html");
+    Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.8*sin(2*PI*90*t)*exp(-20*mod(t\\,0.5)):d=6"]).arg(d.join("m.wav")).output().unwrap();
+    std::fs::write(&f, EDITED.replace("beat 2", "0.4s")).unwrap();
+    let p = Page::start("edit", &f, &[]);
+    let text = || std::fs::read_to_string(&f).unwrap();
+    let map = || p.json("/timeline");
+    let m = map();
+    let item = |m: &serde_json::Value, name: &str| m["items"].as_array().unwrap().iter().chain(m["sounds"].as_array().unwrap()).chain(m["scenes"].as_array().unwrap()).find(|i| i["name"] == name || i["id"] == name).unwrap_or_else(|| panic!("{name}: {m}")).clone();
+    let title = item(&m, "Fresh bread");
+    assert!((title["from"].as_f64().unwrap() - 0.2).abs() < 0.01 && (title["to"].as_f64().unwrap() - 3.0).abs() < 0.1, "{title}");
+    assert!(title["size"] == 60.0 && title["color"] == "#20242c" && title["words"] == "Fresh bread", "{title}");
+    assert!(item(&m, "Baked while you sleep")["words"].is_null(), "{m}");
+    assert_eq!(item(&m, "Harbor Bakery")["value"], "name");
+    assert_eq!(item(&m, "m.wav")["from"], 0.5);
+    let change = |name: &str, mut body: serde_json::Value| {
+        let m = map();
+        body["of"] = m["of"].clone();
+        if !name.is_empty() {
+            body["tag"] = item(&m, name)["tag"].clone();
+        }
+        p.post("/edit", body)
+    };
+    let fine = |r: (u16, serde_json::Value)| assert_eq!(r.0, 200, "{}", r.1);
+    fine(change("Fresh bread", json!({"do": "slide", "by": 0.3})));
+    assert!(text().contains(r#"id="title" at="0.5s""#), "{}", text());
+    fine(change("Baked while you sleep", json!({"do": "slide", "by": 4})));
+    assert!(text().contains(r#"at="1.5s" until="3s""#), "kept inside the scene: {}", text());
+    fine(change("Baked while you sleep", json!({"do": "to", "to": 2.2})));
+    assert!(text().contains(r#"at="1.5s" until="2.2s""#), "{}", text());
+    fine(change("Fresh bread", json!({"do": "move", "x": 25, "y": -10})));
+    assert!(text().contains("left: 65px; top: 50px"), "{}", text());
+    fine(change("card", json!({"do": "size", "by": 1.5})));
+    assert!(text().contains("scale: 1.5"), "{}", text());
+    fine(change("Fresh bread", json!({"do": "size", "by": 0.5})));
+    assert!(text().contains("font-size: 30px"), "{}", text());
+    fine(change("Fresh bread", json!({"do": "words", "to": "Warm <b>\n{now}"})));
+    assert!(text().contains("Warm &lt;b&gt;<br/>&#123;now&#125;</h1>"), "{}", text());
+    assert_eq!(map()["items"][0]["words"], "Warm <b>\n{now}");
+    fine(change("Harbor Bakery", json!({"do": "value", "name": "name", "to": "Quay Bakery"})));
+    assert!(text().contains("{{name | Quay Bakery}}"), "{}", text());
+    fine(change("m.wav", json!({"do": "from", "by": 0.5})));
+    assert!(text().contains(r#"start="1s" volume="0.3" skip="0.5s""#), "{}", text());
+    fine(change("open", json!({"do": "long", "to": 4})));
+    fine(change("end", json!({"do": "order", "to": 0})));
+    assert!(text().find("id=\"end\"").unwrap() < text().find("id=\"open\" duration=\"4s\"").unwrap(), "{}", text());
+    fine(change("end", json!({"do": "add", "at": 0.5, "to": "Open at <7>"})));
+    assert!(text().contains(r#"<p id="words-1" at="0.5s""#) && text().contains("Open at &lt;7&gt;</p>"), "{}", text());
+    let before = text();
+    fine(change("Open at <7>", json!({"do": "remove"})));
+    assert!(!text().contains("words-1"), "{}", text());
+    fine(change("", json!({"do": "undo"})));
+    assert_eq!(text(), before);
+    std::fs::write(&f, before.replace("#f4efe6", "#ffeedd")).unwrap();
+    fine(change("", json!({"do": "undo"})));
+    assert!(!text().contains("words-1") && text().contains("#ffeedd"), "what an agent wrote meanwhile stays: {}", text());
+    fine(change("", json!({"do": "redo"})));
+    assert!(text().contains("words-1"), "{}", text());
+    let kept = text();
+    let (code, no) = p.post("/edit", json!({"do": "slide", "by": 1, "tag": 3, "of": "old"}));
+    assert!(code == 409 && no["error"].as_str().unwrap().contains("changed in the meantime"), "{no}");
+    let (code, no) = change("", json!({"do": "value", "name": "name", "to": "a\" onload=x <b>"}));
+    assert!(code == 422, "{no}");
+    let (code, no) = change("Baked while you sleep", json!({"do": "words", "to": "x"}));
+    assert!(code == 422 && no["error"].as_str().unwrap().contains("note for your agent"), "{no}");
+    assert_eq!(text(), kept);
+    std::fs::write(&f, EDITED).unwrap();
+    let (code, no) = change("card", json!({"do": "slide", "by": 0.2}));
+    assert!(code == 422 && no["error"].as_str().unwrap().contains("follows \"beat 2\""), "{no}");
+    let (code, _) = p.ask("POST", "/edit", &[("Origin", "http://evil.example"), ("X-PostyFrames-Token", &p.token), ("Content-Type", "application/json")], "{}");
+    assert_eq!(code, 403);
+    let (code, said) = run(&["back", f.to_str().unwrap()]);
+    assert!(code == 0 && said.contains("in the editor"), "{said}");
+    let plain = Page::open(&f);
+    assert_ne!(plain.post("/edit", json!({"do": "undo"})).0, 200);
 }

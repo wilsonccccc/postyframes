@@ -69,6 +69,13 @@ impl Base {
         Ok(Base { path: path.into(), size, src, film, found, trace: OnceCell::new() })
     }
 
+    pub fn bare(path: &Path, size: Size) -> Result<Base, String> {
+        let files = source::gather(path)?;
+        let (film, _) = build(&files, path, size)?;
+        let found = Found { list: vec![], extra: 0, quiet: vec![], moments: vec![], reads: vec![], covers: vec![], unread: None, fine: true, took: 0.0, sheet: None, line: String::new(), kept: vec![], aside: None };
+        Ok(Base { path: path.into(), size, src: Source::read(files), film, found, trace: OnceCell::new() })
+    }
+
     pub fn trace(&self) -> &Trace {
         self.trace.get_or_init(|| self.src.trace(&self.film, &self.path, self.size))
     }
@@ -516,7 +523,7 @@ fn scale(base: &Base, i: usize) -> f64 {
     node.and_then(|(s, n)| if let Is::Drawing(d) = &base.film.scenes[s].nodes[n].kind { let r = base.film.scenes[s].nodes[n].rect; Some((r.width() / d.view.width()).min(r.height() / d.view.height())) } else { None }).filter(|k| *k > 0.0).unwrap_or(1.0)
 }
 
-fn one(base: &Base, src: &Source, spec: &str) -> Result<(Vec<Patch>, Vec<usize>), String> {
+pub fn one(base: &Base, src: &Source, spec: &str) -> Result<(Vec<Patch>, Vec<usize>), String> {
     if let Some(rest) = spec.trim().strip_prefix('@') {
         let words: Vec<&str> = rest.split_whitespace().collect();
         let [frames, name, value] = words[..] else { return Err(format!("{spec}: write the keyframes, the property and its new lowest value, like \"@sink opacity 0.7\"")) };
@@ -846,7 +853,7 @@ fn stem(path: &Path) -> String {
     path.file_stem().map_or("film".into(), |s| s.to_string_lossy().to_string())
 }
 
-fn sum(files: &Files) -> String {
+pub fn sum(files: &Files) -> String {
     format!("{:016x}", film::hash(json!(files).to_string().as_bytes()))
 }
 
@@ -864,7 +871,7 @@ fn files_of(v: &Value) -> Option<Files> {
     v.as_array()?.iter().map(|p| Some((p[0].as_str()?.to_string(), p[1].as_str()?.to_string()))).collect()
 }
 
-fn write(path: &Path, now: &Files, next: &Files) -> Result<Vec<String>, String> {
+pub fn write(path: &Path, now: &Files, next: &Files) -> Result<Vec<String>, String> {
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut out = vec![];
     for (a, b) in now.iter().zip(next).filter(|(a, b)| a.1 != b.1) {
@@ -900,9 +907,7 @@ pub fn apply(path: &Path, size: Size, what: &[String], back: bool) -> Result<boo
         let files = files_of(&one["files"]).ok_or(format!("there is no try number {n} that worked"))?;
         (one["change"].as_str().unwrap_or("").to_string(), files)
     } else {
-        let src = Source::read(now.clone());
-        let (film, _) = build(&now, path, size)?;
-        let base = Base { path: path.into(), size, src, film, found: Found { list: vec![], extra: 0, quiet: vec![], moments: vec![], reads: vec![], covers: vec![], unread: None, fine: true, took: 0.0, sheet: None, line: String::new(), kept: vec![], aside: None }, trace: OnceCell::new() };
+        let base = Base::bare(path, size)?;
         let (files, _) = changed(&base, &spec)?;
         build(&files, path, size).map_err(|m| format!("not written, the film could no longer be read: {m}"))?;
         (spec, files)
@@ -926,6 +931,10 @@ pub fn apply(path: &Path, size: Size, what: &[String], back: bool) -> Result<boo
 
 const APPLIED: &str = "apply: ";
 const TAKEN: &str = "apply taken back";
+
+pub fn applied(label: &str) -> String {
+    format!("{APPLIED}{}", crate::tree::short(label, 90))
+}
 
 fn take_back(path: &Path, now: &Files, mut log: Log) -> Result<bool, String> {
     let mut open: Vec<(usize, String)> = vec![];
@@ -951,7 +960,7 @@ fn take_back(path: &Path, now: &Files, mut log: Log) -> Result<bool, String> {
     Ok(true)
 }
 
-fn undo(now: &Files, old: &Files, new: &Files) -> Option<Files> {
+pub fn undo(now: &Files, old: &Files, new: &Files) -> Option<Files> {
     let mut out = now.clone();
     for p in hunks(old, new) {
         let (text, was) = (&new[p.file].1, &old[p.file].1);

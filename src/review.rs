@@ -92,8 +92,19 @@ pub fn scene_at(film: &Film, t: f64) -> usize {
     film.scenes.iter().rposition(|s| t >= s.start - 1e-9).unwrap_or(0)
 }
 
+static ONE: Mutex<()> = Mutex::new(());
+
+pub fn facts(film: &Film, times: &[f64], hear: &mut dyn FnMut(f64, &draw::Fact)) {
+    for t in times {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        draw::TELL.store(true, Ordering::Relaxed);
+        let shot = draw::shot(film, *t);
+        draw::TELL.store(false, Ordering::Relaxed);
+        shot.facts.iter().for_each(|f| hear(*t, f));
+    }
+}
+
 pub fn spots(film: &Film, t: f64) -> Vec<Spot> {
-    static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     draw::TELL.store(true, Ordering::Relaxed);
     let shot = draw::shot(film, t);

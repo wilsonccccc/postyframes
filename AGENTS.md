@@ -71,6 +71,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `assets/things.txt`, `src/parts.rs` | flat objects; charts, phones and endings in one line |
 | `assets/shelf.txt`, `src/shelf.rs` | ready-made scenes by kind: titles, name bars, callouts, charts, app screens, changes, endings. A new one is text only: `= name | kind | when`, then its code |
 | `src/cutlist.rs`, `tests/cuts/` | timelines of other programs (`.otio`, `.fcpxml`, `.xml`, `.edl`) turned into a film |
+| `src/edit.rs`, `src/editor.html` | `postyframes edit`: the timeline and the page on which a person changes the film file; `src/preview.rs` serves it |
 | `src/draw.rs`, `src/vector.rs` | 2D drawing |
 | `src/formula.rs`, `src/script.rs` | formulas and JavaScript |
 | `src/page.js`, `src/canvas.js` | the page that libraries see: elements, timers, canvas. `script.rs` runs it once along film time and writes the changes into the film |

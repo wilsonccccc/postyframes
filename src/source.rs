@@ -246,6 +246,9 @@ impl Source {
 
     pub fn find(&self, who: &str) -> Vec<usize> {
         let who = who.trim();
+        if let Some(n) = who.strip_prefix("#tag:").and_then(|n| n.parse::<usize>().ok()) {
+            return (n < self.tags.len()).then_some(n).into_iter().collect();
+        }
         if let Some(said) = who.strip_prefix(['"', '\'']) {
             return self.speaking(said.trim_end_matches(['"', '\'']));
         }

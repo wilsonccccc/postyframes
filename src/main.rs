@@ -68,6 +68,7 @@ mod named;
 mod note;
 mod page;
 mod shelf;
+mod edit;
 mod cutlist;
 mod reach;
 mod cloud;
@@ -259,6 +260,8 @@ See
                                     that knows nothing. --answers a.json: what each is meant as, and what it was seen as. A hint
   preview film.html                 watch it in the browser while you edit. Stop, click a thing, type what should change.
                                     --state: the second and the chosen thing of the open page
+  edit    film.html                 for a person: move, resize, time and retype things in the browser, on a timeline. Each change is
+                                    written into the film file, with undo, while agents go on working on it
   review film.html                  what the person who watched wants changed. --done 3 --reason 'now 72 px' answers note 3,
                                     --not-done 3 --reason '...' too. --all shows the closed ones
 
@@ -1387,11 +1390,11 @@ fn run() -> Result<bool, String> {
     if ["render", "refresh", "embed", "pack", "part", "part-here", "join", "captions", "fetch"].contains(&command.as_str()) {
         voice::may_fetch();
     }
-    let whole = ["guide", "schema", "render", "embed", "codec", "mcp", "preview", "style", "scene", "serve", "part-here"];
+    let whole = ["guide", "schema", "render", "embed", "codec", "mcp", "preview", "edit", "style", "scene", "serve", "part-here"];
     if !whole.contains(&command.as_str()) && !std::env::args().any(|a| a == "--json") {
         fit::begin(fit::FINE, 1);
     }
-    if !["mcp", "preview", "serve", "part-here"].contains(&command.as_str()) {
+    if !["mcp", "preview", "edit", "serve", "part-here"].contains(&command.as_str()) {
         beat::now(format!("working on {command}"));
         beat::start();
     }
@@ -1640,8 +1643,8 @@ fn run() -> Result<bool, String> {
     if a.state {
         return watching::run(a.files.first().ok_or("which film? Give the .html file")?, a.json);
     }
-    if command == "preview" {
-        return preview::serve(a.files.first().ok_or("which film? Give the .html file")?, a.size);
+    if command == "preview" || command == "edit" {
+        return preview::serve(a.files.first().ok_or("which film? Give the .html file")?, a.size, command == "edit");
     }
     if command == "review" {
         return review::run(a.files.first().ok_or("which film? Give the .html file")?, a.size, a.close, a.reason.as_deref(), a.all, a.json);

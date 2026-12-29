@@ -28,6 +28,9 @@ struct State {
     token: String,
     nonce: String,
     pages: Pages,
+    edit: bool,
+    work: Mutex<crate::edit::Work>,
+    traced: Mutex<Option<(String, Arc<crate::source::Trace>)>>,
 }
 
 struct Loaded {
@@ -145,14 +148,31 @@ fn notes(state: &State) -> Arc<String> {
     told.as_ref().map(|t| t.1.clone()).unwrap_or_default()
 }
 
-fn things(f: &film::Film, a: &Ask) -> String {
+fn table(state: &State) -> Result<Value, String> {
+    let (v, trace) = crate::edit::table(&state.path, state.size)?;
+    *state.traced.lock().unwrap_or_else(|e| e.into_inner()) = Some((v["of"].as_str().unwrap_or("").into(), Arc::new(trace)));
+    Ok(v)
+}
+
+fn change(state: &State, s: &TcpStream, a: &Ask, r: &mut BufReader<&TcpStream>, host: &str) -> std::io::Result<()> {
+    let made = written(state, a, r, host, MOST, "this is too long").and_then(|v| {
+        let mut work = state.work.lock().unwrap_or_else(|e| e.into_inner());
+        crate::edit::change(&state.path, state.size, &v, &mut work)
+    });
+    match made {
+        Ok(v) => answer(s, 200, JSON, v.to_string().as_bytes()),
+        Err((c, m)) => no(s, c, &m),
+    }
+}
+
+fn things(f: &film::Film, a: &Ask, trace: Option<&crate::source::Trace>) -> String {
     let n = |k: &str| a.value(k).parse::<f64>().ok().filter(|v| v.is_finite());
     let all = review::spots(f, n("t").unwrap_or(0.0).clamp(0.0, f.dur - 0.001));
     let all = match (n("x"), n("y")) {
         (Some(x), Some(y)) => review::under(f, all, x, y),
         _ => all,
     };
-    json!(all.iter().map(|s| json!({"key": s.key, "name": s.human, "box": [s.rect.x0, s.rect.y0, s.rect.width(), s.rect.height()]})).collect::<Vec<_>>()).to_string()
+    json!(all.iter().map(|s| json!({"key": s.key, "name": s.human, "tag": trace.and_then(|t| { let (at, piece) = s.origin(); t.of(f, at, piece) }), "box": [s.rect.x0, s.rect.y0, s.rect.width(), s.rect.height()]})).collect::<Vec<_>>()).to_string()
 }
 
 fn meet(state: &State, s: &TcpStream, port: u16) -> std::io::Result<()> {
@@ -182,20 +202,31 @@ fn route(state: &State, s: &TcpStream, a: &Ask, r: &mut BufReader<&TcpStream>, p
     if a.path == "/here" {
         return here(state, s, a, r, &host);
     }
+    if a.path == "/edit" && state.edit {
+        return change(state, s, a, r, &host);
+    }
     if a.method != "GET" {
         return no(s, 405, "this is only read");
     }
     let q = |k: &str| a.value(k).parse::<f64>().ok().filter(|v| v.is_finite());
     match a.path.as_str() {
         "/" => {
-            let page = include_str!("preview.html").replace("PAGE_TOKEN", &state.token);
+            let page = if state.edit { include_str!("editor.html") } else { include_str!("preview.html") }.replace("PAGE_TOKEN", &state.token).replace("PAGE_NAME", &state.path.file_name().map_or(String::new(), |n| n.to_string_lossy().chars().filter(|c| !"\\'<>&\n".contains(*c)).collect()));
             let rules = format!("Content-Security-Policy: default-src 'none'; img-src 'self' blob:; media-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-{}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n", &state.nonce);
             answer_with(s, 200, "text/html; charset=utf-8", &rules, page.replace("PAGE_NONCE", &state.nonce).as_bytes())
         }
         "/info" => answer(s, 200, JSON, load(state).info.as_bytes()),
+        "/timeline" if state.edit => match table(state) {
+            Ok(v) => answer(s, 200, JSON, v.to_string().as_bytes()),
+            Err(m) => no(s, 422, &m),
+        },
+        "/favicon.ico" => answer(s, 200, "image/svg+xml", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#17181c"/><path d="M6 4.6v6.8L11.6 8z" fill="#fff"/></svg>"##),
         "/notes" => answer(s, 200, JSON, notes(state).as_bytes()),
         "/at" => match &load(state).film {
-            Some(f) => answer(s, 200, JSON, things(f, a).as_bytes()),
+            Some(f) => {
+                let trace = state.traced.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|t| t.1.clone());
+                answer(s, 200, JSON, things(f, a, trace.as_deref()).as_bytes())
+            },
             None => answer(s, 200, JSON, b"[]"),
         },
         "/frame" => {
@@ -234,10 +265,14 @@ fn route(state: &State, s: &TcpStream, a: &Ask, r: &mut BufReader<&TcpStream>, p
     }
 }
 
-pub fn serve(path: &str, size: Option<(u32, u32)>) -> Result<bool, String> {
+pub fn serve(path: &str, size: Option<(u32, u32)>, edit: bool) -> Result<bool, String> {
     let (listener, port) = watching::PORTS.into_iter().find_map(|p| TcpListener::bind(("127.0.0.1", p)).ok().map(|l| (l, p))).ok_or("no free port between 4700 and 4719")?;
-    let state = Arc::new(State { path: path.into(), size, seen: Mutex::new(None), told: Mutex::new(None), token: token(), nonce: token(), pages: Pages::default() });
-    println!("Open http://127.0.0.1:{port}  It updates when you save the film. What you type there for the film, `postyframes review {path}` tells. Stop with Ctrl+C");
+    let state = Arc::new(State { path: path.into(), size, seen: Mutex::new(None), told: Mutex::new(None), token: token(), nonce: token(), pages: Pages::default(), edit, work: Mutex::default(), traced: Mutex::new(None) });
+    if edit {
+        println!("Open http://127.0.0.1:{port}  Move, time and change things there: every change goes into {path}, with a way back (`postyframes back {path}`). Agents can work on the same file meanwhile. Stop with Ctrl+C");
+    } else {
+        println!("Open http://127.0.0.1:{port}  It updates when you save the film. What you type there for the film, `postyframes review {path}` tells. Stop with Ctrl+C");
+    }
     for s in listener.incoming().flatten() {
         let state = state.clone();
         std::thread::spawn(move || meet(&state, &s, port));
