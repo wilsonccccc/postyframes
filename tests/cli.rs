@@ -698,6 +698,77 @@ fn a_clip_with_a_clear_background_stands_over_the_words() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+fn footage(to: &std::path::Path, ground: &str, person: &str) {
+    let o = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("color=c={ground}:s=480x270:r=24000/1001:d=2"), "-f", "lavfi", "-i", "color=c=0xd02020:s=120x200:r=24000/1001:d=2", "-f", "lavfi", "-i", "sine=d=2", "-filter_complex", person, "-map", "[v]", "-map", "2:a", "-pix_fmt", "yuv420p"]).arg(to).output().unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn cutting_out_takes_no_other_program_and_says_what_is_missing() {
+    let d = temp("cutout-wrong");
+    let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
+    footage(&clip, "0x204080", "[0][1]overlay=x=100:y=70:shortest=1[v]");
+    let program = std::fs::read(env!("CARGO_BIN_EXE_postyframes")).unwrap();
+    assert!(!program.windows(9).any(|w| w == b"PF_CUTOUT"), "the released program must not know PF_CUTOUT");
+    let bare = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env("PF_CUTOUT", d.join("own")).env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
+        (o.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
+    };
+    let (code, text) = bare(&["cutout", clip.to_str().unwrap(), "-o", person.to_str().unwrap()]);
+    assert!(code != 0 && (text.contains("not available yet") || text.contains("`postyframes fetch cutout`")) && !text.contains("Downloading"), "{text}");
+    assert!(!d.join("store").exists());
+    let (code, text) = bare(&["fetch", "cutout"]);
+    assert!(code != 0 && (text.contains("not available yet") || text.contains("do not allow commercial use")), "{text}");
+    let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".webm")).collect();
+    assert!(left.is_empty(), "{left:?}");
+    let got = mcp(&d, &[serde_json::json!({"name": "cutout", "arguments": {}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "none.mp4", "out": "p.webm"}})]);
+    assert!(said(&got[0]).contains("fetch: true") && said(&got[1]).contains("none.mp4\" was not found"), "{got:?}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_model_is_in_no_package_of_ours() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap().replace('\r', "");
+    let release = read(".github/workflows/release.yml");
+    let mut packed: Vec<&str> = release.lines().filter_map(|l| l.trim().strip_prefix("mkdir pack && cp ").or_else(|| l.trim().strip_prefix("cp ")).or_else(|| l.trim().strip_prefix("Copy-Item "))).flat_map(|l| l.split(' ')).map(|w| w.trim_end_matches(',')).filter(|w| !w.starts_with("pack")).collect();
+    packed.sort();
+    packed.dedup();
+    let known = ["GUIDE.md", "LICENSE", "README.md", "licenses/THIRD-PARTY.txt", "matrix.also", "matrix.target", "target/${{", "target/wasm32-unknown-unknown/release/postyframes_web.wasm", "}}/release/postyframes", "}}/release/postyframes.exe"];
+    assert!(!packed.is_empty() && packed.iter().all(|w| known.contains(w)), "a release packs something new, look that no model is in it: {packed:?}");
+    for p in [".github/workflows/release.yml", ".github/workflows/npm.yml", "npm/fill.mjs", "npm/platforms.json", "npm/postyframes/package.json", "tools/release-check.sh", "Dockerfile", "install.sh"] {
+        let text = read(p).to_ascii_lowercase();
+        assert!(![".onnx", ".tflite", "longpipe", "huggingface.co/longpipe"].iter().any(|w| text.contains(w)), "{p} names a model");
+    }
+    let release = read(".github/workflows/cutout.yml").replace("no-model.onnx", "");
+    assert!(![".onnx", "longpipe", "huggingface"].iter().any(|w| release.to_ascii_lowercase().contains(w)), "cutout.yml brings a model into its release");
+    let mut folders = vec![root.clone()];
+    while let Some(d) = folders.pop() {
+        for f in std::fs::read_dir(d).unwrap().flatten().map(|f| f.path()) {
+            let name = f.file_name().unwrap().to_string_lossy().to_ascii_lowercase();
+            if f.is_dir() && !["target", ".git", ".postyframes"].contains(&name.as_str()) {
+                folders.push(f);
+            } else {
+                assert!(![".onnx", ".tflite"].iter().any(|e| name.ends_with(e)), "a model lies in the repository: {}", f.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn the_cutout_workflows_are_fixed_to_what_was_read() {
+    let read = |p: &str| std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(p)).unwrap().replace('\r', "");
+    let release = read(".github/workflows/cutout.yml");
+    let pinned = |text: &str| text.lines().filter_map(|l| l.split_once("uses: ")).all(|(_, a)| a.split_once('@').is_some_and(|(_, sha)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())));
+    assert!(release.contains("uses: ") && pinned(&release), "an action in cutout.yml is not fixed to a commit");
+    assert!(release.split("rust:").skip(1).all(|t| t.split_whitespace().next().is_some_and(|i| i.contains("@sha256:"))), "the image is not fixed by its digest");
+    let draft = release.split_once("\n  draft:\n").unwrap().1;
+    assert!(draft.contains("environment: cutout\n") && release.matches("contents: write").count() == 1 && draft.contains("contents: write"), "{draft}");
+    let test = read(".github/workflows/test.yml");
+    let job = test.split_once("\n  cutout:\n").expect("test.yml does not test cutout/").1.split("\n  test:\n").next().unwrap();
+    assert!(["git diff --quiet", "-- cutout", "tools/licences.py cutout --check", "--manifest-path cutout/Cargo.toml"].iter().all(|w| job.contains(w)) && pinned(job), "{job}");
+}
+
 #[test]
 fn machines_can_share_a_film() {
     let d = temp("share");
@@ -9997,7 +10068,7 @@ fn an_attribute_that_does_nothing_is_named_with_the_right_one() {
     let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     assert!(o.status.success() && film.exists() && said.contains("warning no-effect [line 2] transition= on <scene> does nothing"), "{said}");
     for (body, told) in [
-        ("<h1 matte=\"person\">Hello there</h1>", "matte= on <h1> does nothing: PostyFrames cannot cut a person"),
+        ("<h1 matte=\"person\">Hello there</h1>", "matte= on <h1> does nothing: a film does not cut anything out itself. For a person in a clip: `postyframes cutout clip.mp4 -o person.webm`"),
         ("<h1 banana=\"1\">Hello there</h1>", "banana= on <h1> does nothing"),
         ("<h1 volume=\"1\">Hello there</h1>", "volume= on <h1> does nothing without sound="),
         ("<h1 in=\"pop\" at=\"0.5s\">Hello there</h1>", "in= on <h1> does nothing. Write style=\"animation: pop 0.5s both\""),
