@@ -2,7 +2,9 @@
 
 **Your AI agent writes one HTML file. You get a film.**
 
-[![A soup film beside the HTML file it is made from: one price in the file changes, and the film changes. Then a planet on the sea, a film title, a chart and a ferry, each made from one HTML file](examples/launch/launch.webp)](https://postyframes.inposty.com/films)
+[![A soup film beside the HTML file it is made from: one price in the file changes, and the film changes. Then a planet on the sea, a chart, a ferry and more, each made from one HTML file](examples/launch/launch.webp)](https://postyframes.inposty.com)
+
+The soup is [the whole file, 29 lines](examples/launch/soup.html). [Watch it with sound](https://postyframes.inposty.com).
 
 PostyFrames turns an HTML file into an `.mp4` on your own computer, without a browser or an account. Social clips, product films, explainers, moving charts and 3D scenes, with voice, music and captions.
 
@@ -18,11 +20,19 @@ Or start from a [finished film](https://postyframes.inposty.com/templates) and c
 |---|---|
 | **Keep the command** | `npm install -g postyframes` |
 | **Without Node** (macOS, Linux) | `curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh \| sh` |
+
+<details>
+<summary><b>Claude Code, Codex, Gemini CLI, Antigravity and other MCP clients</b></summary>
+
+| | |
+|---|---|
 | **Claude Code**, after the `curl` line | `claude plugin marketplace add xhusnain/postyframes && claude plugin install postyframes@postyframes` |
 | **Codex**, after the `curl` line | `codex plugin marketplace add xhusnain/postyframes`, then `codex plugin add postyframes@postyframes` |
 | **Gemini CLI**, after the `curl` line | `gemini extensions install https://github.com/xhusnain/postyframes` |
 | **Antigravity**, after the `curl` line | `git clone https://github.com/xhusnain/postyframes`, then `agy plugin install ./postyframes` |
 | **Any other MCP client** | command `npx`, arguments `-y postyframes mcp` |
+
+</details>
 
 More: [Install](#install), and [what was tested](#in-other-coding-agents).
 
