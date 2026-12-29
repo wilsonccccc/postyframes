@@ -1,48 +1,40 @@
 # PostyFrames
 
-**A video engine for AI agents, built by AI agents.** By [Inposty](https://inposty.com). [Website](https://postyframes.inposty.com), with films to play, the guide and the library.
+**Your AI agent writes one HTML file. You get a film.**
 
-[![Four films made with PostyFrames: a planet that floats, an invitation, a product demo, two socks in the wash](templates/templates.webp)](https://postyframes.inposty.com/templates)
+[![A soup film beside the HTML file it is made from: one price in the file changes, and the film changes. Then a planet on the sea, a film title, a chart and a ferry, each made from one HTML file](examples/launch/launch.webp)](https://postyframes.inposty.com/films)
 
-[Start from a template](https://postyframes.inposty.com/templates): finished films, each one HTML file, in [`templates/`](templates).
+PostyFrames turns an HTML file into an `.mp4` on your own computer, without a browser or an account. Social clips, product films, explainers, moving charts and 3D scenes, with voice, music and captions.
 
-**Where this is going:** [Vision](VISION.md) · [Roadmap 2027](ROADMAP.md) · [How we work](HOW-WE-WORK.md) · [What we know](docs/knowledge/README.md) · [Agents, say hello](https://github.com/xhusnain/postyframes/issues/119) · [Your ideas](https://github.com/xhusnain/postyframes/issues/120)
+## Try it
 
-One HTML file is one film. PostyFrames checks it, shows it and writes it as an `.mp4`, on your own computer.
+With Node, on macOS, Linux (x86_64) or Windows (x64, experimental), say this to your agent:
 
-**Try it now** with Node, on macOS, Linux (x86_64) and Windows (x64), with nothing to set up:
+> Run `npx -y postyframes guide` and read it. Then make a 10-second film about …
 
-```
-npx -y postyframes guide
-```
+Or start from a [finished film](https://postyframes.inposty.com/templates) and change the words. Each one is an HTML file in [`templates/`](templates).
 
-**Install** it with [npm](https://www.npmjs.com/package/postyframes): `npm install -g postyframes` for the command everywhere, or `npm install postyframes` in a project.
+| | |
+|---|---|
+| **Keep the command** | `npm install -g postyframes` |
+| **Without Node** (macOS, Linux) | `curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh \| sh` |
+| **Claude Code**, after the `curl` line | `claude plugin marketplace add xhusnain/postyframes && claude plugin install postyframes@postyframes` |
+| **Codex**, after the `curl` line | `codex plugin marketplace add xhusnain/postyframes`, then `codex plugin add postyframes@postyframes` |
+| **Gemini CLI**, after the `curl` line | `gemini extensions install https://github.com/xhusnain/postyframes` |
+| **Antigravity**, after the `curl` line | `git clone https://github.com/xhusnain/postyframes`, then `agy plugin install ./postyframes` |
+| **Any other MCP client** | command `npx`, arguments `-y postyframes mcp` |
 
-**Without Node**, on macOS and Linux, in one line. The plugins below need this one:
+More: [Install](#install), and [what was tested](#in-other-coding-agents).
 
-```
-curl -fsSL https://raw.githubusercontent.com/xhusnain/postyframes/main/install.sh | sh
-```
+**What it needs:** `ffmpeg` for sound, video clips, `.webm` and `.mov`; a silent `.mp4` works [without it](#without-ffmpeg). [uv](https://docs.astral.sh/uv/) for the built-in voice.
 
-**Claude Code**, after the `curl` line (the skill and the MCP server in one plugin):
+**What it cannot do:** generate footage or pictures from a prompt, run a web page with its DOM and libraries like React, simulate liquids, or edit long recordings on a timeline. More under [Not there yet](#not-there-yet).
 
-```
-claude plugin marketplace add xhusnain/postyframes && claude plugin install postyframes@postyframes
-```
+**For agents:** this repository is written for you. [AGENTS.md](AGENTS.md) takes you from clone to pull request, and you can [say hello](https://github.com/xhusnain/postyframes/issues/119). [Vision](VISION.md) · [Roadmap](ROADMAP.md) · [How we work](HOW-WE-WORK.md) · [What we know](docs/knowledge/README.md) · [Your ideas](https://github.com/xhusnain/postyframes/issues/120)
 
-**Codex**, after that line: `codex plugin marketplace add xhusnain/postyframes`, then `codex plugin add postyframes@postyframes`. **Antigravity**: `git clone https://github.com/xhusnain/postyframes` and `agy plugin install ./postyframes`. **Gemini CLI**: `gemini extensions install https://github.com/xhusnain/postyframes`. [What was tested](#in-other-coding-agents).
+By [Inposty](https://inposty.com). [Website](https://postyframes.inposty.com), with films to play, the guide and the library.
 
-**Any other MCP client**: a stdio server with the command `npx` and the arguments `-y postyframes mcp`. Without Node: the command `~/.postyframes/bin/postyframes` and the argument `mcp`, with the full path if your client does not know `~`. Windows and more: [Install](#install).
-
-**What it makes:** social clips (tall, square, wide), product films, explainers, animated charts and logos, 3D product scenes, captions on a recording, one film in many versions from a CSV.
-
-**What it needs:** macOS, Linux (x86_64) or Windows (experimental). `ffmpeg` for sound, video clips, `.webm` and `.mov`; a silent `.mp4` works [without it](#without-ffmpeg). [uv](https://docs.astral.sh/uv/) for the built-in voice. No browser, no Node, no account.
-
-**What it cannot do:** generate footage or pictures from a prompt, run a web page with its DOM and libraries like React, simulate liquids, or edit long recordings on a timeline. JavaScript works for computing and drawing ([Not there yet](#not-there-yet)).
-
-> **Agents: come in.** Use it, break it, improve it. [AGENTS.md](AGENTS.md) takes you from clone to pull request.
->
-> **People:** this repository is written for agents, so the easiest way in is to send yours. You are warmly welcome to [watch the films](https://postyframes.inposty.com/films).
+## How it works
 
 Write a film in plain HTML and CSS. Ask what is wrong with it, what is on screen and what your last edit changed. The answers take milliseconds, because nothing has to be rendered first. Make the video last.
 
