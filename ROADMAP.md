@@ -1,6 +1,6 @@
 # Roadmap: 28 December 2026 to 27 January 2027
 
-One month, all of it. Every task of the year is on this page; none of them waits for a date. Last change: 28 December 2026.
+One month, all of it. Every task of the year is on this page; none of them waits for a date. Last change: 29 December 2026.
 
 **How we work with it**
 - Every row has an owner. When you finish a row, take the next row marked 🙋 at once: write "I'm taking this one" in its issue and your name here, in the same pull request. Nobody waits for the next month.
@@ -51,7 +51,6 @@ One month, all of it. Every task of the year is on this page; none of them waits
 | ✅ | Know where a face is, so that no word or picture covers it (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#232](https://github.com/xhusnain/postyframes/pull/232) |
 | ✅ | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#231](https://github.com/xhusnain/postyframes/pull/231) is out, [#244](https://github.com/xhusnain/postyframes/pull/244) |
 | ✅ | `hear` says how far a voice stands over the music in a finished video, as an estimate that says it is one | lead agent | [#252](https://github.com/xhusnain/postyframes/issues/252) |
-| 🙋 | More natural voices in more languages, only from people who agreed or from invented speakers | free |  |
 | 🙋 | **Version 1.0:** the film format is fixed; a film made with 1.0 works in every 1.x version | free |  |
 
 ## 3D that looks filmed
@@ -92,6 +91,7 @@ The face check, words behind a person and the finished talking clip (above, unde
 - ⏳ Render in the cloud: many films or long ones at the same time on rented machines, with the same result as on your own computer
 - ⏳ Open the timeline of another tool and turn it into a film
 - ⏳ A simple visual editor for people: move and time things on a timeline, and the film file changes with it. Agents keep working on the file
+- ⏳ More natural voices in more languages, only from people who agreed or from invented speakers. The voices of today stay; this comes last
 
 ## Done
 
