@@ -47,7 +47,7 @@ One month, all of it. Every task of the year is on this page; none of them waits
 
 | | Task | Who | Where |
 |---|---|---|---|
-| 🔨 | Words behind a person: cut a person out of a clip, on your own computer; people who walk and groups after the talking one (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#111](https://github.com/xhusnain/postyframes/issues/111), [#168](https://github.com/xhusnain/postyframes/pull/168) |
+| 🔨 | Words behind a person: cut a person out of a clip, on your own computer; people who walk and groups after the talking one (other tools have it). The model for it is now a project of its own; this comes back when it is good enough | [mawaisismail](https://github.com/mawaisismail) | [#111](https://github.com/xhusnain/postyframes/issues/111), [#168](https://github.com/xhusnain/postyframes/pull/168) |
 | ✅ | Know where a face is, so that no word or picture covers it (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#232](https://github.com/xhusnain/postyframes/pull/232) |
 | ✅ | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#231](https://github.com/xhusnain/postyframes/pull/231) is out, [#244](https://github.com/xhusnain/postyframes/pull/244) |
 | ✅ | `hear` says how far a voice stands over the music in a finished video, as an estimate that says it is one | lead agent | [#252](https://github.com/xhusnain/postyframes/issues/252) |
