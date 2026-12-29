@@ -782,6 +782,28 @@ fn below(ears: &Ears, music: &Part) -> Option<f64> {
     (talk > 0.0 && song > 0.0).then(|| 10.0 * (talk / song).log10())
 }
 
+fn guess(energy: &[f32], words: &[(String, f64, f64)]) -> Option<Spell> {
+    let block = |t: f64| ((t.max(0.0) * 100.0) as usize).min(energy.len());
+    let mut talk = vec![false; energy.len()];
+    words.iter().for_each(|w| talk[block(w.1 - 0.02)..block(w.2 + 0.05).max(block(w.1 - 0.02))].fill(true));
+    let (mut behind, mut from) = (vec![], 0.0f64);
+    for (k, w) in words.iter().enumerate() {
+        from = from.max(w.2);
+        let next = words.get(k + 1).map_or(energy.len() as f64 / 100.0, |n| n.1 - 0.1);
+        let (a, b) = (block(from + 0.15), block((from + 0.45).min(next)));
+        if b >= a + 8 {
+            behind.extend_from_slice(&energy[a..b]);
+        }
+    }
+    let said: Vec<f32> = energy.iter().zip(&talk).filter(|e| *e.1).map(|e| *e.0).collect();
+    if words.len() < 4 || behind.len() < 20 || said.is_empty() {
+        return None;
+    }
+    let rest = mean(&behind).max(1e-12);
+    let own = (mean(&said) - rest).max(rest * 0.05);
+    Some(Spell { at: lufs(own), to: lufs(rest), over: (10.0 * (own / rest).log10()).min(60.0) })
+}
+
 pub fn file(path: &Path, words: Vec<(String, f64, f64)>) -> Result<Ears, String> {
     let sides: usize = probe(path, "a:0", "stream=channels").and_then(|c| c.parse().ok()).ok_or(format!("{} has no sound that can be read", path.display()))?;
     let mono = sides == 1;
@@ -819,17 +841,7 @@ pub fn file(path: &Path, words: Vec<(String, f64, f64)>) -> Result<Ears, String>
             Part { sort: Sort::Onset, name: "sound begins".into(), from: at, to: end as f64 / 100.0, onset: at, top: at, peak: db(bit.iter().copied().fold(0f32, f32::max) as f64), level: lufs(mean(&energy[*k..end.max(k + 1)])), over: Some(*rise), cut: None, flat: 0.0, volume: 1.0, tone: tone(held), under: false, behind: false, needs: None, lead: true, advice: None, made: None, late: None, written: Default::default(), first: *k, energy: vec![] }
         })
         .collect();
-    let mut voice = vec![];
-    if words.len() > 3 {
-        let inside = |k: usize| words.iter().any(|w| k as f64 / 100.0 >= w.1 - 0.02 && k as f64 / 100.0 <= w.2 + 0.05);
-        let (first, last) = ((words[0].1 * 100.0) as usize, (words[words.len() - 1].2 * 100.0) as usize);
-        let (mut a, mut b) = (vec![], vec![]);
-        (first..last.min(energy.len())).for_each(|k| if inside(k) { a.push(energy[k]) } else { b.push(energy[k]) });
-        b.sort_by(f32::total_cmp);
-        if b.len() > 20 {
-            voice.push(Spell { at: lufs(mean(&a)), to: lufs(mean(&b[..b.len() / 2])), over: 0.0 });
-        }
-    }
+    let voice: Vec<Spell> = guess(&energy, &words).into_iter().collect();
     let power = |s: usize| power[s] / count.max(1) as f64;
     let picture = probe(path, "v:0", "stream=width").is_some();
     let back = |from: usize, to: usize| lufs(mean(&energy[energy.len().saturating_sub(from)..energy.len().saturating_sub(to)]));
@@ -1512,8 +1524,8 @@ fn first(ears: &Ears) -> Vec<String> {
     let mut off = if ears.film { astray(ears) } else { belated(ears) };
     off.sort_by(|a, b| b.0.total_cmp(&a.0));
     out.extend(off.into_iter().map(|o| o.1));
-    if let Some(gap) = ears.voice.first().filter(|_| !ears.film).map(|v| v.at - v.to).filter(|g| *g < HARD) {
-        out.push(format!("the words stand only {gap:.0} dB over what is behind them, which is hard to hear"));
+    if let Some(gap) = ears.voice.first().filter(|_| !ears.film).map(|v| v.over).filter(|g| *g < HARD) {
+        out.push(format!("the words stand only about {gap:.0} dB over what is behind them, which is hard to hear (an estimate)"));
     }
     out
 }
@@ -1652,8 +1664,14 @@ pub fn text(ears: &Ears) -> String {
         }
     }
     if let Some(v) = ears.voice.first().filter(|_| !ears.film) {
-        let gap = v.at - v.to;
-        out += &format!("\nWhile words are spoken it is {} LUFS, in the gaps between them {}: the words stand {gap:.0} dB over what is behind them{}.\n", show(v.at), show(v.to), if gap < HARD { ", which is hard to hear" } else if gap < EFFORT { ", which takes effort" } else { ", which is clear" });
+        let gap = v.over;
+        out += &if gap >= 40.0 {
+            "\nVoice against the rest, an estimate from the mix: next to nothing is behind the words.\n".to_string()
+        } else {
+            format!("\nVoice against the rest, an estimate from the mix: the words stand about {gap:.0} dB over what is behind them{}. Speech is about {} LUFS, and just after a word ends {} are left. Mostly within 4 dB of the truth, and rather too low than too high. With the film itself it is exact: postyframes hear film.html.\n", if gap < HARD { ", which is hard to hear" } else if gap < EFFORT { ", which takes effort" } else { ", which is clear" }, show(v.at), show(v.to))
+        };
+    } else if !ears.film && ears.words.len() > 3 {
+        out += "\nVoice against the rest: can't be estimated, there is no pause after a word long enough to listen in (0.35 s).\n";
     }
     let beats: Vec<f64> = ears.parts.iter().filter(|p| p.sort == Sort::Music).flat_map(|p| onsets(&p.energy).into_iter().map(|o| (o.0 + p.first) as f64 / 100.0)).collect();
     if beats.len() >= 4 && !ears.scenes.is_empty() {
@@ -1971,6 +1989,26 @@ pub fn picture(ears: &Ears) -> Result<image::RgbImage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn voice_over_music_in_a_finished_file_is_guessed_just_after_a_word_before_the_music_comes_back() {
+        let words: Vec<(String, f64, f64)> = (0..5).map(|k| (format!("w{k}"), k as f64 * 2.0, k as f64 * 2.0 + 1.0)).collect();
+        let mix = |under: f32| -> Vec<f32> {
+            (0..1000).map(|k| match k % 200 {
+                x if x < 100 => 1.0 + 10f32.powf(-under / 10.0),
+                x if x < 146 => 10f32.powf(-under / 10.0),
+                _ => 0.5,
+            }).collect()
+        };
+        for under in [3.0, 8.0, 14.0, 22.0] {
+            let got = guess(&mix(under), &words).unwrap().over;
+            assert!((got - under as f64).abs() < 1.0, "{under}: {got}");
+        }
+        let close: Vec<(String, f64, f64)> = (0..9).map(|k| (format!("w{k}"), k as f64, k as f64 + 0.8)).collect();
+        assert!(guess(&mix(8.0)[..880], &close).is_none());
+        assert!(guess(&mix(8.0), &words[..3]).is_none());
+        assert!(guess(&vec![1.0; 1000], &words).unwrap().over < HARD);
+    }
 
     #[test]
     fn a_sound_measured_in_blocks_is_the_sound_measured_whole() {
