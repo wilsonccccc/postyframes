@@ -1,0 +1,75 @@
+3d coat: at color edge glow metal on over point ragged shine surface way
+3d flame: avoid color ease flat from glass glow grain ground join lean light loop mirror oneside opacity path pos power scale size snow soft surface sway texture thin time to turn wet
+3d group: avoid bounce ease falls float from goal grip ground hang join lands lean loop made mass moves opacity over-music path pos push scale scenery shadow soft solid sound time tips to turn volume
+3d light: beam color cone from pos power reach to
+3d mesh: air arc avoid bare bars bend blobs bond bounce clear color cols cuts d deep detail ease falls flat from fur gap glass glow goal grain grip ground hair hang ink inner island join lands leafs lean length lie light loop made mass metal mirror moves n night of oneside opacity over-music part patch path pos profile push round rows scale seed shadow shape sharp shine shore size snow soft solid sound surface sway tall texture thick thin time tips to tones tube turn volume wave wet wide wind
+3d model: avoid bounce color does ease falls fit flat from glass glow goal grain grip ground hang join lands lean light loop made mass metal mirror moves oneside opacity over-music path play pos push scale shadow shine snow soft solid sound speed src surface sway texture thin time tips to turn volume wet
+3d mood: at background ground haze light over sky sky-turn spot stars sun sunlight
+3d morph: at on over to
+3d moves: name values
+3d particles: avoid color from glass glow grain gravity grow join life metal mirror oneside opacity pos rate scale seed shine size snow soft speed spread surface texture thin to wet
+3d shot: angle at by clear drift fill height move on over path push still time
+3d skin: height width
+3d steam: at from kind on seed size strength to wind
+3d text: avoid bounce color depth ease edge falls fit flat font from glass glow goal grain grip ground hang join lands lean light loop made mass metal mirror moves oneside opacity over-music path pos push round scale shadow shine size snow soft solid sound split stagger surface sway texture thin time tips to turn volume weight wet
+3d thing: avoid bounce colors ease falls float from goal grip ground hang join lands lean loop made mass moves name opacity over-music path pos push scale soft solid sound time tips to turn volume
+3d world: aa background camera clear drift focus fov gravity ground haze light look orbit shadows sky sky-turn spot stars sun sunlight wet window window-on window-size window-soft
+animations: crumble draw drift drop fade fall float focus from-left from-right grow leave open pop pulse reveal rise settle shake slam spin stamp stretch swing type unfold unfold-side wipe wipe-up wobble zoom
+audio: autoplay controls fade-in fade-out loop preload skip src start tempo under until volume
+backdrop: becomes decorative look motion
+bars: at becomes data decorative each look motion
+browser: becomes decorative motion title
+burst: at becomes colors decorative hole motion n
+captions: fix look skip src start words
+chat: at becomes decorative each items motion
+circle: cx cy r
+crowd: at becomes columns decorative icon lit motion n
+css: align-content align-items align-self animation animation-delay animation-duration aspect-ratio backdrop-filter background background-clip background-color background-image border border-bottom border-color border-left border-radius border-right border-style border-top bottom box-shadow box-sizing clip-path color display draw filter flex flex-basis flex-direction flex-grow flex-shrink flex-wrap font-family font-size font-style font-variant-numeric font-weight gap grid-column grid-row grid-template-columns grid-template-rows height inset justify-content justify-items justify-self left letter-spacing line-height margin margin-bottom margin-left margin-right margin-top mask-image max-height max-width min-height min-width mix-blend-mode object-fit object-position opacity outline outline-offset overflow padding padding-bottom padding-left padding-right padding-top place-content place-items position right text-align text-decoration text-shadow text-transform text-wrap top transform transform-origin white-space width word-break z-index
+curve: arc at becomes bounce close count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang join lands loop made mass mirror motion moves over over-music path push shutter soft solid sound split stagger steps thick time tip tips turn u until volume x y
+dial: at becomes decorative label motion names time unit value
+draw: for js opacity transform
+ellipse: cx cy rx ry
+ending: at becomes decorative font icon line motion name
+every element: class contenteditable draggable id is itemprop itemscope itemtype lang nonce part role slot spellcheck style tabindex title translate
+feels: calm playful premium snappy urgent
+film: alive brand dir feel for fps grain height loop loud needs shutter sound voice width
+flat: at bounce decorative each falls goal grip hang hold join lands level level-time liquid made mass morph motion moves over-music push soft solid sound stagger tips until volume
+funnel: at becomes data decorative each motion
+goal: at becomes decorative from label motion time to
+html: arc at becomes bounce count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang join lands loop made mass mirror motion moves over over-music path push shutter soft solid sound split stagger time tip tips turn until volume
+icon: accumulate additive alignment-baseline amplitude arc at attributename attributetype azimuth basefrequency baseline-shift baseprofile becomes begin bias bounce by calcmode clip clip-path clip-rule clippathunits color color-interpolation color-interpolation-filters color-rendering count-delay count-duration count-ease count-from cursor cx cy d decorative depth diffuseconstant dir direction display divisor dominant-baseline dur dx dy ease edgemode elevation enable-background end exponent falls fill fill-opacity fill-rule filter filterunits fit flood-color flood-opacity font font-family font-feature-settings font-size font-size-adjust font-stretch font-style font-variant font-variant-numeric font-weight fr from fx fy glyph-orientation-vertical goal gradienttransform gradientunits grip hang height href image-rendering in in2 intercept isolation join k1 k2 k3 k4 kernelmatrix kerning keypoints keysplines keytimes lands lengthadjust letter-spacing lighting-color limitingconeangle loop made marker marker-end marker-mid marker-start markerheight markerunits markerwidth mask mask-type maskcontentunits maskunits mass max media method min mirror mix-blend-mode mode motion moves name numoctaves offset opacity operator order orient origin over over-music overflow paint-order path pathlength patterncontentunits patterntransform patternunits pointer-events points pointsatx pointsaty pointsatz preservealpha preserveaspectratio primitiveunits push r radius refx refy repeatcount repeatdur result rotate rx ry scale seed shape-rendering shutter side slope soft solid sound spacing specularconstant specularexponent split spreadmethod stagger startoffset stddeviation stitchtiles stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width surfacescale systemlanguage tablevalues targetx targety text-anchor text-decoration text-rendering textlength time tip tips to transform transform-box transform-origin turn type unicode-bidi until values vector-effect version viewbox visibility volume white-space width word-spacing writing-mode x x1 x2 xchannelselector y y1 y2 ychannelselector z zoomandpan
+img: arc at becomes bounce count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang join lands loop made mass mirror motion moves over over-music path push shutter soft solid sound split src stagger time tip tips turn until volume
+levels: at becomes data decorative each motion
+line: x1 x2 y1 y2
+lottie: arc at becomes bounce count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang join lands loop made mass mirror motion moves over over-music path push shutter soft solid sound speed split src stagger start time tip tips turn until volume
+marks: arrow box bracket highlight label magnifier pointer ring spotlight tap underline
+meter: becomes decorative look motion n of
+parts: backdrop bars browser burst chat crowd dial ending funnel goal levels meter phone price reorder ring row share solid stars steps swarm ticks trend week
+path: d
+phone: becomes decorative motion
+polygon: points
+polyline: points
+price: at becomes decorative from motion to
+rect: height rx ry width x y
+reorder: at becomes decorative items motion sort
+repeat: as n
+ring: at becomes decorative label motion of value
+scene: arc at becomes bounce camera count-delay count-duration count-ease count-from decorative depth dir duration ease enter falls fit goal gravity grip hang join lands loop made mass mirror motion moves over over-music path push shutter soft solid sound split src stagger time tip tips turn until volume
+scenery: curtain ferns fir flowers grass hills leaves panes stones sweep woods
+sets: beach cafe-table desk forest kitchen lake living-room meadow stage street terrace workshop
+share: at becomes decorative motion n names value
+solid: at becomes colors decorative motion shape sides size spin tilt turn
+sound: at make name over-music start volume
+stars: at becomes decorative motion n of
+steps: at becomes decorative each items motion
+svg: accumulate additive alignment-baseline amplitude attributename attributetype azimuth basefrequency baseline-shift baseprofile begin bias by calcmode clip clip-path clip-rule clippathunits color color-interpolation color-interpolation-filters color-rendering cursor cx cy d diffuseconstant direction display divisor dominant-baseline dur dx dy edgemode elevation enable-background end exponent fill fill-opacity fill-rule filter filterunits flood-color flood-opacity font font-family font-feature-settings font-size font-size-adjust font-stretch font-style font-variant font-variant-numeric font-weight fr from fx fy glyph-orientation-vertical gradienttransform gradientunits height href image-rendering in in2 intercept isolation k1 k2 k3 k4 kernelmatrix kerning keypoints keysplines keytimes lengthadjust letter-spacing lighting-color limitingconeangle marker marker-end marker-mid marker-start markerheight markerunits markerwidth mask mask-type maskcontentunits maskunits max media method min mix-blend-mode mode numoctaves offset opacity operator order orient origin overflow paint-order path pathlength patterncontentunits patterntransform patternunits pointer-events points pointsatx pointsaty pointsatz preservealpha preserveaspectratio primitiveunits r radius refx refy repeatcount repeatdur result rotate rx ry scale seed shape-rendering side slope spacing specularconstant specularexponent spreadmethod startoffset stddeviation stitchtiles stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width surfacescale systemlanguage tablevalues targetx targety text-anchor text-decoration text-rendering textlength to transform transform-box transform-origin type unicode-bidi values vector-effect version viewbox visibility white-space width word-spacing writing-mode x x1 x2 xchannelselector y y1 y2 ychannelselector z zoomandpan
+swarm: at bad becomes decorative hole icon motion n out
+td: arc at becomes bounce colspan count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang headers join lands loop made mass mirror motion moves over over-music path push rowspan shutter soft solid sound split stagger time tip tips turn until volume
+th: abbr arc at becomes bounce colspan count-delay count-duration count-ease count-from decorative depth dir ease falls fit goal grip hang headers join lands loop made mass mirror motion moves over over-music path push rowspan scope shutter soft solid sound split stagger time tip tips turn until volume
+thing: at bounce colors decorative each falls goal grip hang hold join lands level level-time liquid made mass morph motion moves name opacity over-music push size soft solid sound stagger tips transform until volume x y
+things: apple bag balloon basket bed bee bell bike bird bone book boot bottle bowl box broom brush bucket burger butterfly cake calendar camera candle card cat chair clipboard clock cloud coin cup cupcake dog door dress envelope fish flag flower gift glass glasses hat headphones heart house icecream jar kettle key lamp lantern laptop leaf lightbulb loaf magnifier medal megaphone mic mitten moon mountain mug noodles paw pencil phone pizza plant pot raindrop receipt ribbon rocket ruler scissors shirt shop snowflake sock sofa star sun tag teapot ticket toothbrush tree trophy umbrella van vase washer watch window
+ticks: at becomes decorative each items motion
+trend: at becomes data decorative motion
+video: arc at autoplay becomes bounce controls count-delay count-duration count-ease count-from decorative depth dir drop ease falls fit goal grip hang join keep lands loop made mass mirror motion moves muted over over-music path pauses playsinline poster preload punch push shutter skip soft solid sound speed split src stagger start time tip tips turn until volume words
+voice: speaker speed src start words
+week: at becomes decorative motion on

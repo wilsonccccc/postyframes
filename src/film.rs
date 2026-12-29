@@ -4973,6 +4973,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
             return Err(format!("<film {k}=\"{v}\"> does nothing. The size is two whole numbers: <film width=\"1080\" height=\"1920\" fps=\"30\">"));
         }
     }
+    root.value().attr("needs").map_or(Ok(()), crate::format::needs)?;
     let alive = crate::alive::on(root.value().attr("alive"))?;
     let loud = match root.value().attr("loud") {
         None | Some("no" | "off") => false,

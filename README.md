@@ -44,6 +44,10 @@ More: [Install](#install), and [what was tested](#in-other-coding-agents).
 
 By [Inposty](https://inposty.com). [Website](https://postyframes.inposty.com), with films to play, the guide and the library.
 
+## A film made with 1.0 keeps working
+
+The film format is fixed. A film that `check` accepts in 1.0 works in every 1.x: no tag, attribute, CSS property, movement, part, set or thing goes away or changes its meaning. 26 films of today are drawn again in every test and must look as they do now. New versions only add. What may change: the words of the answers, new warnings, first drafts by `start`, and a picture that was plainly wrong; the release text then says so. A film that uses something newer can say `<film needs="1.2">`, and an older program answers that it is too old.
+
 ## How it works
 
 Write a film in plain HTML and CSS. Ask what is wrong with it, what is on screen and what your last edit changed. The answers take milliseconds, because nothing has to be rendered first. Make the video last.
@@ -62,7 +66,10 @@ postyframes render film.html -o film.mp4
 postyframes embed  film.html -o folder
 postyframes embed  film.html --live -o folder
 postyframes preview film.html
+postyframes edit   film.html                  # a person moves, times and retypes things in the browser
 postyframes review film.html
+postyframes start  cut.otio -o film.html      # the timeline of another tool, also .fcpxml, .xml and .edl
+postyframes cloud  film.html -o film.mp4      # drawn on GitHub machines of your own account
 ```
 
 There is no browser inside. `render` needs `ffmpeg`, or, for a silent `.mp4`, the small encoder that `postyframes codec get` downloads (see "Without ffmpeg"). `embed` writes the video with a small web player (play, scrub, repeat, sound, full screen, keyboard) and prints the `<iframe>` line for your site. With `--live` there is no video file at all: the folder holds the film's source and the engine as one WebAssembly file (about 3 MB over the wire, fetched on the first play), and the browser draws every frame itself, sharp at any size. A 1080 × 1080 frame takes about 5 ms in Chrome on a laptop. Sound plays from one small track beside it. Live films have no video clips yet.
@@ -102,7 +109,7 @@ Most wanted: checks that catch mistakes agents really make, templates, 3D places
 
 ## What it does
 
-- Voice in seven languages, free music and effects. Things can appear on the exact word that is spoken.
+- Voice in eight languages, free music and effects. Things can appear on the exact word that is spoken.
 - Things fly along a path from one element to another and turn with it. Scene changes: push, slide, flip, clock, blinds, flash, blur, glitch, colour split, ripple, whip, dissolve, and a circle that opens out of an element.
 - A camera: push in, go to an element, follow it, shake, with layers at different depths.
 - Frosted glass (`backdrop-filter`) and every CSS blend mode.

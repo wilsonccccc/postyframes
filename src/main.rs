@@ -45,6 +45,7 @@ mod figures;
 mod film;
 mod fit;
 mod formula;
+mod format;
 mod found;
 mod guard;
 mod guide;
@@ -1613,7 +1614,7 @@ fn run() -> Result<bool, String> {
         }
         let changes: Vec<&str> = film::CHANGES.split([',', ' ']).filter(|w| !w.is_empty() && *w != "or").collect();
         let schema = json!({
-            "film": {"width": "even, 64 to 4096", "height": "same", "fps": "10 to 120 (30)", "feel": style::FEELS, "lang": "voice: en fr de es it pt nl", "sound": "auto: at each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": ["style", "scene", "note", "source"]},
+            "film": {"width": "even, 64 to 4096", "height": "same", "fps": "10 to 120 (30)", "feel": style::FEELS, "lang": "voice: en fr de es it pt nl hi", "sound": "auto: at each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": ["style", "scene", "note", "source"]},
             "scene": {"id": "name", "duration": "2.5s, voice, video or story", "enter": "fade 0.5s, one of changes", "changes": changes, "camera": "1 to 2: push in", "contains": "HTML, svg, parts, camera, voice"},
             "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop start until skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look fix", "use": "guide sound"},
             "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": ["crumble", "fall", "stamp", "settle", "unfold", "hinge", "roll", "gather", "scatter"], "fit": "largest in 1 to 8 lines", "split": ["words", "letters", "voice"], "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},

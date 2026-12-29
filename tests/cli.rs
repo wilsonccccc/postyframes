@@ -19068,3 +19068,95 @@ fn a_person_moves_times_and_retypes_things_and_the_film_file_changes() {
     let plain = Page::open(&f);
     assert_ne!(plain.post("/edit", json!({"do": "undo"})).0, 200);
 }
+
+#[test]
+fn films_made_with_1_0_look_the_same() {
+    let home = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let old = home.join("tests/format-1");
+    let d = temp("format-1");
+    let freeze = std::env::var_os("PF_FREEZE");
+    let program = freeze.clone().unwrap_or(env!("CARGO_BIN_EXE_postyframes").into());
+    let mut names: Vec<String> = std::fs::read_dir(old.join("films")).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "html")).map(|f| f.path().file_stem().unwrap().to_string_lossy().to_string()).collect();
+    names.sort();
+    let known: Vec<(String, String, Vec<u8>)> = std::fs::read_to_string(old.join("pictures.txt")).unwrap_or_default().lines().map(|l| {
+        let p: Vec<&str> = l.split(' ').collect();
+        (p[0].to_string(), p[1].to_string(), (0..p[2].len() / 2).map(|i| u8::from_str_radix(&p[2][i * 2..i * 2 + 2], 16).unwrap()).collect())
+    }).collect();
+    let jobs: Vec<(String, String)> = if freeze.is_some() { names.iter().flat_map(|n| ["1.3", "2.9", "4.6"].map(|t| (n.clone(), t.to_string()))).collect() } else { known.iter().map(|k| (k.0.clone(), k.1.clone())).collect() };
+    assert!(names.iter().all(|n| jobs.iter().any(|j| j.0 == *n)));
+    for n in &names {
+        let to = d.join(n);
+        std::fs::create_dir_all(&to).unwrap();
+        let beside = home.join("templates").join(n);
+        if beside.exists() {
+            for f in std::fs::read_dir(&beside).unwrap().flatten() {
+                if f.path().is_dir() {
+                    std::fs::create_dir_all(to.join(f.file_name())).unwrap();
+                    std::fs::read_dir(f.path()).unwrap().flatten().filter(|g| g.path().is_file()).for_each(|g| drop(std::fs::copy(g.path(), to.join(f.file_name()).join(g.file_name())).unwrap()));
+                } else {
+                    std::fs::copy(f.path(), to.join(f.file_name())).unwrap();
+                }
+            }
+        }
+        std::fs::copy(old.join("films").join(format!("{n}.html")), to.join("film.html")).unwrap();
+    }
+    let draw = |(name, at): &(String, String)| -> Option<Vec<u8>> {
+        let o = d.join(format!("{name}-{at}.png"));
+        let done = Command::new(&program).args(["still", d.join(name).join("film.html").to_str().unwrap(), "--at", at, "--threads", "2", "-o", o.to_str().unwrap()]).output().unwrap();
+        let Ok(p) = image::open(&o) else {
+            assert!(freeze.is_some(), "{name} {at}: {}", String::from_utf8_lossy(&done.stderr));
+            return None;
+        };
+        let p = p.to_rgb8();
+        let mut sums = vec![[0u64; 4]; 100];
+        for (x, y, c) in p.enumerate_pixels() {
+            let s = &mut sums[(y * 10 / p.height() * 10 + x * 10 / p.width()) as usize];
+            (0..3).for_each(|k| s[k] += c.0[k] as u64);
+            s[3] += 1;
+        }
+        Some(sums.iter().flat_map(|s| [0, 1, 2].map(|k| (s[k] / s[3]) as u8)).collect())
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let seen = std::sync::Mutex::new(vec![]);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while let Some(j) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let p = draw(j);
+                    seen.lock().unwrap().push((j.clone(), p));
+                }
+            });
+        }
+    });
+    let mut seen = seen.into_inner().unwrap();
+    seen.sort();
+    if freeze.is_some() {
+        let lines: String = seen.iter().filter_map(|(j, p)| Some(format!("{} {} {}\n", j.0, j.1, p.as_ref()?.iter().map(|b| format!("{b:02x}")).collect::<String>()))).collect();
+        std::fs::write(old.join("pictures.txt"), lines).unwrap();
+        return;
+    }
+    let mut bad = vec![];
+    for ((name, at), p) in &seen {
+        let (p, was) = (p.as_ref().unwrap(), &known.iter().find(|k| k.0 == *name && k.1 == *at).unwrap().2);
+        let off: Vec<u32> = p.iter().zip(was).map(|(a, b)| a.abs_diff(*b) as u32).collect();
+        let (mean, most) = (off.iter().sum::<u32>() as f64 / off.len() as f64, *off.iter().max().unwrap());
+        if mean > 1.5 || most > 20 {
+            bad.push(format!("{name} at {at} s: {mean:.1} on average, {most} at most"));
+        }
+    }
+    assert!(bad.is_empty(), "films made with 1.0 have to look the same in every 1.x: {bad:#?}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_film_for_a_newer_program_says_so() {
+    let d = temp("needs");
+    let f = d.join("f.html");
+    let see = |v: &str| {
+        std::fs::write(&f, format!("<film width=\"200\" height=\"200\" fps=\"30\" needs=\"{v}\"><scene duration=\"1s\"><h1>A</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    assert!(see("99.1").contains("this film needs PostyFrames 99.1") && see("soon").contains("needs=\"1.0\"") && !see("0.9").contains("needs="));
+    assert!(!see("0.9\" loud=\"yes").contains("does nothing"));
+    std::fs::remove_dir_all(d).unwrap();
+}

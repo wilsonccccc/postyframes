@@ -17,7 +17,7 @@ const SKIP: [&str; 14] = ["moves", "world", "mark", "let", "source", "expect", "
 const STILL: [&str; 5] = ["row", "backdrop", "meter", "phone", "browser"];
 
 const OWN: [(&str, &str); 40] = [
-    ("film", "width height fps feel grain shutter alive loop brand dir voice sound for"),
+    ("film", "width height fps feel grain shutter alive loop brand dir voice sound for loud needs"),
     ("scene", "duration enter camera gravity src"),
     ("img", "src"),
     ("video", "src skip start speed loop volume keep drop pauses punch words autoplay muted playsinline controls preload poster"),
@@ -127,6 +127,18 @@ fn table(tag: &str, flat: bool) -> Vec<&'static str> {
         _ => vec![HTML],
     };
     lists.into_iter().chain(own(tag)).flat_map(|l| l.split(' ')).filter(|k| !k.is_empty()).collect()
+}
+
+#[cfg(test)]
+pub fn format() -> BTreeMap<String, Vec<String>> {
+    let mut all: BTreeMap<String, Vec<String>> = OWN.iter().map(|o| (o.0.to_string(), table(o.0, false).into_iter().map(String::from).collect())).collect();
+    for (name, list) in [("every element", EVERY), ("html", HTML), ("flat", FLAT), ("svg", SVG), ("css", CSS)] {
+        all.insert(name.into(), list.split(' ').map(String::from).collect());
+    }
+    for (tag, list) in SHAPES {
+        all.insert(tag.into(), list.split(' ').map(String::from).collect());
+    }
+    all
 }
 
 #[cfg(test)]

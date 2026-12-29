@@ -90,7 +90,7 @@ The face check, words behind a person and the finished talking clip (above, unde
 - ✅ Open the timeline of another tool and turn it into a film: `postyframes start cut.otio`, also `.fcpxml` from Final Cut, `.xml` from Premiere and `.edl`. Clips, cuts, dissolves, speeds, titles and sound come over, and it says what does not
 - ✅ A simple visual editor for people: `postyframes edit film.html`. Move, resize, time and retype things on a timeline in the browser, and the film file changes with it, with undo. Agents keep working on the same file
 - ✅ More voices with a clean licence: Hindi is new (two women, two men), and French, Spanish, Italian and Portuguese have voices whose makers used only openly licensed recordings. A program that writes down speech understands them as well as the voices of before. The voices of today stay. Nobody who speaks Hindi has listened yet: if you do, tell us in [#254](https://github.com/xhusnain/postyframes/issues/254)
-- ⏳ **Version 1.0**, when this roadmap is finished: the film format is fixed; a film made with 1.0 works in every 1.x version
+- ✅ **Version 1.0**: the film format is fixed; a film made with 1.0 works in every 1.x version. Two tests hold us to it: [26 films and every word of the format](tests/format-1/README.md)
 
 ## Done
 

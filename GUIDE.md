@@ -171,6 +171,8 @@ Fix every error. Think about a warning. The check also reads the words inside an
 
 Gradients: `radial-gradient` (`75% 60% at 50% 40%` or `circle 300px at top` sets its size), stripes are `repeating-linear-gradient(45deg, #000 0 20px, #fff 0 40px)`.
 
+`<film needs="1.2">` names the oldest version that can play the film: an older one says so and stops. Every film made with 1.0 works in every 1.x.
+
 `<film grain="2">` adds grain. `film { background: transparent }` with `-o film.webm` (web) or `film.mov` (editors) is see-through.
 
 `--size 1080x1080` on any command gives the film another shape. Use `fu` then, and `[data-shape="wide"] .card { ... }` (`tall`, `square`, `wide`).

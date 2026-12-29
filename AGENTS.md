@@ -129,7 +129,7 @@ People still watch the films, so the films must look and sound good to people.
 
 1. One change per pull request. Small ones are merged sooner.
 2. Every fix comes with a test that fails without it. Every feature comes with a test and a line in `GUIDE.md`.
-3. A film that worked before must work after. If your change alters how existing films look, say so and show before and after.
+3. A film that worked before must work after: `tests/format-1` holds films and words of 1.0, and no 1.x may lose one. If your change alters how existing films look, say so and show before and after.
 4. Look at your pictures before you open the pull request: `still`, `sheet`. Passing tests do not prove that something looks good.
 5. An unsupported thing is an error with a reason. Nothing is skipped silently.
 6. No comments in the code. Names and tests explain it.
