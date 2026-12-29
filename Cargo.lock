@@ -1426,6 +1426,7 @@ dependencies = [
  "openh264",
  "parley",
  "rayon",
+ "roxmltree",
  "rquickjs",
  "scraper",
  "serde_json",

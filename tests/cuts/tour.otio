@@ -1,0 +1,355 @@
+{
+ "OTIO_SCHEMA": "Timeline.1",
+ "name": "Kitchen tour",
+ "global_start_time": null,
+ "metadata": {},
+ "tracks": {
+  "OTIO_SCHEMA": "Stack.1",
+  "name": "tracks",
+  "source_range": null,
+  "effects": [],
+  "markers": [],
+  "enabled": true,
+  "metadata": {},
+  "children": [
+   {
+    "OTIO_SCHEMA": "Track.1",
+    "name": "Video",
+    "kind": "Video",
+    "children": [
+     {
+      "OTIO_SCHEMA": "Clip.2",
+      "name": "red",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 30
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 60
+       }
+      },
+      "effects": [],
+      "markers": [
+       {
+        "OTIO_SCHEMA": "Marker.2",
+        "name": "laugh",
+        "color": "RED",
+        "marked_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 45
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         }
+        },
+        "metadata": {}
+       }
+      ],
+      "enabled": true,
+      "metadata": {},
+      "media_references": {
+       "DEFAULT_MEDIA": {
+        "OTIO_SCHEMA": "ExternalReference.1",
+        "target_url": "file:///Volumes/Old%20Disk/red%20clip.mp4",
+        "available_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 180
+         }
+        },
+        "metadata": {}
+       }
+      },
+      "active_media_reference_key": "DEFAULT_MEDIA"
+     },
+     {
+      "OTIO_SCHEMA": "Transition.1",
+      "name": "Cross",
+      "transition_type": "SMPTE_Dissolve",
+      "in_offset": {
+       "OTIO_SCHEMA": "RationalTime.1",
+       "rate": 30,
+       "value": 6
+      },
+      "out_offset": {
+       "OTIO_SCHEMA": "RationalTime.1",
+       "rate": 30,
+       "value": 6
+      },
+      "metadata": {}
+     },
+     {
+      "OTIO_SCHEMA": "Clip.2",
+      "name": "blue",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 30
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 60
+       }
+      },
+      "effects": [],
+      "markers": [],
+      "enabled": true,
+      "metadata": {},
+      "media_references": {
+       "DEFAULT_MEDIA": {
+        "OTIO_SCHEMA": "ExternalReference.1",
+        "target_url": "blue.mp4",
+        "available_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 180
+         }
+        },
+        "metadata": {}
+       }
+      },
+      "active_media_reference_key": "DEFAULT_MEDIA"
+     },
+     {
+      "OTIO_SCHEMA": "Clip.2",
+      "name": "red",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 90
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 30
+       }
+      },
+      "effects": [
+       {
+        "OTIO_SCHEMA": "LinearTimeWarp.1",
+        "name": "",
+        "effect_name": "LinearTimeWarp",
+        "time_scalar": 2.0,
+        "metadata": {}
+       },
+       {
+        "OTIO_SCHEMA": "Effect.1",
+        "name": "Glow",
+        "effect_name": "Glow",
+        "metadata": {}
+       }
+      ],
+      "markers": [],
+      "enabled": true,
+      "metadata": {},
+      "media_references": {
+       "DEFAULT_MEDIA": {
+        "OTIO_SCHEMA": "ExternalReference.1",
+        "target_url": "file:///Volumes/Old%20Disk/red%20clip.mp4",
+        "available_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 180
+         }
+        },
+        "metadata": {}
+       }
+      },
+      "active_media_reference_key": "DEFAULT_MEDIA"
+     }
+    ],
+    "source_range": null,
+    "effects": [],
+    "markers": [],
+    "enabled": true,
+    "metadata": {}
+   },
+   {
+    "OTIO_SCHEMA": "Track.1",
+    "name": "Audio",
+    "kind": "Audio",
+    "children": [
+     {
+      "OTIO_SCHEMA": "Clip.2",
+      "name": "red",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 30
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 60
+       }
+      },
+      "effects": [],
+      "markers": [],
+      "enabled": true,
+      "metadata": {},
+      "media_references": {
+       "DEFAULT_MEDIA": {
+        "OTIO_SCHEMA": "ExternalReference.1",
+        "target_url": "file:///Volumes/Old%20Disk/red%20clip.mp4",
+        "available_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 180
+         }
+        },
+        "metadata": {}
+       }
+      },
+      "active_media_reference_key": "DEFAULT_MEDIA"
+     },
+     {
+      "OTIO_SCHEMA": "Gap.1",
+      "name": "",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 0
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 60
+       }
+      },
+      "effects": [],
+      "markers": [],
+      "enabled": true,
+      "metadata": {}
+     }
+    ],
+    "source_range": null,
+    "effects": [],
+    "markers": [],
+    "enabled": true,
+    "metadata": {}
+   },
+   {
+    "OTIO_SCHEMA": "Track.1",
+    "name": "Audio",
+    "kind": "Audio",
+    "children": [
+     {
+      "OTIO_SCHEMA": "Gap.1",
+      "name": "",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 0
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 30
+       }
+      },
+      "effects": [],
+      "markers": [],
+      "enabled": true,
+      "metadata": {}
+     },
+     {
+      "OTIO_SCHEMA": "Clip.2",
+      "name": "music",
+      "source_range": {
+       "OTIO_SCHEMA": "TimeRange.1",
+       "start_time": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 15
+       },
+       "duration": {
+        "OTIO_SCHEMA": "RationalTime.1",
+        "rate": 30,
+        "value": 90
+       }
+      },
+      "effects": [],
+      "markers": [],
+      "enabled": true,
+      "metadata": {},
+      "media_references": {
+       "DEFAULT_MEDIA": {
+        "OTIO_SCHEMA": "ExternalReference.1",
+        "target_url": "music.wav",
+        "available_range": {
+         "OTIO_SCHEMA": "TimeRange.1",
+         "start_time": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 0
+         },
+         "duration": {
+          "OTIO_SCHEMA": "RationalTime.1",
+          "rate": 30,
+          "value": 180
+         }
+        },
+        "metadata": {}
+       }
+      },
+      "active_media_reference_key": "DEFAULT_MEDIA"
+     }
+    ],
+    "source_range": null,
+    "effects": [],
+    "markers": [],
+    "enabled": true,
+    "metadata": {}
+   }
+  ]
+ }
+}

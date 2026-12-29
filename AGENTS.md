@@ -70,6 +70,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/things.rs`, `assets/solids.txt` | the library of ready 3D objects |
 | `assets/things.txt`, `src/parts.rs` | flat objects; charts, phones and endings in one line |
 | `assets/shelf.txt`, `src/shelf.rs` | ready-made scenes by kind: titles, name bars, callouts, charts, app screens, changes, endings. A new one is text only: `= name | kind | when`, then its code |
+| `src/cutlist.rs`, `tests/cuts/` | timelines of other programs (`.otio`, `.fcpxml`, `.xml`, `.edl`) turned into a film |
 | `src/draw.rs`, `src/vector.rs` | 2D drawing |
 | `src/formula.rs`, `src/script.rs` | formulas and JavaScript |
 | `src/page.js`, `src/canvas.js` | the page that libraries see: elements, timers, canvas. `script.rs` runs it once along film time and writes the changes into the film |

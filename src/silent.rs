@@ -24,7 +24,7 @@ const OWN: [(&str, &str); 40] = [
     ("lottie", "src speed start loop"),
     ("captions", "look start words src skip fix"),
     ("voice", "start src words speaker speed"),
-    ("audio", "src start skip fade-in fade-out loop volume under tempo autoplay controls preload"),
+    ("audio", "src start until skip fade-in fade-out loop volume under tempo autoplay controls preload"),
     ("sound", "name make at start volume over-music"),
     ("repeat", "n as"),
     ("draw", "js for opacity transform"),

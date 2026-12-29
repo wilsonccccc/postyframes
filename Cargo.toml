@@ -22,6 +22,7 @@ icu_segmenter = { version = "2.4", default-features = false, features = ["compil
 parley = { version = "0.14", features = ["complex-scripts"] }
 rayon = "1.12.0"
 scraper = "0.29"
+roxmltree = "0.21"
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size", "parse", "calc"] }
 glifo = "0.6"

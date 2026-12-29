@@ -12184,7 +12184,7 @@ fn a_picture_can_be_stretched_and_a_glow_can_have_a_size() {
 }
 
 fn shot(d: &std::path::Path, name: &str, more: &[&str]) {
-    let picture = "color=c=0x303030:s=320x180:r=30:d=6,format=gbrp,drawbox=x=0:y=0:w=80:h=90:c=0xE02020:t=fill,drawbox=x=0:y=90:w=320:h=90:c=white:t=fill:enable='between(mod(t,1),0,0.0999)*gte(t,0.9)',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv";
+    let picture = "color=c=0x303030:s=640x360:r=30:d=6,format=gbrp,drawbox=x=0:y=0:w=80:h=90:c=0xE02020:t=fill,drawbox=x=0:y=90:w=320:h=90:c=white:t=fill:enable='between(mod(t,1),0,0.0999)*gte(t,0.9)',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv";
     let sound = "aevalsrc='0.5*sin(2*PI*1000*t)*lt(mod(t,1),0.1)*gte(t,0.9)':s=48000:d=6";
     let base = d.join("base.mp4");
     if !base.exists() {
@@ -18866,4 +18866,83 @@ fn a_new_film_names_lessons_only_for_films_beside_it() {
     let (code, text) = run(&["start", d.join("brief.md").to_str().unwrap(), "-o", out.to_str().unwrap()]);
     assert!(code == 0 && !text.contains("lessons "), "{text}");
     let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_timeline_of_another_program_becomes_the_same_film() {
+    let d = temp("cutlist");
+    let media = d.join("project");
+    std::fs::create_dir_all(media.join("card one")).unwrap();
+    let make = |what: &[&str], to: &str| {
+        let o = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(what).arg(media.join(to)).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    let film = |from: &'static str| vec!["-f", "lavfi", "-i", from, "-f", "lavfi", "-i", "sine=440:d=6", "-pix_fmt", "yuv420p", "-c:v", "mpeg4", "-q:v", "2"];
+    make(&film("color=c=red:s=640x360:r=30:d=6"), "card one/red clip.mp4");
+    make(&film("color=c=blue:s=640x360:r=30:d=6"), "blue.mp4");
+    make(&["-f", "lavfi", "-i", "sine=220:d=6"], "music.wav");
+    for e in ["otio", "fcpxml", "xml", "edl"] {
+        let from = media.join(format!("tour.{e}"));
+        std::fs::copy(format!("{}/tests/cuts/tour.{e}", env!("CARGO_MANIFEST_DIR")), &from).unwrap();
+        let out = d.join(e).join("film.html");
+        let (code, said) = run(&["start", from.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{e}: {said}");
+        assert!(said.contains("\"Kitchen tour\": 00:05.00 long"), "{e}: {said}");
+        if e != "edl" {
+            assert!(said.contains("1 × effect \"Glow\"") && said.contains("00:00.50 laugh"), "{e}: {said}");
+        }
+        let text = std::fs::read_to_string(&out).unwrap();
+        assert!(text.contains("footage/music.wav\" start=\"1s\" until=\"4s\" skip=\"0.5s\""), "{e}: {text}");
+        assert!(text.contains("skip=\"3s\" speed=\"2\""), "{e}: {text}");
+        assert_eq!(text.contains("Fresh &amp; warm</h1>"), ["fcpxml", "xml"].contains(&e), "{e}: {text}");
+        let (code, said) = run(&["check", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{e}: {said}");
+        let colour = |at: &str| {
+            let p = d.join(format!("{e}-{at}.png"));
+            run(&["still", out.to_str().unwrap(), "--at", at, "-o", p.to_str().unwrap()]);
+            let i = image::open(&p).unwrap().to_rgb8();
+            i.get_pixel(i.width() * 11 / 20, i.height() / 4 + 8).0
+        };
+        let (red, blue, again) = (colour("0.2"), colour("3"), colour("4.5"));
+        assert!(red[0] > 200 && red[2] < 40, "{e}: {red:?}");
+        assert!(blue[2] > 200 && blue[0] < 40, "{e}: {blue:?}");
+        assert!(again[0] > 200 && again[2] < 40, "{e}: {again:?}");
+        let half = colour(if e == "edl" { "2.2" } else { "2" });
+        assert!(half[0] > 60 && half[2] > 60, "{e}: {half:?}");
+    }
+    let (code, said) = run(&["start", media.join("tour.edl").to_str().unwrap(), "-o", d.join("edl/film.html").to_str().unwrap()]);
+    assert!(code != 0 && said.contains("already there"), "{said}");
+    let gone = media.join("gone.edl");
+    std::fs::write(&gone, "TITLE: Out\n\n001  RED  V  C        00:00:00:00 00:00:02:00 01:00:00:00 01:00:02:00\n* FROM CLIP NAME: red clip.mp4\n002  BL  V  D    015 00:00:00:00 00:00:00:15 01:00:02:00 01:00:02:15\n").unwrap();
+    let out = d.join("gone/film.html");
+    run(&["start", gone.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    let dark = d.join("dark.png");
+    run(&["still", out.to_str().unwrap(), "--at", "2.3", "-o", dark.to_str().unwrap()]);
+    let p = image::open(&dark).unwrap().to_rgb8().get_pixel(200, 100).0;
+    assert!((40..200).contains(&p[0]), "{p:?} {}", std::fs::read_to_string(&out).unwrap());
+    let secret = d.join("secret.txt");
+    std::fs::write(&secret, "private").unwrap();
+    let bad = media.join("bad.otio");
+    let text = std::fs::read_to_string(media.join("tour.otio")).unwrap().replace("blue.mp4", secret.to_str().unwrap()).replace("music.wav", "gone.wav");
+    std::fs::write(&bad, text).unwrap();
+    let (code, said) = run(&["start", bad.to_str().unwrap(), "-o", d.join("bad/film.html").to_str().unwrap()]);
+    assert!(code == 0 && said.contains("missing: ") && said.contains("secret.txt (1 clip)") && said.contains("gone.wav (1 clip)"), "{said}");
+    assert!(!d.join("bad/footage/secret.txt").exists());
+}
+
+#[test]
+fn music_stops_where_until_says() {
+    let d = temp("audio-until");
+    Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "sine=220:d=6"]).arg(d.join("m.wav")).output().unwrap();
+    let film = |until: &str| {
+        let f = d.join("film.html");
+        std::fs::write(&f, format!("<film width=\"320\" height=\"320\"><audio src=\"m.wav\" start=\"1s\" {until} volume=\"1\" fade-out=\"0s\"/><scene duration=\"4s\"><h1>Listen</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()])
+    };
+    let (_, whole) = film("");
+    let (_, cut) = film("until=\"2s\"");
+    assert!(!cut.contains("does nothing"), "{cut}");
+    assert!(["Silent 74%", "Silent 75%", "Silent 76%"].iter().any(|s| cut.contains(s) && !whole.contains(s)), "{whole}\n{cut}");
+    let (code, bad) = film("until=\"0.5s\"");
+    assert!(code != 0 && bad.contains("until lies before start"), "{bad}");
 }

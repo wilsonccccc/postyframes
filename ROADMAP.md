@@ -87,7 +87,7 @@ The face check, words behind a person and the finished talking clip (above, unde
 - ✅ A much larger catalog of ready-made scenes: 47 titles, name bars, callouts, moving charts, app screens, transitions and endings, each checked in tall, square and wide, next to the 27 templates. `postyframes scene` lists them, `postyframes scene all title` prints a kind as one film
 - ✅ A video player for websites: `embed --live` writes `<postyframes-film>`, an element like `<video>`. A page plays the film and changes its words, colours and numbers while it plays, without rendering an MP4 first. No video clips in it yet
 - ✅ Render in the cloud: `--on ssh:user@host` uses any rented computer you reach by SSH, `postyframes cloud` draws many or long films on up to 20 GitHub machines of your own account. The same pictures as from one computer of that kind
-- ⏳ Open the timeline of another tool and turn it into a film
+- ✅ Open the timeline of another tool and turn it into a film: `postyframes start cut.otio`, also `.fcpxml` from Final Cut, `.xml` from Premiere and `.edl`. Clips, cuts, dissolves, speeds, titles and sound come over, and it says what does not
 - ⏳ A simple visual editor for people: move and time things on a timeline, and the film file changes with it. Agents keep working on the file
 - ⏳ More natural voices in more languages, only from people who agreed or from invented speakers. The voices of today stay; this comes last
 - ⏳ **Version 1.0**, when this roadmap is finished: the film format is fixed; a film made with 1.0 works in every 1.x version

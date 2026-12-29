@@ -68,6 +68,7 @@ mod named;
 mod note;
 mod page;
 mod shelf;
+mod cutlist;
 mod reach;
 mod cloud;
 mod shown;
@@ -197,6 +198,7 @@ Begin
                                     site/ beside the film. No script of it runs. With a free piece of music that
                                     suits it: --no-music leaves it out. A saved page works too: start page.html
           talk.mp4                  a first film of a clip in which someone speaks: the long pauses are out, with captions
+          cut.otio                  the timeline of another program as a film: .otio, .fcpxml (Final Cut), .xml (Premiere), .edl
                                     when its words are known. The clip itself stays as it is. --size 1080x1920: upright
   style   [name]                    finished films in three styles, to learn from
 
@@ -1610,7 +1612,7 @@ fn run() -> Result<bool, String> {
         let schema = json!({
             "film": {"width": "even, 64 to 4096", "height": "same", "fps": "10 to 120 (30)", "feel": style::FEELS, "lang": "voice: en fr de es it pt nl", "sound": "auto: at each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": ["style", "scene", "note", "source"]},
             "scene": {"id": "name", "duration": "2.5s, voice, video or story", "enter": "fade 0.5s, one of changes", "changes": changes, "camera": "1 to 2: push in", "contains": "HTML, svg, parts, camera, voice"},
-            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look fix", "use": "guide sound"},
+            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop start until skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look fix", "use": "guide sound"},
             "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": ["crumble", "fall", "stamp", "settle", "unfold", "hinge", "roll", "gather", "scatter"], "fit": "largest in 1 to 8 lines", "split": ["words", "letters", "voice"], "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},
             "expect": {"use": "<expect what=\"#lid\" touches=\"#jar\"/>: check answers", "kinds": expect::KINDS},
             "story": "one event a line, timed: <story>add #a; type #a; click #b; #b becomes #c; mark #c on; remove #a; count #n; look #c; read #c; #c becomes the next scene</story>",
@@ -1675,6 +1677,10 @@ fn run() -> Result<bool, String> {
         let file = a.files.first().ok_or("start needs the brief: postyframes start brief.md --film 2 -o film2.html")?;
         if let Some(at) = page::address(file) {
             return sited(&at, None, &a.out.clone().unwrap_or("film.html".into()), a.tune);
+        }
+        if cutlist::is(file) {
+            print!("{}", cutlist::start(Path::new(file), a.out.as_deref(), a.size)?);
+            return Ok(true);
         }
         if talk::is(file) {
             print!("{}", talk::start(Path::new(file), a.out.as_deref(), a.size)?);

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+  <resources>
+    <format id="r1" name="FFVideoFormat" frameDuration="100/3000s" width="640" height="360"/>
+    <asset id="r2" name="red clip" start="0s" duration="6s" hasVideo="1" hasAudio="1" format="r1"><media-rep kind="original-media" src="file:///Volumes/Old%20Disk/red%20clip.mp4"/></asset>
+    <asset id="r3" name="blue" start="3600s" duration="6s" hasVideo="1" hasAudio="1" format="r1"><media-rep kind="original-media" src="blue.mp4"/></asset>
+    <asset id="r4" name="music" start="0s" duration="6s" hasAudio="1"><media-rep kind="original-media" src="music.wav"/></asset>
+    <effect id="r5" name="Basic Title" uid="basic"/>
+  </resources>
+  <library><event name="May"><project name="Kitchen tour">
+    <sequence format="r1" duration="5s" tcStart="3600s" tcFormat="NDF">
+      <spine>
+        <asset-clip ref="r2" offset="3600s" name="red clip" start="1s" duration="2s">
+          <asset-clip ref="r4" lane="-1" offset="2s" name="music" start="1/2s" duration="3s"><adjust-volume amount="-6dB"/></asset-clip>
+          <title ref="r5" lane="1" offset="3/2s" name="Hello" start="3600s" duration="1s">
+            <param name="Position" key="9999/1" value="0 -100"/>
+            <text><text-style ref="ts1">Fresh &amp; warm</text-style></text>
+            <text-style-def id="ts1"><text-style font="Helvetica" fontSize="40" fontColor="1 0.9 0 1" bold="1" alignment="center"/></text-style-def>
+          </title>
+          <marker start="3/2s" duration="1/30s" value="laugh"/>
+        </asset-clip>
+        <transition name="Cross Dissolve" offset="36018/10s" duration="4/10s"/>
+        <asset-clip ref="r3" offset="3602s" name="blue" start="3601s" duration="2s"><adjust-volume amount="-96dB"/><adjust-transform position="10 0" scale="0.5 0.5"/></asset-clip>
+        <asset-clip ref="r2" offset="3604s" name="red clip" start="3/2s" duration="1s"><timeMap><timept time="0s" value="0s" interp="smooth2"/><timept time="3s" value="6s" interp="smooth2"/></timeMap><filter-video ref="r6" name="Glow"/></asset-clip>
+      </spine>
+    </sequence>
+  </project></event></library>
+</fcpxml>

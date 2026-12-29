@@ -1,0 +1,12 @@
+TITLE: Kitchen tour
+FCM: NON-DROP FRAME
+
+001  RED      V     C        01:00:01:00 01:00:03:00 01:00:00:00 01:00:02:00
+* FROM CLIP NAME: red clip.mp4
+002  BLUE     V     D    012 01:00:01:00 01:00:03:00 01:00:02:00 01:00:04:00
+* TO CLIP NAME: blue.mp4
+003  RED      V     C        01:00:03:00 01:00:05:29 01:00:04:00 01:00:05:00
+M2   RED      060.0                01:00:03:00
+* FROM CLIP NAME: red clip.mp4
+004  MUSIC    A     C        00:00:00:15 00:00:03:15 01:00:01:00 01:00:04:00
+* FROM CLIP NAME: music.wav

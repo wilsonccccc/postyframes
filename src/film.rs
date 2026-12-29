@@ -1393,6 +1393,10 @@ impl Loader<'_> {
             };
             return self.fail("sound", &place, format!("\"{src}\" {why}"));
         }
+        let end = if e.value().attr("until").is_some() { end.min(start + time(self, "until", 0.0)) } else { end };
+        if end <= start + at {
+            return self.fail("timing", &place, "until lies before start, so nothing of it is heard");
+        }
         let end = if repeat { end } else { end.min(start + at + long) };
         let volume = gain(self, 0.35);
         let under = match e.value().attr("under").map(|v| (v, v.trim().trim_end_matches("dB").trim().parse::<f64>())) {
