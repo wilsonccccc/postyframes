@@ -8578,6 +8578,33 @@ fn a_voice_that_is_not_there_is_named_with_the_ones_that_are() {
 }
 
 #[test]
+fn hindi_has_a_voice_and_other_languages_have_more_by_name() {
+    let d = temp("morevoices");
+    let f = d.join("f.html");
+    let see = |head: &str, voice: &str| {
+        std::fs::write(&f, spoken_film(head, voice, "1s")).unwrap();
+        at_home(&["check", f.to_str().unwrap()], &d.join("store"), None)
+    };
+    let hindi = "रात दस बजे से पहले ऑर्डर करें, और आपकी रोटी तैयार मिलेगी।";
+    let (code, text) = see("lang=\"hi\"", &format!("<voice>{hindi}</voice>"));
+    assert!(code != 1 && text.contains("the Hindi voice is not on this computer yet") && text.contains("fetch voice hi`") && text.contains("about 1700 MB"), "{text}");
+    assert!(!text.contains("voice-language") && !text.contains("Pokka"), "{text}");
+    let (_, text) = see("lang=\"fr\"", &format!("<voice>{hindi}</voice>"));
+    assert!(text.contains("voice-language") && text.contains("Write lang=\"hi\""), "{text}");
+    let (_, text) = see("lang=\"fr\"", "<voice speaker=\"ff_siwis\">Votre pain est prêt</voice>");
+    assert!(text.contains("fetch voice ff_siwis`") && text.contains("SIWIS") && !text.contains("Pokka") && !text.contains("voice-language"), "{text}");
+    let (_, text) = see("", "<voice speaker=\"im_nicola\">Il tuo pane è pronto</voice>");
+    assert!(text.contains("the Italian voice is not on this computer yet"), "{text}");
+    let (_, text) = see("lang=\"en\"", "<voice speaker=\"ff_siwis\">Your bread is ready</voice>");
+    assert!(text.contains("the English voice is not on this computer yet"), "{text}");
+    let (_, text) = see("lang=\"fr\"", "<voice>Votre pain est prêt</voice>");
+    assert!(text.contains("fetch voice fr`") && text.contains("Pokka"), "{text}");
+    let (_, text) = at_home(&["voices"], &d.join("store"), None);
+    assert!(["hf_alpha", "hm_psi", "pm_alex", "do not use Pokka"].iter().all(|n| text.contains(n)), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_price_is_said_in_words_and_shown_in_digits() {
     let store = std::env::var_os("PF_STORE").map(std::path::PathBuf::from).unwrap_or_default();
     if !store.join("voice/voices/tried").exists() || !store.join("voice/hearing/tried").exists() {

@@ -49,8 +49,8 @@ def piece(name):
         return hf_hub_download(HOME, name, revision=KNOWN)
 
 
-def pipe_of(speaker):
-    accent = "b" if speaker.startswith("b") else "a"
+def pipe_of(speaker, tongue=None):
+    accent = tongue or ("b" if speaker.startswith("b") else "a")
     if "model" not in kept:
         kept["model"] = KModel(repo_id=HOME, config=piece("config.json"), model=piece("kokoro-v1_0.pth")).eval()
     if accent not in kept:
@@ -65,7 +65,8 @@ def work(job):
             pipe_of(speaker)
         return
     parts, words, at = [], [], 0.0
-    for r in pipe_of(job["speaker"])(job["text"], voice=piece(f"voices/{job['speaker']}.pt"), speed=job.get("speed", 1.0)):
+    shape = job.get("shape") or piece(f"voices/{job['speaker']}.pt")
+    for r in pipe_of(job["speaker"], job.get("tongue"))(job["text"], voice=shape, speed=job.get("speed", 1.0)):
         a = r.audio.numpy()
         for t in r.tokens or []:
             if t.start_ts is not None and re.search(r"\w", t.text):
@@ -75,6 +76,8 @@ def work(job):
     if not parts:
         raise ValueError("the voice had nothing to say")
     sf.write(job["wav"], np.concatenate(parts), 24000)
+    if "json" not in job:
+        return
     with open(job["json"], "w", encoding="utf-8") as f:
         json.dump({"words": words, "length": at}, f, ensure_ascii=False)
 

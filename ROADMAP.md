@@ -89,7 +89,7 @@ The face check, words behind a person and the finished talking clip (above, unde
 - ✅ Render in the cloud: `--on ssh:user@host` uses any rented computer you reach by SSH, `postyframes cloud` draws many or long films on up to 20 GitHub machines of your own account. The same pictures as from one computer of that kind
 - ✅ Open the timeline of another tool and turn it into a film: `postyframes start cut.otio`, also `.fcpxml` from Final Cut, `.xml` from Premiere and `.edl`. Clips, cuts, dissolves, speeds, titles and sound come over, and it says what does not
 - ✅ A simple visual editor for people: `postyframes edit film.html`. Move, resize, time and retype things on a timeline in the browser, and the film file changes with it, with undo. Agents keep working on the same file
-- ⏳ More natural voices in more languages, only from people who agreed or from invented speakers. The voices of today stay; this comes last
+- ✅ More voices with a clean licence: Hindi is new (two women, two men), and French, Spanish, Italian and Portuguese have voices whose makers used only openly licensed recordings. A program that writes down speech understands them as well as the voices of before. The voices of today stay. Nobody who speaks Hindi has listened yet: if you do, tell us in [#254](https://github.com/xhusnain/postyframes/issues/254)
 - ⏳ **Version 1.0**, when this roadmap is finished: the film format is fixed; a film made with 1.0 works in every 1.x version
 
 ## Done

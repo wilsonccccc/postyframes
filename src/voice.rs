@@ -26,7 +26,49 @@ impl Line {
 }
 
 fn kokoro(l: &Line) -> bool {
-    l.lang == "en" && !VOICES.iter().any(|v| v.name == l.speaker)
+    !VOICES.iter().any(|v| v.name == l.speaker)
+}
+
+struct More {
+    lang: &'static str,
+    name: &'static str,
+    who: &'static str,
+    credit: &'static str,
+    size: u64,
+    sum: &'static str,
+}
+
+const SIWIS: &str = "The voice ff_siwis learned from the SIWIS French Speech Synthesis Database by Yamagishi, Honnet, Garner and Lazaridis, University of Edinburgh (CC BY 4.0), datashare.ed.ac.uk/handle/10283/2353";
+const MORE: [More; 11] = [
+    More { lang: "hi", name: "hf_alpha", who: "a woman", credit: "", size: 523_425, sum: "06906fe05746d13a79c5c01e21fd7233b05027221a933c9ada650f5aafc8f044" },
+    More { lang: "hi", name: "hf_beta", who: "a woman", credit: "", size: 523_420, sum: "63c0a1a6272e98d43f4511bba40e30dd9c8ceaf5f39af869509b9f51a71c503e" },
+    More { lang: "hi", name: "hm_omega", who: "a man", credit: "", size: 523_425, sum: "b55f02a8e8483fffe0afa566e7d22ed8013acf47ad4f6bbee2795a840155703e" },
+    More { lang: "hi", name: "hm_psi", who: "a man", credit: "", size: 523_351, sum: "2f0f055cea4f1083f4ef127ece48d71606347f6557dbb961c0ca5740a2da485b" },
+    More { lang: "fr", name: "ff_siwis", who: "a woman", credit: SIWIS, size: 523_425, sum: "8073bf2d2c4b9543a90f2f0fd2144de4ed157e2d4b79ddeb0d5123066171fbc9" },
+    More { lang: "es", name: "ef_dora", who: "a woman", credit: "", size: 523_420, sum: "d9d69b0f8a2b87a345f269d89639f89dfbd1a6c9da0c498ae36dd34afcf35530" },
+    More { lang: "es", name: "em_alex", who: "a man", credit: "", size: 523_420, sum: "5eac53f767c3f31a081918ba531969aea850bed18fe56419b804d642c6973431" },
+    More { lang: "it", name: "if_sara", who: "a woman", credit: "", size: 523_425, sum: "6c0b253b955fe32f1a1a86006aebe83d050ea95afd0e7be15182f087deedbf55" },
+    More { lang: "it", name: "im_nicola", who: "a man", credit: "", size: 523_341, sum: "234ed06648649f9bd874b37508ea17560b9c993ef85b4ddb3e3a71e062bd2c12" },
+    More { lang: "pt", name: "pf_dora", who: "a woman, Brazil", credit: "", size: 523_425, sum: "07e4ff987c5d5a8c3995efd15cc4f0db7c4c15e881b198d8ab7f67ecf51f5eb7" },
+    More { lang: "pt", name: "pm_alex", who: "a man, Brazil", credit: "", size: 523_425, sum: "cf0ba8c573c2480fc54123683a35cf1e2ae130428e441eb91f9149bdb188a526" },
+];
+
+fn shape(m: &More) -> Result<PathBuf, String> {
+    Ok(store()?.join("voice").join("shapes").join(format!("{}.pt", m.name)))
+}
+
+fn bring(m: &More) -> Result<PathBuf, String> {
+    let file = shape(m)?;
+    piece(&file, &format!("https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/{}.pt", m.name), m.size, m.sum)?;
+    Ok(file)
+}
+
+fn wanted(l: &Line) -> &str {
+    if more(l).is_some() && l.lang != "hi" { &l.speaker } else { &l.lang }
+}
+
+fn more(l: &Line) -> Option<&'static More> {
+    MORE.iter().find(|m| m.lang == l.lang && m.name == l.speaker)
 }
 
 pub struct Voice {
@@ -79,7 +121,7 @@ struct Tongue {
     common: &'static str,
 }
 
-const TONGUES: [Tongue; 7] = [
+const TONGUES: [Tongue; 8] = [
     Tongue {
         code: "en",
         name: "English",
@@ -114,6 +156,11 @@ const TONGUES: [Tongue; 7] = [
         code: "nl",
         name: "Dutch",
         common: "de het een en is van je jouw jij uw we wij onze ons niet met voor op te zijn dat die dit deze in aan bij uit naar om nog al alle elk elke geen maar of wordt worden zich ik als wat hoe zonder vandaag meer over onder door tijdens terwijl eigen per drie hij zij ze er",
+    },
+    Tongue {
+        code: "hi",
+        name: "Hindi",
+        common: "है हैं का की के में से को पर और या यह वह ये वे हम आप मैं तुम अपना अपनी अपने हर एक भी नहीं तो ही जो कि था थी थे हो कर करें लिए साथ अब आज कल बाद पहले तक कुछ सब बहुत क्या जब कहाँ कैसे",
     },
 ];
 
@@ -243,6 +290,7 @@ fn absent(what: &str, words: &str, why: &str) -> String {
 fn languages() -> Vec<&'static str> {
     let mut all: Vec<&str> = VOICES.iter().map(|v| v.lang).collect();
     all.dedup();
+    all.push("hi");
     all
 }
 
@@ -253,31 +301,41 @@ pub fn gone(name: &str, lang: Option<&str>) -> Option<&'static str> {
 }
 
 pub fn choose(lang: Option<&str>, speaker: Option<&str>) -> Result<(String, String), String> {
-    let offered = || VOICES.iter().map(|v| format!("{} ({})", v.name, v.lang)).collect::<Vec<_>>().join(", ");
+    let offered = || VOICES.iter().map(|v| (v.name, v.lang)).chain(MORE.iter().map(|m| (m.name, m.lang))).map(|(n, l)| format!("{n} ({l})")).collect::<Vec<_>>().join(", ");
     let code = lang.map(|l| l.trim().to_lowercase().split(['-', '_']).next().unwrap_or("").to_string()).filter(|l| !l.is_empty());
     let known = speaker.and_then(|s| VOICES.iter().find(|v| v.name == s && code.as_deref().is_none_or(|c| c == v.lang)).or_else(|| VOICES.iter().find(|v| v.name == s)));
     let english = |s: &str| s.len() > 3 && s.as_bytes()[2] == b'_';
     match (code.as_deref(), speaker) {
         (None, None) => Ok(("en".into(), ENGLISH[0].into())),
         (_, Some(_)) if known.is_some() => known.map(|v| (v.lang.to_string(), v.name.to_string())).ok_or(String::new()),
+        (c, Some(s)) if c != Some("en") && MORE.iter().any(|m| m.name == s) => MORE.iter().find(|m| m.name == s).map(|m| (m.lang.to_string(), s.to_string())).ok_or(String::new()),
         (_, Some(s)) if english(s) => Ok(("en".into(), s.into())),
         (_, Some(s)) => Err(format!("there is no voice called \"{s}\". There are: {}, {}", ENGLISH.join(", "), offered())),
         (Some("en"), None) => Ok(("en".into(), ENGLISH[0].into())),
         (Some(c), None) => match VOICES.iter().find(|v| v.lang == c) {
             Some(v) => Ok((v.lang.into(), v.name.into())),
+            None if MORE.iter().any(|m| m.lang == c) => MORE.iter().find(|m| m.lang == c).map(|m| (m.lang.to_string(), m.name.to_string())).ok_or(String::new()),
             None => Err(format!("there is no built-in voice for lang=\"{c}\". Built in: {}. Use {RECORDING}, and `postyframes hear me.wav -o me.json` writes down its words", languages().join(", "))),
         },
     }
 }
 
 pub fn credits(speaker: &str) -> Vec<&'static str> {
-    VOICES.iter().find(|v| v.name == speaker).map_or(vec![], |v| [MODEL, v.credit].into_iter().filter(|c| !c.is_empty()).collect())
+    VOICES.iter().find(|v| v.name == speaker).map_or_else(|| MORE.iter().filter(|m| m.name == speaker && !m.credit.is_empty()).map(|m| m.credit).collect(), |v| [MODEL, v.credit].into_iter().filter(|c| !c.is_empty()).collect())
 }
 
 pub fn foreign(text: &str, lang: &str) -> Option<String> {
     let own = tongue(lang)?;
-    let words: Vec<String> = text.to_lowercase().replace('’', "'").split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| w.chars().any(char::is_alphabetic)).map(str::to_string).collect();
+    let hindi = |c: char| ('\u{900}'..='\u{963}').contains(&c);
+    let words: Vec<String> = text.to_lowercase().replace('’', "'").split(|c: char| !c.is_alphanumeric() && c != '\'' && !hindi(c)).filter(|w| w.chars().any(char::is_alphabetic)).map(str::to_string).collect();
     let far = words.iter().filter(|w| w.chars().any(|c| c.is_alphabetic() && c as u32 > 0x24f && !('\u{1e00}'..='\u{1eff}').contains(&c))).count();
+    let native = words.iter().filter(|w| w.chars().any(hindi)).count();
+    if lang == "hi" && native * 2 > words.len() {
+        return None;
+    }
+    if native * 2 > words.len() {
+        return Some(format!("{native} of its {} words are in the letters of Hindi, but the voice speaks {}. Write lang=\"hi\" on <film> or on this <voice>", words.len(), own.name));
+    }
     if far * 2 > words.len() {
         return Some(format!("{far} of its {} words are in letters that no built-in voice can read. Use {RECORDING}", words.len()));
     }
@@ -315,10 +373,12 @@ fn stands(tool: &Tool) -> bool {
 }
 
 fn command(words: &[&str]) -> String {
-    let tools: &[&Tool] = if words.contains(&"en") { &[&SPEAKER, &TALKER, &LISTENER] } else if *words == ["hearing"] { &[&LISTENER] } else { &[&TALKER, &LISTENER] };
-    let size: u64 = tools.iter().filter(|t| !stands(t)).map(|t| t.size).sum();
+    let own = |w: &str| w == "hi" || MORE.iter().any(|m| m.name == w);
+    let (one, other) = (words.iter().any(|w| *w == "en" || own(w)), words.iter().any(|w| *w != "hearing" && !own(w)));
+    let tools = [(&SPEAKER, one), (&TALKER, other), (&LISTENER, true)];
+    let size: u64 = tools.iter().filter(|t| t.1).map(|t| t.0).filter(|t| !stands(t)).map(|t| t.size).sum();
     let uv = if Command::new("uv").arg("--version").output().is_ok() { "" } else { ". It needs \"uv\" first (astral.sh/uv)" };
-    format!("`postyframes fetch voice {}` brings {}, once, about {size} MB{uv}", words.join(" "), if *words == ["hearing"] { "it" } else { "every voice of the language, for work without network" })
+    format!("`postyframes fetch voice {}` brings {}, once, about {size} MB{uv}", words.join(" "), if *words == ["hearing"] || words.iter().all(|w| MORE.iter().any(|m| m.name == *w)) { "it" } else { "every voice of the language, for work without network" })
 }
 
 pub fn lacking(cache: &Path, lines: &[Line]) -> Option<String> {
@@ -328,18 +388,27 @@ pub fn lacking(cache: &Path, lines: &[Line]) -> Option<String> {
     let dir = cache.join("voice");
     let open: Vec<&Line> = lines.iter().filter(|l| {
         let f = kept(&dir, l);
-        let here = if kokoro(l) { stands(&SPEAKER) } else { stands(&TALKER) && stands(&LISTENER) };
+        let here = if let Some(m) = more(l) { stands(&SPEAKER) && stands(&LISTENER) && shape(m).is_ok_and(|p| p.exists()) } else if kokoro(l) { stands(&SPEAKER) } else { stands(&TALKER) && stands(&LISTENER) };
         !here && !(f.0.exists() && f.1.exists())
     }).collect();
     let mut langs: Vec<&str> = vec![];
-    open.iter().for_each(|l| if !langs.contains(&l.lang.as_str()) { langs.push(&l.lang) });
+    let mut words: Vec<&str> = vec![];
+    for l in &open {
+        if !langs.contains(&l.lang.as_str()) {
+            langs.push(&l.lang);
+        }
+        let word = wanted(l);
+        if !words.contains(&word) {
+            words.push(word);
+        }
+    }
     if langs.is_empty() {
         return None;
     }
     let names: Vec<&str> = langs.iter().map(|l| language(l)).collect();
-    let (one, more) = (open.iter().any(|l| kokoro(l)), open.iter().any(|l| !kokoro(l)));
-    let need: u64 = [(&SPEAKER, one), (&TALKER, more), (&LISTENER, more)].iter().filter(|t| t.1 && !stands(t.0)).map(|t| t.0.size).sum();
-    Some(format!("the {} voice is not on this computer yet, and only commands that make the film download it. So {} of {} spoken lines {} not heard: word times and scene lengths are estimated from the text and can shift, and the sound was not measured. Rendering this film fetches what it needs by itself, once, about {need} MB. {}", names.join(" and "), open.len(), lines.len(), if open.len() == 1 { "was" } else { "were" }, command(&langs)) + ". Without a download: your own recording, <voice src=\"me.wav\" words=\"me.json\">")
+    let (one, other, timed) = (open.iter().any(|l| kokoro(l)), open.iter().any(|l| !kokoro(l)), open.iter().any(|l| !kokoro(l) || more(l).is_some()));
+    let need: u64 = [(&SPEAKER, one), (&TALKER, other), (&LISTENER, timed)].iter().filter(|t| t.1 && !stands(t.0)).map(|t| t.0.size).sum();
+    Some(format!("the {} voice is not on this computer yet, and only commands that make the film download it. So {} of {} spoken lines {} not heard: word times and scene lengths are estimated from the text and can shift, and the sound was not measured. Rendering this film fetches what it needs by itself, once, about {need} MB. {}", names.join(" and "), open.len(), lines.len(), if open.len() == 1 { "was" } else { "were" }, command(&words)) + ". Without a download: your own recording, <voice src=\"me.wav\" words=\"me.json\">")
 }
 
 pub fn note(text: &str) {
@@ -534,7 +603,7 @@ fn told<T>(tool: &Tool, work: impl FnOnce() -> Result<T, String>) -> Result<T, S
 }
 
 pub fn kept(dir: &Path, l: &Line) -> (PathBuf, PathBuf) {
-    let key = if kokoro(l) { format!("1|{}|{}|{}", l.speaker, l.speed, l.text) } else { format!("pokka 1.0.0 a|{}|{}|{}", l.speaker, l.speed, spoken(&l.text, l.words())) };
+    let key = if more(l).is_some() { format!("kokoro 1.0 a|{}|{}|{}", l.speaker, l.speed, spoken(&l.text, l.words())) } else if kokoro(l) { format!("1|{}|{}|{}", l.speaker, l.speed, l.text) } else { format!("pokka 1.0.0 a|{}|{}|{}", l.speaker, l.speed, spoken(&l.text, l.words())) };
     let k = format!("{:016x}", crate::film::hash(key.as_bytes()));
     (dir.join(format!("{k}.wav")), dir.join(format!("{k}.json")))
 }
@@ -548,7 +617,7 @@ pub fn make(dir: &Path, lines: &[Line]) -> Result<Vec<(PathBuf, PathBuf)>, Strin
         .collect();
     let mut seen = std::collections::HashSet::new();
     let new: Vec<(&Line, &(PathBuf, PathBuf))> = lines.iter().zip(&files).filter(|(_, f)| !(f.0.exists() && f.1.exists()) && seen.insert(f.1.clone())).collect();
-    let (english, others): (Vec<_>, Vec<_>) = new.into_iter().partition(|x| kokoro(x.0));
+    let (english, others): (Vec<_>, Vec<_>) = new.into_iter().partition(|x| kokoro(x.0) && more(x.0).is_none());
     let many = |n: usize| format!("{n} line{}", if n == 1 { "" } else { "s" });
     if !english.is_empty() {
         eprintln!("Making the English voice for {}", many(english.len()));
@@ -567,35 +636,45 @@ fn say(dir: &Path, lines: &[(&Line, &(PathBuf, PathBuf))]) -> Result<(), String>
     let trial = |f: &Path, take: usize| f.with_extension(format!("{mine}-{take}.{}", f.extension().and_then(|e| e.to_str()).unwrap_or("wav")));
     let mut best: Vec<Option<(usize, usize, Value)>> = lines.iter().map(|_| None).collect();
     for take in 0..3 {
-        let open: Vec<usize> = (0..lines.len()).filter(|i| best[*i].as_ref().is_none_or(|b| b.0 > 0)).collect();
+        let open: Vec<usize> = (0..lines.len()).filter(|i| best[*i].as_ref().is_none_or(|b| b.0 > 0 && more(lines[*i].0).is_none())).collect();
         if open.is_empty() {
             break;
         }
         if take > 0 {
             eprintln!("Saying {} again: words were missing or came twice", if open.len() == 1 { "one line".to_string() } else { format!("{} lines", open.len()) });
         }
-        let (mut speech, mut hearing) = (vec![], vec![]);
+        let (mut speech, mut plain, mut hearing) = (vec![], vec![], vec![]);
         for i in &open {
             let (l, f) = lines[*i];
-            let v = VOICES.iter().find(|v| v.name == l.speaker).ok_or("no such voice")?;
-            let shape: Vec<f32> = v.sound.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
             let text = spoken(&l.text, l.words());
             if text.is_empty() {
                 return Err(format!("\"{}\" has no words that can be said", l.text));
             }
             let (wav, json) = (trial(&f.0, take), trial(&f.1, take));
-            speech.push(json!({"voice": shape, "lang": l.lang, "variety": if l.lang == "pt" { Some("pt-BR") } else if l.speaker.starts_with("gb-") { Some("en-GB") } else { None }, "text": text, "take": take, "pace": l.speed, "wav": wav}));
             hearing.push(json!({"sound": wav, "json": json, "media": sound::MEDIA, "text": text, "language": l.lang, "check": true}));
+            if let Some(m) = more(l) {
+                let file = bring(m).map_err(|why| absent(&format!("the {} voice", language(&l.lang)), &format!("voice {}", wanted(l)), &why))?;
+                plain.push(json!({"speaker": m.name, "shape": file, "tongue": &m.name[..1], "text": text, "speed": l.speed, "wav": wav}));
+                continue;
+            }
+            let v = VOICES.iter().find(|v| v.name == l.speaker).ok_or("no such voice")?;
+            let shape: Vec<f32> = v.sound.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            speech.push(json!({"voice": shape, "lang": l.lang, "variety": if l.lang == "pt" { Some("pt-BR") } else if l.speaker.starts_with("gb-") { Some("en-GB") } else { None }, "text": text, "take": take, "pace": l.speed, "wav": wav}));
         }
         let lang = lines[open[0]].0.lang.as_str();
-        use_python(&TALKER, dir, &speech, &format!("the {} voice", language(lang)), &format!("voice {lang}")).map_err(|m| format!("the voice could not be made: {m}"))?;
-        use_python(&LISTENER, dir, &hearing, "the speech model that finds the time of each word", &format!("voice {lang}"))?;
+        let word = wanted(lines[open[0]].0);
+        for (tool, jobs) in [(&TALKER, &speech), (&SPEAKER, &plain)] {
+            if !jobs.is_empty() {
+                use_python(tool, dir, jobs, &format!("the {} voice", language(lang)), &format!("voice {word}")).map_err(|m| format!("the voice could not be made: {m}"))?;
+            }
+        }
+        use_python(&LISTENER, dir, &hearing, "the speech model that finds the time of each word", &format!("voice {word}"))?;
         for i in open {
             let (l, f) = lines[i];
             let json = trial(&f.1, take);
             let mut found: Value = serde_json::from_str(&fs::read_to_string(&json).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
             let heard = found["heard"].as_str().unwrap_or("").to_string();
-            let doubt = doubt(&l.text, &heard, l.words());
+            let doubt = if l.lang == "hi" { None } else { doubt(&l.text, &heard, l.words()) };
             let letters = doubt.as_ref().map_or(0, |d| d.letters);
             if let Some(o) = found.as_object_mut() {
                 o.remove("heard");
@@ -678,7 +757,7 @@ pub fn fetch(wanted: &[String]) -> Result<String, String> {
         langs = all.iter().map(|l| l.to_string()).collect();
     }
     for l in &langs {
-        if l != "hearing" {
+        if l != "hearing" && !MORE.iter().any(|m| m.name == l) {
             choose(Some(l), None)?;
         }
     }
@@ -695,6 +774,14 @@ pub fn fetch(wanted: &[String]) -> Result<String, String> {
         if !mine.is_empty() {
             install(&TALKER).map_err(|m| failed(format!("the {} voice", language(code)), m))?;
             out += &format!("{code}  {}\n", mine.iter().map(|v| v.name).collect::<Vec<_>>().join(", "));
+        }
+        let mine: Vec<&More> = MORE.iter().filter(|m| m.name == l || code == "hi" && m.lang == code).collect();
+        if !mine.is_empty() {
+            install(&SPEAKER).map_err(|m| failed(format!("the {} voice", language(mine[0].lang)), m))?;
+            for m in &mine {
+                bring(m).map_err(|why| failed(format!("the voice {}", m.name), why))?;
+            }
+            out += &format!("{}  {}\n", mine[0].lang, mine.iter().map(|m| m.name).collect::<Vec<_>>().join(", "));
         }
     }
     install(&LISTENER).map_err(|m| failed("the speech model".into(), m))?;
@@ -713,6 +800,11 @@ pub fn list() -> String {
     for v in VOICES.iter().filter(|v| !v.credit.is_empty()) {
         out += &format!("With {} also: {}\n", v.name, v.credit);
     }
+    out += "\nMore voices by Kokoro. They do not use Pokka, so the note about its recordings does not concern them:\n\n";
+    for m in &MORE {
+        out += &format!("  {}  {:<10} {:<16} Apache 2.0{}\n", m.lang, m.name, m.who, if m.credit.is_empty() { "" } else { ", owes a credit line, which `check` prints" });
+    }
+    out += &format!("\nNobody who speaks Hindi has listened to the Hindi voices yet: let somebody listen before a film goes out. `postyframes fetch voice hi`, or a name such as `fetch voice ff_siwis`, brings them: about {} MB, once.\n", SPEAKER.size + LISTENER.size);
     let own = TALKER.size + LISTENER.size;
     out += &format!("What they download, once: `postyframes fetch voice en` about {} MB, any other language about {own} MB, and a second one nothing more. Rendering fetches only what the film needs: about {} MB for the default English voices, by Kokoro.\n", SPEAKER.size + own, SPEAKER.size);
     out + "`check` and `render` print the credits a film owes.\nAnother language, or your own voice: record it, <voice src=\"me.wav\" words=\"me.json\">; `postyframes hear me.wav -o me.json` writes down its words.\nWithout network: run `postyframes fetch voice fr` during setup (`fetch voice` for all). PF_STORE sets the folder.\n"
