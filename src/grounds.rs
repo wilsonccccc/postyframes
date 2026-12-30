@@ -4,6 +4,8 @@ use vello_cpu::kurbo::Rect;
 
 const TURN: f64 = 0.8;
 const SHORT: f64 = 1.2;
+const SPAN: f64 = 2.0;
+const STILL: f64 = 0.06;
 
 type Rgb = [f64; 3];
 
@@ -72,6 +74,53 @@ fn lines(text: &str, film: &Film) -> Vec<Line> {
 }
 
 fn paint(text: &str, film: &Film, all: &[Line]) -> Option<String> {
+    painted(text, film, all, None)
+}
+
+fn grown(text: &str, film: &Film, all: &[Line]) -> Option<String> {
+    let mid = star(text, film)?.1.center();
+    painted(text, film, all, Some((mid.x.round(), mid.y.round())))
+}
+
+fn star(text: &str, film: &Film) -> Option<(String, Rect)> {
+    let stage = tags(text, "svg").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("stage"))?;
+    let close = stage.1 + text[stage.1..].find("</svg>")?;
+    let mut own: Vec<(usize, usize)> = ["thing", "g"].iter().flat_map(|n| tags(text, n)).filter(|t| t.0 > stage.0 && t.1 < close && value(&text[t.0..t.1], "id").is_some()).collect();
+    own.sort_unstable();
+    own.iter().find_map(|t| {
+        let id = value(&text[t.0..t.1], "id")?;
+        let who = track::find(film, &format!("#{id}"), 0)?;
+        let r = track::screen(film, who, SPAN.min(film.scenes[0].dur - 0.05))?;
+        (track::life(film, who).goes.first().filter(|g| !g.open).map_or(0.0, |g| g.from) < 0.6).then(|| (id.to_string(), r))
+    })
+}
+
+fn pulled(text: &str, film: &Film, _: &[Line]) -> Option<String> {
+    let stage = tags(text, "svg").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("stage"))?;
+    let close = stage.1 + text[stage.1..].find("</svg>")?;
+    let inner = &text[stage.1..close];
+    if inner.contains("<let") || ["thing", "g"].iter().flat_map(|n| tags(inner, n)).filter(|t| value(&inner[t.0..t.1], "id").is_some()).count() != 1 {
+        return None;
+    }
+    let (id, r) = star(text, film)?;
+    let css = text.split_once("#stage {")?.1.split_once('}')?.0;
+    let place = |key: &str| css.split(';').find_map(|d| d.trim().strip_prefix(key)?.trim().strip_suffix("px")?.parse::<f64>().ok());
+    let (left, top) = (place("left:")?, place("top:")?);
+    let rest = ((film.h as f64 * 0.94 - r.y0) / r.height()).min(film.w as f64 * 0.88 / r.width()).clamp(1.0, 1.25);
+    let more = ((film.h as f64 - r.y0) / (r.height() * 0.76)).min(film.w as f64 * 1.12 / r.width()).min(rest + 0.7) - rest;
+    if more < 0.2 {
+        return None;
+    }
+    let (x, y) = (r.center().x - left, r.y0 - top);
+    let fine = |v: f64| num((v * 100.0).round() / 100.0);
+    let at = |v: f64| format!("{{{} - {}*near0}}", num((-v * (rest - 1.0)).round()), num((v * more).round()));
+    let end = close - (text[..close].len() - text[..close].trim_end().len());
+    let open = format!("\n      <let near0=\"1 - ramp(t, 0.1, 1.5)\"/>\n      <g transform=\"translate({} {}) scale({{{} + {}*near0}})\">", at(x), at(y), fine(rest), fine(more));
+    let text = format!("{}{open}{}\n      </g>{}", &text[..stage.1], &text[stage.1..end], &text[end..]);
+    Some(text.replace(&format!("<expect what=\"#{id}\" stays=\"in frame\"/>"), &format!("<expect what=\"#{id}\" stays=\"in frame\" from=\"1.6s\"/>")))
+}
+
+fn painted(text: &str, film: &Film, all: &[Line], grows: Option<(f64, f64)>) -> Option<String> {
     let style = text.split_once("film {")?.1.split_once('}')?.0;
     let read = |key: &str| style.split(';').find_map(|d| d.trim().strip_prefix(key)).and_then(rgb);
     let (ground, ink) = (read("background:")?, read("color:")?);
@@ -83,10 +132,14 @@ fn paint(text: &str, film: &Film, all: &[Line]) -> Option<String> {
         return None;
     }
     let (w, h) = (film.w as f64, film.h as f64);
-    let tones: Vec<Rgb> = if shades.len() > 1 { shades } else { vec![shades[0], ground] };
+    let first = *shades.last()?;
+    let tones: Vec<Rgb> = if shades.len() > 1 { shades } else if grows.is_some() { vec![ground, shades[0]] } else { vec![shades[0], ground] };
     let far = w.hypot(h).ceil();
     let (x, y) = (w / 2.0, h / 2.0);
     let mut out = format!("    <svg id=\"grounds\" decorative viewBox=\"0 0 {w} {h}\" style=\"position: absolute; left: 0px; top: 0px; width: {w}px; height: {h}px\">\n");
+    if let Some((x, y)) = grows {
+        out += &format!("      <circle id=\"ground0\" cx=\"{x}\" cy=\"{y}\" r=\"{far}\" fill=\"{}\" style=\"animation: widen {SPAN}s linear both; transform-origin: {x}px {y}px\"/>\n", written(first));
+    }
     for i in 1..all.len() {
         let fill = written(tones[(i - 1) % tones.len()]);
         out += &if i % 2 == 1 {
@@ -97,6 +150,9 @@ fn paint(text: &str, film: &Film, all: &[Line]) -> Option<String> {
     }
     out += "    </svg>\n";
     let mut moves = "    @keyframes spread { from { transform: scale(0) } to { transform: scale(1) } }\n".to_string();
+    if grows.is_some() {
+        moves += &format!("    @keyframes widen {{ from {{ transform: scale({}) }} to {{ transform: scale(0.9) }} }}\n", num((w.min(h) * 0.36 / far * 100.0).round() / 100.0));
+    }
     if all.len() > 2 {
         moves += &format!("    @keyframes sweep {{ from {{ transform: translateX({w}px) }} to {{ transform: translateX(0px) }} }}\n");
     }
@@ -203,11 +259,19 @@ pub fn lay(text: String, path: &Path) -> (String, String) {
     let Some(mut had) = wrong(&text, path) else { return (text, String::new()) };
     let mut text = text;
     let mut said = String::new();
-    let tries: [(fn(&str, &Film, &[Line]) -> Option<String>, &str); 2] = [
-        (frames, "Each line brings its own thing close, the last one shows them all: near1, near2 in <svg id=\"stage\"> are the times.\n"),
-        (paint, "Each line has its own ground, a shade of the first colour: <svg id=\"grounds\">. The close comes back to the colour of the brief.\n"),
-    ];
+    type Make = fn(&str, &Film, &[Line]) -> Option<String>;
+    let close: (Make, &str) = (frames, "Each line brings its own thing close, the last one shows them all: near1, near2 in <svg id=\"stage\"> are the times.\n");
+    let shade: (Make, &str) = (paint, "Each line has its own ground, a shade of the first colour: <svg id=\"grounds\">. The close comes back to the colour of the brief.\n");
+    let grow: (Make, &str) = (grown, "Each line has its own ground, a shade of the first colour: <svg id=\"grounds\">. The first one grows from behind the drawing. The close comes back to the colour of the brief.\n");
+    let pull: (Make, &str) = (pulled, "The film opens close on the drawing and moves back: near0 in <svg id=\"stage\"> is the time.\n");
+    let mut tries = vec![close, shade];
+    if crate::alive::early(&film) < STILL {
+        tries = vec![pull, close, grow, shade];
+    }
     for (make, words) in tries {
+        if text.contains("id=\"grounds\"") {
+            break;
+        }
         let Some(new) = make(&text, &film, &all) else { continue };
         let Some(now) = wrong(&new, path) else { continue };
         let long = |list: &[(String, f64)], c: &str| list.iter().filter(|x| x.0 == c).map(|x| x.1).sum::<f64>();

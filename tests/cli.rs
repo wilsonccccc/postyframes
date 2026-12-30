@@ -5675,6 +5675,33 @@ fn a_flat_draft_brings_each_thing_close_and_changes_its_ground_with_every_line()
 }
 
 #[test]
+fn a_draft_with_one_thing_opens_close_and_never_stands_still_at_the_start() {
+    let d = temp("startopen");
+    let (brief, f) = (d.join("brief.md"), d.join("f.html"));
+    for (thing, shape) in [("star", "Square (1080x1080)"), ("leaf", "Vertical (1080x1920)")] {
+        std::fs::write(&brief, format!("# One flat film\n\n## 1. Hollowmint (tea)\n- **Shape:** {shape}. **Length:** 10 seconds.\n- **On-screen words, in order:** \"Best cup\" / \"Every day\" / \"Hollowmint\"\n- **Mood:** Calm\n- **Colours:** Cream (#FFF1D6), brown (#7A3E2B), orange (#F2A93B)\n- **What should be seen:** A {thing} glows.\n")).unwrap();
+        let _ = std::fs::remove_file(&f);
+        let (code, said) = run(&["start", brief.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
+        let film = std::fs::read_to_string(&f).unwrap();
+        assert!(code == 0 && said.contains("grows from behind") && film.contains("id=\"ground0\""), "{said}\n{film}");
+        assert!(thing != "star" || said.contains("opens close on the drawing") && film.contains("near0"), "{said}\n{film}");
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 0 && text.contains(" 0 errors"), "{text}");
+        let seen = |t: &str| {
+            let out = d.join(format!("{t}.png"));
+            assert_eq!(run(&["still", f.to_str().unwrap(), "--at", t, "-o", out.to_str().unwrap()]).0, 0);
+            image::open(&out).unwrap().to_rgb8()
+        };
+        let all: Vec<_> = ["0", "0.5", "1", "1.5"].map(seen).into_iter().collect();
+        for w in all.windows(2) {
+            let moved = w[0].pixels().zip(w[1].pixels()).filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 12)).count();
+            assert!(moved * 100 > w[0].pixels().len() * 6, "{thing}: only {moved} of {}", w[0].pixels().len());
+        }
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
     let d = temp("flicker");
     let f = d.join("f.html");

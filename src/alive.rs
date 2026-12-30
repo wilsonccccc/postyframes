@@ -239,6 +239,11 @@ pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Option
     Some((line, bad))
 }
 
+pub fn early(film: &Film) -> f64 {
+    let all = steps(&drawn(film, &(0..=(SPAN / STEP) as usize).map(|k| k as f64 * STEP).collect::<Vec<_>>()));
+    all.iter().sum::<f64>() / all.len().max(1) as f64
+}
+
 fn opening(film: &Film) -> f64 {
     let all = drawn(film, &[0.0, STEP]);
     apart(&all[0], &all[1])

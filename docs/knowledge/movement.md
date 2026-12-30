@@ -23,3 +23,5 @@
 - A handover that keeps its speed across a cut.
 - `motion` saying what a cut carries over.
 - Blocking solved from real geometry rather than boxes.
+
+**A still opening is the easiest one to repair.** Of 33 flat drafts from old briefs, 5 changed 2 % of the picture or less in the first two seconds: one object under the words that grew by a tenth. A draft that starts this still now opens close on its object, cropped by the lower edge and never over the words, and moves back in 1.4 s, while a disc in a second shade of the ground grows from behind it over two seconds. The object must stay recognisable in the first picture, because that picture is also the thumbnail: three quarters of it are visible.
