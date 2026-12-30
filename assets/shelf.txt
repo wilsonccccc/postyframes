@@ -669,7 +669,7 @@
   <h1 split="words" stagger="0.07s" style="animation-delay: -0.2s">Why is it still so slow</h1>
 </scene>
 
-= verb-pack | verb | pack: things hop into an open box, the lid folds shut and tape runs across
+= verb-pack | verb | pack: things hop into an open box, the lid folds shut, tape runs across and the box flies off; the next scene follows at once with enter="push", like verb-load
 <scene id="verb-pack" class="verb-pack" duration="4s" camera="1.05">
   <style>
     .verb-pack { padding: 0px; background: var(--ground, #e3c29a); color: var(--ink, #1b2a41) }
@@ -677,9 +677,9 @@
     .verb-pack svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
     .verb-pack h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .verb-pack .floor, [data-shape="wide"] .verb-pack .floor { top: calc(100vh - 18fu); height: 18fu }
-    [data-shape="square"] .verb-pack svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-pack svg { left: calc(50vw - 67fu); top: calc(100vh - 137fu); width: 134fu; height: 134fu }
     [data-shape="square"] .verb-pack h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .verb-pack svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-pack svg { left: calc(100vw - 149fu); top: calc(100vh - 154.5fu); width: 154fu; height: 154fu }
     [data-shape="wide"] .verb-pack h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -692,11 +692,11 @@
       <g transform="rotate({128 - 128*other} 738 548)"><rect x="498" y="522" width="242" height="28" rx="5" fill="#dca96d"/></g>
     </g>
     <let p1="clamp((t - 0.3) / 0.62, 0, 1)"/>
-    <g transform="translate({152 + 278*p1} {672 + 68*p1 - 1520*p1*(1 - p1)}) rotate({0 + -8*p1})"><thing name="plant" x="0" y="0" size="250" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g>
+    <g transform="translate({168 + 262*p1} {692 + 48*p1 - 1520*p1*(1 - p1)}) rotate({0 + -8*p1})"><thing name="plant" x="0" y="0" size="210" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g>
     <let p2="clamp((t - 0.9) / 0.62, 0, 1)"/>
-    <g transform="translate({850 + -280*p2} {790 + -50*p2 - 1760*p2*(1 - p2)}) rotate({0 + 14*p2})"><thing name="lamp" x="0" y="0" size="250" colors="#f5b841 #e4572e #fff3d6 #1b2a41"/></g>
+    <g transform="translate({836 + -266*p2} {808 + -68*p2 - 1760*p2*(1 - p2)}) rotate({0 + 14*p2})"><thing name="lamp" x="0" y="0" size="210" colors="#f5b841 #e4572e #fff3d6 #1b2a41"/></g>
     <let p3="clamp((t - 1.5) / 0.62, 0, 1)"/>
-    <g transform="translate({152 + 348*p3} {834 + -94*p3 - 1760*p3*(1 - p3)}) rotate({0 + 24*p3})"><rect x="-100" y="24" width="200" height="42" rx="7" fill="#e4572e"/><rect x="-88" y="-18" width="184" height="42" rx="7" fill="#2aa7a0"/><rect x="-96" y="-56" width="170" height="38" rx="7" fill="#1b2a41"/><path d="M-74 34V56M56 -8V14M44 -48V-26" stroke="#fff3d6" stroke-width="12"/></g>
+    <g transform="translate({168 + 332*p3} {844 + -104*p3 - 1760*p3*(1 - p3)}) rotate({0 + 24*p3}) scale(0.85)"><rect x="-100" y="24" width="200" height="42" rx="7" fill="#e4572e"/><rect x="-88" y="-18" width="184" height="42" rx="7" fill="#2aa7a0"/><rect x="-96" y="-56" width="170" height="38" rx="7" fill="#1b2a41"/><path d="M-74 34V56M56 -8V14M44 -48V-26" stroke="#fff3d6" stroke-width="12"/></g>
     <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
       <rect x="260" y="546" width="480" height="354" rx="10" fill="#b98247"/>
       <rect x="260" y="546" width="480" height="40" fill="#1b2a41" opacity="0.12"/>
@@ -707,7 +707,7 @@
   <h1 fit="2">Pack</h1>
 </scene>
 
-= verb-load | verb | load: boxes hop into a van one by one, the van sinks under each and its shutter rolls down
+= verb-load | verb | load: boxes hop into a van one by one, the van sinks under each and its shutter rolls down; let verb-drive follow at once, it is the same van
 <scene id="verb-load" class="verb-load" duration="4s" camera="1.05">
   <style>
     .verb-load { padding: 0px; background: var(--ground, #a9d8d0); color: var(--ink, #1b2a41) }
@@ -717,7 +717,7 @@
     [data-shape="square"] .verb-load .floor, [data-shape="wide"] .verb-load .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-load svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
     [data-shape="square"] .verb-load h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .verb-load svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-load svg { left: calc(100vw - 150fu); top: calc(100vh - 152.5fu); width: 152fu; height: 152fu }
     [data-shape="wide"] .verb-load h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -835,11 +835,11 @@
     <path d="M724 862H904L{904 + 90*door} 960H{724 - 200*door}Z" fill="#f5b841" opacity="{0.6*door}"/>
     <g transform="translate(904 0) scale({1 - 0.8*door} 1) translate(-904 0)"><rect x="724" y="488" width="180" height="374" fill="#2aa7a0"/><rect x="752" y="520" width="124" height="120" rx="8" fill="#d5f0ec"/><circle cx="748" cy="690" r="13" fill="#fff3d6"/></g>
     <rect x="690" y="862" width="250" height="20" rx="6" fill="#1b2a41"/>
-    <g transform="translate({-760 + 560*come} 348) scale(0.62)"><g transform="rotate({3*come*(1 - ramp(t, 0.8, 1.2))} 850 822)">
+    <g transform="translate({-400 + 200*come} 348) scale(0.62)"><g transform="rotate({3*come*(1 - ramp(t, 0.8, 1.2))} 850 822)">
       <path d="M330 330Q330 300 360 300H790V480H890Q912 480 924 500L968 590Q980 608 980 630V800H330Z" style="fill: var(--accent, #2aa7a0)"/>
       <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
       <rect x="366" y="396" width="390" height="340" rx="6" fill="#d5f0ec"/></g>
-      <g transform="translate(462 822) rotate({760*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({760*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g></g>
+      <g transform="translate(462 822) rotate({237*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({237*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g></g>
     <g transform="translate({170 + 610*p} {690 + 122*p - 1500*p*(1 - p)}) rotate({-14*sin(3.14159*p)}) scale({(0.3 + 0.55*min(p*4, 1))*(1 + jolt)} {(0.3 + 0.55*min(p*4, 1))*(1 - jolt)})" opacity="{line(t, 1.08, 1.12)}"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g></g>
   </svg>
   <h1 fit="2">At your door</h1>
@@ -876,7 +876,7 @@
   <style>
     .verb-open { padding: 0px; background: var(--ground, #f6d58a); color: var(--ink, #1b2a41) }
     .verb-open .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .verb-open svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-open svg { position: absolute; left: calc(50vw - 54fu); top: calc(100vh - 125.6fu); width: 108fu; height: 108fu; overflow: visible }
     .verb-open h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .verb-open .floor, [data-shape="wide"] .verb-open .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-open svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
@@ -910,7 +910,7 @@
     [data-shape="square"] .verb-pour .floor, [data-shape="wide"] .verb-pour .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-pour svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
     [data-shape="square"] .verb-pour h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .verb-pour svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-pour svg { left: calc(100vw - 145.5fu); top: calc(100vh - 144.5fu); width: 144fu; height: 144fu }
     [data-shape="wide"] .verb-pour h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -932,7 +932,7 @@
   <style>
     .verb-book { padding: 0px; background: var(--ground, #f3c5b5); color: var(--ink, #1b2a41) }
     .verb-book .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .verb-book svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-book svg { position: absolute; left: calc(50vw - 53.5fu); top: calc(100vh - 124.6fu); width: 107fu; height: 107fu; overflow: visible }
     .verb-book h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .verb-book .floor, [data-shape="wide"] .verb-book .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-book svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
@@ -959,7 +959,7 @@
   <style>
     .verb-bake { padding: 0px; background: var(--ground, #e3c29a); color: var(--ink, #1b2a41) }
     .verb-bake .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .verb-bake svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-bake svg { position: absolute; left: calc(50vw - 55fu); top: calc(100vh - 127.6fu); width: 110fu; height: 110fu; overflow: visible }
     .verb-bake h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .verb-bake .floor, [data-shape="wide"] .verb-bake .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-bake svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
@@ -991,7 +991,7 @@
     [data-shape="square"] .verb-light .floor, [data-shape="wide"] .verb-light .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .verb-light svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
     [data-shape="square"] .verb-light h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .verb-light svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-light svg { left: calc(100vw - 149fu); top: calc(100vh - 150.5fu); width: 150fu; height: 150fu }
     [data-shape="wide"] .verb-light h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -1013,12 +1013,12 @@
   <style>
     .verb-save { padding: 0px; background: var(--ground, #bfe3c9); color: var(--ink, #1b2a41) }
     .verb-save .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .verb-save svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-save svg { position: absolute; left: calc(50vw - 63fu); top: calc(100vh - 143.6fu); width: 126fu; height: 126fu; overflow: visible }
     .verb-save h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .verb-save .floor, [data-shape="wide"] .verb-save .floor { top: calc(100vh - 18fu); height: 18fu }
-    [data-shape="square"] .verb-save svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-save svg { left: calc(50vw - 66fu); top: calc(100vh - 135fu); width: 132fu; height: 132fu }
     [data-shape="square"] .verb-save h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .verb-save svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-save svg { left: calc(100vw - 158.5fu); top: calc(100vh - 170.5fu); width: 170fu; height: 170fu }
     [data-shape="wide"] .verb-save h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -1037,12 +1037,12 @@
   <style>
     .shop-sale { padding: 0px; background: var(--ground, #f2b632); color: var(--ink, #1b2a41) }
     .shop-sale .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .shop-sale svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-sale svg { position: absolute; left: calc(50vw - 55fu); top: calc(100vh - 127.6fu); width: 110fu; height: 110fu; overflow: visible }
     .shop-sale h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .shop-sale .floor, [data-shape="wide"] .shop-sale .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .shop-sale svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
     [data-shape="square"] .shop-sale h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .shop-sale svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-sale svg { left: calc(100vw - 149.5fu); top: calc(100vh - 152.5fu); width: 152fu; height: 152fu }
     [data-shape="wide"] .shop-sale h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -1069,7 +1069,7 @@
   <style>
     .shop-date { padding: 0px; background: var(--ground, #a9d3ee); color: var(--ink, #1b2a41) }
     .shop-date .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .shop-date svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-date svg { position: absolute; left: calc(50vw - 60fu); top: calc(100vh - 137.6fu); width: 120fu; height: 120fu; overflow: visible }
     .shop-date h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .shop-date .floor, [data-shape="wide"] .shop-date .floor { top: calc(100vh - 18fu); height: 18fu }
     [data-shape="square"] .shop-date svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
@@ -1135,12 +1135,12 @@
   <style>
     .shop-bundle { padding: 0px; background: var(--ground, #bfe3cf); color: var(--ink, #1b2a41) }
     .shop-bundle .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
-    .shop-bundle svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-bundle svg { position: absolute; left: calc(50vw - 57fu); top: calc(100vh - 131.6fu); width: 114fu; height: 114fu; overflow: visible }
     .shop-bundle h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
     [data-shape="square"] .shop-bundle .floor, [data-shape="wide"] .shop-bundle .floor { top: calc(100vh - 18fu); height: 18fu }
-    [data-shape="square"] .shop-bundle svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-bundle svg { left: calc(50vw - 66fu); top: calc(100vh - 135fu); width: 132fu; height: 132fu }
     [data-shape="square"] .shop-bundle h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
-    [data-shape="wide"] .shop-bundle svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-bundle svg { left: calc(100vw - 160fu); top: calc(100vh - 168.5fu); width: 168fu; height: 168fu }
     [data-shape="wide"] .shop-bundle h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
   </style>
   <div class="floor" decorative></div>
@@ -1148,11 +1148,11 @@
     <let give="0.05*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 0.05*exp(-9*max(t - 1.45, 0))*sin(24*max(t - 1.45, 0)) + 0.05*exp(-9*max(t - 2.0, 0))*sin(24*max(t - 2.0, 0))" tag="ramp(t, 2.2, 2.55)" swing="18*exp(-2.2*max(t - 2.3, 0))*cos(8*max(t - 2.3, 0))"/>
     <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)"><path d="M400 560Q400 390 500 390T600 560" fill="none" stroke="#8a5a2c" stroke-width="20"/><path d="M280 540H720L700 580H300Z" fill="#8a5a2c"/></g>
     <let p1="clamp((t - 0.35) / 0.55, 0, 1)"/>
-    <g transform="translate({112 + 318*p1} {826 + -176*p1 - 1680*p1*(1 - p1)}) rotate({0 + -20*p1})"><thing name="loaf" x="0" y="0" size="200" colors="#d99544 #a9652a #f7d9a0 #7a4420"/></g>
+    <g transform="translate({158 + 242*p1} {838 + -308*p1 - 1560*p1*(1 - p1)}) rotate({0 + -24*p1})"><thing name="loaf" x="0" y="0" size="176" colors="#d99544 #a9652a #f7d9a0 #7a4420"/></g>
     <let p2="clamp((t - 0.9) / 0.55, 0, 1)"/>
-    <g transform="translate({872 + -292*p2} {770 + -120*p2 - 1680*p2*(1 - p2)}) rotate({0 + 20*p2})"><thing name="bottle" x="0" y="0" size="260" colors="#3fa66b #2f7d52 #e4f6ea #1b2a41"/></g>
+    <g transform="translate({850 + -240*p2} {770 + -270*p2 - 1560*p2*(1 - p2)}) rotate({0 + 12*p2})"><thing name="bottle" x="0" y="0" size="260" colors="#3fa66b #2f7d52 #e4f6ea #1b2a41"/></g>
     <let p3="clamp((t - 1.45) / 0.55, 0, 1)"/>
-    <g transform="translate({112 + 393*p3} {814 + -174*p3 - 1680*p3*(1 - p3)}) rotate({0 + 0*p3})"><g transform="translate({-1300*(1 - ramp(t, 0.6, 1.35))} 0) rotate({-720*(1 - ramp(t, 0.6, 1.35))})"><thing name="apple" x="0" y="0" size="176" colors="#e4572e #a93b1c #ffd9c9 #3f7d4e"/></g></g>
+    <g transform="translate({158 + 352*p3} {814 + -280*p3 - 1560*p3*(1 - p3)}) rotate({0 + 0*p3})"><g transform="translate({-1300*(1 - ramp(t, 0.6, 1.35))} 0) rotate({-720*(1 - ramp(t, 0.6, 1.35))})"><thing name="apple" x="0" y="0" size="176" colors="#e4572e #a93b1c #ffd9c9 #3f7d4e"/></g></g>
     <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
       <path d="M270 556H730L756 900H244Z" fill="#cf995d"/><path d="M640 556H730L756 900H664Z" fill="#1b2a41" opacity="0.1"/>
       <path d="M385 600Q385 760 500 760T615 600" fill="none" stroke="#8a5a2c" stroke-width="20" stroke-linecap="round"/>

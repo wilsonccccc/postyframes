@@ -312,7 +312,8 @@ fn every_piece_on_the_shelf_fits_every_shape() {
                 let f = d.join(format!("{name}-{size}.html"));
                 std::fs::write(&f, run(&["scene", "all", &name]).1).unwrap();
                 let (code, text) = run(&["check", f.to_str().unwrap(), "--size", size]);
-                if code != 0 {
+                let bare = name.starts_with("verb-") && !["verb-pack", "verb-light"].contains(&name.as_str()) || name.starts_with("shop-");
+                if code != 0 || bare && text.contains("warning empty") {
                     bad.lock().unwrap().push(format!("{name} {size}\n{text}"));
                 }
             });
