@@ -835,6 +835,14 @@ fn every_caption_look_stays_with_the_words_in_six_languages() {
             }
         }
     }
+    std::fs::write(d.join("w.json"), r#"{"words": [["We", 0.2, 0.5], ["bake", 0.6, 0.9], ["fresh", 1.0, 1.4], ["bread", 1.5, 1.9]], "length": 2}"#).unwrap();
+    std::fs::write(&f, r#"<film width="1080" height="1920"><scene duration="3s"><captions look="punch" key="fresh" words="w.json"/></scene></film>"#).unwrap();
+    let still = d.join("punch.png");
+    run(&["still", p, "--at", "1.45", "--big", "-o", still.to_str().unwrap()]);
+    let seen = image::open(&still).unwrap().to_rgb8();
+    let yellow: Vec<f64> = seen.enumerate_pixels().filter(|(_, _, c)| c[0] > 240 && c[1] > 190 && c[2] < 60).map(|(x, ..)| x as f64).collect();
+    let (left, right) = yellow.iter().fold((f64::MAX, 0.0f64), |v, x| (v.0.min(*x), v.1.max(*x)));
+    assert!(((left + right) / 2.0 - 468.0).abs() < 12.0, "the large word stands alone in the middle of its line: {left} to {right}");
     let film = |more: &str| std::fs::write(&f, format!(r#"<film><scene duration="4s"><captions words="w.json" {more}/></scene></film>"#)).unwrap();
     for (more, names) in [("look=\"punch\"", "name them, like key="), ("look=\"punch\" key=\"cheese\"", "\"cheese\" is not said"), ("look=\"pop\" key=\"fresh\"", "belongs to look"), ("look=\"neon\"", "outline, pill, pop")] {
         film(more);

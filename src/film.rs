@@ -3279,8 +3279,10 @@ impl Loader<'_> {
             out += &format!("<div class=\"pf-cap pf-{look}{tall}{}\" style=\"animation: pf-in 0.001s {from:.3}s both, pf-out 0.001s {until:.3}s forwards\"><p{}>", if shape.new() && g.iter().any(|w| crate::caps::whole(&w.0)) { " pf-joined" } else if shape.new() && g.iter().any(|w| w.0.chars().any(crate::lang::close_script)) { " pf-close" } else { "" }, self.fitted(shape, g, space));
             for (j, w) in g.iter().enumerate() {
                 let gap = if !w.0.chars().any(crate::lang::close_script) { " " } else if shape.new() { "\u{200b}" } else { "" };
+                let large = |w: &(String, f64, f64)| keys.contains(&crate::caps::plain(&w.0));
+                let gap = if g.get(j + 1).is_some_and(|n| large(w) || large(n)) { "<br>" } else { gap };
                 let w = (w.0.clone(), w.1, w.2.min(until));
-                out += &(shape.word(&w, keys.contains(&crate::caps::plain(&w.0)), &format!("cap-{count}-{i}-{j}"), ink, &mut marks) + gap);
+                out += &(shape.word(&w, large(&w), &format!("cap-{count}-{i}-{j}"), ink, &mut marks) + gap);
             }
             out += "</p></div>";
         }

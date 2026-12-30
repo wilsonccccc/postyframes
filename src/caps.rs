@@ -17,7 +17,7 @@ pub const LOOKS: [Look; 16] = [
     look("karaoke", 24, 42, 7.0, 800.0, false),
     look("word", 1, 1, 13.0, 800.0, false),
     look("outline", 22, 38, 7.5, 800.0, false),
-    look("pill", 22, 38, 6.6, 800.0, false),
+    look("pill", 22, 38, 7.4, 800.0, false),
     look("pop", 16, 28, 9.5, 900.0, true),
     look("build", 26, 42, 7.0, 800.0, false),
     look("card", 28, 42, 5.6, 700.0, false),
