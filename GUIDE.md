@@ -2,7 +2,7 @@
 
 A film is one HTML file with normal HTML and CSS. There is no browser. Scripts that write, draw or move things: `postyframes guide js`.
 
-**A film wins by what happens in it.** For each line of the brief draw one thing that happens: the box folds shut, the shirt goes into the drum, the truck drives off. One object that stands there while the words change loses, however well it is drawn. When the brief does not say what is seen, look at scenes that act: `postyframes scene` lists 65 (`scene verb`: pack, drive, pour, open …; `scene shop`: price, date, reviews).
+**A film wins by what happens in it.** For each line of the brief draw one thing that happens: the box folds shut, the shirt goes into the drum, the truck drives off. One object that stands there while the words change loses, however well it is drawn. If the brief does not say what is seen: `postyframes scene` lists 65 ready ones (`scene verb`: pack, drive, pour, open …; `scene shop`: price, date, reviews).
 
 This part is enough for a good flat film. `postyframes guide part 2` has every scene change, `<story>`, camera, movement, drawings, formulas. Chapters for one need each:
 
@@ -62,7 +62,7 @@ Notice: one price is far larger than the rest, the ground is plain, the bowl is 
 
 ## The way to work
 
-1. `postyframes start brief.md` writes `film.html`, or `film1.html`, `film2.html` … for several (`--film 2 -o name.html` for one). That is only the frame: size, colours, words and times. The story is missing, and a draft with one still object is not a film: draw it, one thing that happens for each line. Read the first lines of its answer: what it read, assumed and did not use. A brief may be written the way people write; this form leaves nothing to guess, each heading is one film:
+1. `postyframes start brief.md` writes `film.html`, or `film1.html`, `film2.html` … for several (`--film 2 -o name.html` for one). That is only the frame: size, colours, words and times. The story is missing: a draft with one still object is not a film. Read the first lines of its answer: what it read, assumed and did not use. A brief may be written the way people write; this form leaves nothing to guess, each heading is one film:
    ```
    # Film 1: Harbor
    Square, 10 seconds. Colours: navy #102040, orange #ff6a3d
