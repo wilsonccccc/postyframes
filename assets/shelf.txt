@@ -438,15 +438,15 @@
     [data-shape="square"] .app-switch h1 { font-size: 27fu; top: calc(50vh - 42fu) }
     [data-shape="wide"] .app-switch h1 { font-size: 34fu; top: calc(50vh - 46fu) }
     .app-switch .day h1 { color: #4a2e00 } .app-switch .night h1 { color: #ffffff }
-    .app-switch .knob { position: absolute; left: calc(50vw - 30fu); top: calc(64vh - 16fu); width: 60fu; height: 32fu }
+    .app-switch .knob { position: absolute; left: calc(50vw - 30fu); top: calc(64vh - 16fu); width: 60fu; height: 32fu; overflow: visible }
   </style>
   <div class="stage day"><h1 until="1.7s">Too bright</h1></div>
   <div class="stage night"><h1 at="1.7s" style="animation: fade 0.2s">Just right</h1></div>
   <svg class="knob" decorative viewBox="0 0 600 320">
-    <let k="ramp(t, 1.25, 1.6)"/>
+    <let k="1 - (1 - clamp((t - 1.25)/0.4, 0, 1))^3"/>
     <rect x="10" y="10" width="580" height="300" rx="150" fill="#d9b25a"/><rect x="10" y="10" width="580" height="300" rx="150" fill="#6f7bff" opacity="{k}"/>
     <circle cx="{160 + 280*k}" cy="160" r="122" fill="#ffffff"/>
-    <circle cx="{120 + 400*k}" cy="{230 + 260*(1 - ramp(t, 0.6, 1.2)) + 200*ramp(t, 1.8, 2.3)}" r="44" fill="#20222c" opacity="{0.55*(1 - ramp(t, 1.9, 2.2))}"/>
+    <hand does="swipe 160 160 440 160 at 1.25s for 0.4s, leave at 2.05s" size="400" skin="3" sleeve="#e4572e"/>
   </svg>
 </scene>
 
@@ -576,11 +576,11 @@
     .end-button .press { position: absolute; left: calc(50vw - 38fu); top: calc(50vh + 10fu); width: 76fu; height: 24fu; border-radius: 12fu; background: var(--accent, #d62828); color: var(--on, #ffffff); animation: pressed 0.4s 1.5s }
     .end-button .press p { position: absolute; left: 0px; width: 100%; top: 6.6fu; margin: 0px; text-align: center; font-weight: 800; font-size: 9.4fu; line-height: 1.15 }
     @keyframes pressed { 0% { transform: scale(1) } 40% { transform: scale(0.92) } 100% { transform: scale(1) } }
-    .end-button svg { position: absolute; left: calc(50vw - 40fu); top: calc(50vh - 18fu); width: 80fu; height: 80fu }
+    .end-button svg { position: absolute; left: calc(50vw - 40fu); top: calc(50vh - 18fu); width: 80fu; height: 80fu; overflow: visible }
   </style>
   <h1 split="words" stagger="0.06s">First box is on us</h1>
   <div class="press"><p>Try it free</p></div>
-  <svg decorative viewBox="0 0 800 800"><let k="ramp(t, 0.7, 1.4)" ring="ramp(t, 1.6, 2.2)"/><circle cx="640" cy="440" r="{40 + 130*ring}" fill="none" stroke="#2a1608" stroke-width="{0.1 + 14*(1 - ring)}" opacity="{(1 - ring)*ramp(t, 1.58, 1.62)}"/><g transform="translate({640 + 120*(1 - k)} {440 + 420*(1 - k) + 5*sin(t*3)*k})"><path d="M0 0L0 150L38 116L64 176L92 164L66 106L116 102Z" fill="#2a1608" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/></g></svg>
+  <svg decorative viewBox="0 0 800 800"><hand does="tap 640 430 at 1.55s, leave at 2.2s" size="430" skin="5" sleeve="#2a1608"/></svg>
 </scene>
 
 = end-card | end | a visiting card lands on the table: name, trade, phone, address
@@ -832,6 +832,7 @@
     <path d="M500 300H980V862H500Z" fill="#fff3d6"/><path d="M450 312L740 90L1030 312Z" fill="#e4572e"/><circle cx="740" cy="222" r="42" fill="#1b2a41"/>
     <rect x="540" y="430" width="120" height="150" rx="8" fill="#1b2a41"/><path d="M600 430V580M540 505H660" stroke="#fff3d6" stroke-width="10"/><rect x="528" y="580" width="144" height="20" rx="6" fill="#7d5730"/>
     <rect x="706" y="470" width="216" height="392" rx="8" fill="#7d5730"/><rect x="724" y="488" width="180" height="374" fill="#f5b841"/>
+    <person look="bun" x="820" y="862" size="330" faces="left" top="#e4572e" legs="#1b2a41" does="stand, wave at 2.5s for 1.6s"/>
     <path d="M724 862H904L{904 + 90*door} 960H{724 - 200*door}Z" fill="#f5b841" opacity="{0.6*door}"/>
     <g transform="translate(904 0) scale({1 - 0.8*door} 1) translate(-904 0)"><rect x="724" y="488" width="180" height="374" fill="#2aa7a0"/><rect x="752" y="520" width="124" height="120" rx="8" fill="#d5f0ec"/><circle cx="748" cy="690" r="13" fill="#fff3d6"/></g>
     <rect x="690" y="862" width="250" height="20" rx="6" fill="#1b2a41"/>
@@ -840,7 +841,7 @@
       <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
       <rect x="366" y="396" width="390" height="340" rx="6" fill="#d5f0ec"/></g>
       <g transform="translate(462 822) rotate({237*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({237*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g></g>
-    <g transform="translate({170 + 610*p} {690 + 122*p - 1500*p*(1 - p)}) rotate({-14*sin(3.14159*p)}) scale({(0.3 + 0.55*min(p*4, 1))*(1 + jolt)} {(0.3 + 0.55*min(p*4, 1))*(1 - jolt)})" opacity="{line(t, 1.08, 1.12)}"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g></g>
+    <g transform="translate({170 + 490*p} {690 + 122*p - 1500*p*(1 - p)}) rotate({-14*sin(3.14159*p)}) scale({(0.3 + 0.55*min(p*4, 1))*(1 + jolt)} {(0.3 + 0.55*min(p*4, 1))*(1 - jolt)})" opacity="{line(t, 1.08, 1.12)}"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g></g>
   </svg>
   <h1 fit="2">At your door</h1>
 </scene>
@@ -943,13 +944,13 @@
   <div class="floor" decorative></div>
   <svg viewBox="0 0 1000 1000">
     <g transform="translate(500 900) scale(0.95) translate(-500 -900)">
-    <let near="ramp(t, 0.2, 1.05)" hit="ramp(t, 1.05, 1.2) - ramp(t, 1.25, 1.45)" on="ramp(t, 1.15, 1.45)" off="ramp(t, 1.75, 2.3)" big="ramp(t, 1.8, 2.4)"/>
+    <let on="ramp(t, 1.15, 1.45)" big="ramp(t, 1.8, 2.4)"/>
     <rect x="150" y="190" width="700" height="710" rx="40" fill="#fff3d6"/><path d="M150 330V230Q150 190 190 190H810Q850 190 850 230V330Z" fill="#e4572e"/>
     <path d="M300 150V240M700 150V240" stroke="#1b2a41" stroke-width="30" stroke-linecap="round"/>
     <repeat n="20" as="i"><let c="i - 5*floor(i/5)" r="floor(i/5)"/><rect x="{200 + 124*c}" y="{376 + 124*r}" width="100" height="100" rx="20" fill="#1b2a41" opacity="{0.1 + 0.05*sin(t*3 - c - r)}"/></repeat>
     <circle cx="{622 - 122*big}" cy="{674 - 54*big}" r="{66*on + 154*big}" fill="#2aa7a0"/>
     <g transform="translate({622 - 122*big} {674 - 54*big}) scale({0.4 + 0.75*big})"><path d="M-78 6L-22 62L84 -56" fill="none" stroke="#fff3d6" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" style="animation: draw 0.4s 1.45s both"/></g>
-    <g transform="translate({860 - 220*near + 300*off} {1010 - 312*near + 320*off}) rotate(-18) scale({1.05 - 0.12*hit})"><path d="M-34 6Q-34 -30 0 -30Q34 -30 34 6V120Q120 126 160 160Q184 184 178 240L160 400H-60L-110 250Q-130 200 -96 190Q-66 184 -34 216Z" fill="#c98a5e"/><path d="M-20 0Q-20 -18 0 -18Q20 -18 20 0V22H-20Z" fill="#f0c9a8"/></g></g>
+    <hand does="tap 622 674 at 1.15s, leave at 1.5s" size="430" skin="4" sleeve="#2aa7a0"/></g>
   </svg>
   <h1 fit="2">Book a slot</h1>
 </scene>
