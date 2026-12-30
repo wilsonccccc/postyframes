@@ -12,6 +12,7 @@ mod clear;
 mod clip;
 mod css;
 mod draw;
+mod effects;
 mod even;
 mod expect;
 mod face {

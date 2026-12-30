@@ -188,7 +188,8 @@ pub fn contrast(film: &Film, canvas: &mut crate::draw::Canvas, t: f64, scene: us
         return None;
     }
     let (w, h) = (film.w as usize, film.h as usize);
-    let ink = [0, 1, 2].map(|i| f.color.components[i] as f64);
+    let worn = s.inked(f, f.color, f.ink.iter().copied().reduce(|a, b| a.union(b))?);
+    let ink = [0, 1, 2].map(|i| worn.components[i] as f64);
     let a = f.color.components[3] as f64 * f.opacity;
     let px = canvas.draw(&s.ops, false);
     let mut each: Vec<(f64, f64, Rect)> = vec![];

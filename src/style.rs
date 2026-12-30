@@ -1,4 +1,5 @@
 use crate::{
+    effects::Effect,
     film::Move,
     sheet::{Reach, Sheet},
     css::{BUILT_IN_NAMES, split_top},
@@ -177,6 +178,8 @@ pub struct Style {
     pub opacity: f64,
     pub blur: f64,
     pub glow: Vec<([f64; 3], Color)>,
+    pub looks: Vec<Effect>,
+    pub first: usize,
     pub frost: f64,
     pub blend: Option<vello_cpu::peniko::Mix>,
     pub cut: Option<Cut>,
@@ -254,6 +257,8 @@ impl Style {
             opacity: 1.0,
             blur: 0.0,
             glow: vec![],
+            looks: vec![],
+            first: 0,
             frost: 0.0,
             blend: None,
             cut: None,
@@ -329,6 +334,8 @@ impl Style {
             opacity: 1.0,
             blur: 0.0,
             glow: vec![],
+            looks: vec![],
+            first: 0,
             frost: 0.0,
             blend: None,
             cut: None,
@@ -456,7 +463,7 @@ impl Units {
             _ => Err(format!("\"{s}\" is not a size. Use px, %, em, rem, vw or vh")),
         }
     }
-    fn px(&self, s: &str) -> Result<f64, String> {
+    pub fn px(&self, s: &str) -> Result<f64, String> {
         match self.len(s)? {
             Len::Px(v) => Ok(v),
             _ => Err(format!("\"{s}\" can't be a percentage here")),
@@ -1036,13 +1043,22 @@ impl std::fmt::Display for Side {
     }
 }
 
-pub const ANIMATED: &str = "opacity, transform, width, height, color, background-color, filter: blur(), clip-path and draw";
+pub const ANIMATED: &str = "opacity, transform, width, height, color, background-color, filter, clip-path and draw";
 
-pub fn filter(v: &str, u: &Units) -> Result<(f64, Vec<([f64; 3], Color)>), String> {
-    let (mut blur, mut glow) = (0.0, vec![]);
+#[derive(Clone, Debug, Default)]
+pub struct Filter {
+    pub blur: f64,
+    pub glow: Vec<([f64; 3], Color)>,
+    pub looks: Vec<Effect>,
+    pub first: usize,
+}
+
+pub fn filter(v: &str, u: &Units) -> Result<Filter, String> {
+    let (mut blur, mut glow, mut looks, mut first) = (0.0, vec![], vec![], 0);
     for f in split_top(v, ' ').iter().filter(|f| *f != "none") {
         if let Some(a) = args(f, "blur") {
             blur = u.px(a)?;
+            first = looks.len();
         } else if let Some(a) = args(f, "drop-shadow") {
             let (mut n, mut c) = (vec![], Color::from_rgba8(0, 0, 0, 120));
             for p in split_top(a, ' ') {
@@ -1053,11 +1069,12 @@ pub fn filter(v: &str, u: &Units) -> Result<(f64, Vec<([f64; 3], Color)>), Strin
             }
             n.resize(3, 0.0);
             glow.push(([n[0], n[1], n[2]], c));
+            first = looks.len();
         } else {
-            return Err(format!("\"{f}\" is not supported. Use blur() or drop-shadow()"));
+            looks.extend(crate::effects::read(f, u)?);
         }
     }
-    Ok((blur, glow))
+    Ok(Filter { blur, glow, looks, first })
 }
 
 pub fn cut(v: &str, u: &Units) -> Result<Option<Cut>, String> {
@@ -1514,7 +1531,10 @@ pub fn apply(s: &mut Style, l: &mut taffy::Style, name: &str, v: &str, u: &Units
             let d = seconds(v)?;
             s.anims.iter_mut().for_each(|a| a.dur = d);
         }
-        "filter" => (s.blur, s.glow) = filter(v, u)?,
+        "filter" => {
+            let f = filter(v, u)?;
+            (s.blur, s.glow, s.looks, s.first) = (f.blur, f.glow, f.looks, f.first);
+        }
         "backdrop-filter" => {
             s.frost = match (v, args(v, "blur")) {
                 ("none", _) => 0.0,

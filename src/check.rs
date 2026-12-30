@@ -1429,6 +1429,7 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         crate::vector::Ink::Current => f.color,
                         _ => continue,
                     };
+                    let ink = s.inked(f, ink, w.1);
                     let lent = p.fill == crate::vector::Ink::Current && (f.lent || p.groups.iter().any(|g| !d.groups[*g].style.hues.is_empty()));
                     let ring = w.1.inflate(3.0, 3.0);
                     let spots = (0..24).flat_map(|i| {
@@ -1464,6 +1465,9 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         Some(f @ (Fill::Linear(..) | Fill::Radial(..) | Fill::Conic(..) | Fill::Sheet(_))) if n.style.clip_text => f.tones(),
                         _ => vec![f.color],
                     };
+                    let Some(spot) = f.ink.iter().copied().reduce(|a, b| a.union(b)) else { continue };
+                    let inks: Vec<_> = inks.into_iter().map(|c| s.inked(f, c, spot)).collect();
+                    let worn = s.inked(f, f.color, spot);
                     let (sum, k) = mean(2, &f.ink, &mut f.ink.iter().flat_map(|r| (0..6).flat_map(move |gy| (0..24).map(move |gx| (r.x0 + r.width() * (gx as f64 + 0.5) / 24.0, r.y0 + r.height() * (gy as f64 + 0.5) / 6.0)))));
                     if k == 0.0 {
                         continue;
@@ -1480,7 +1484,7 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         .fold(0.0, f64::max);
                     let size = x.glyphs.iter().map(|g| g.size as f64).fold(0.0, f64::max) * f.scale;
                     let need = if size > film.w.min(film.h) as f64 * 0.05 { 3.0 } else { 4.5 };
-                    out.push((None, Some(Read { id: *id, piece: None, t, ratio, need, top: std::array::from_fn(|j| f.color.components[j] as f64), back })));
+                    out.push((None, Some(Read { id: *id, piece: None, t, ratio, need, top: std::array::from_fn(|j| worn.components[j] as f64), back })));
                     if ratio < need - 0.05 {
                         out.push((Some(Problem {
                             error: ratio < 2.0 && !f.lent,

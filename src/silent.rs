@@ -151,7 +151,7 @@ pub fn told(tag: &str, name: &str) -> bool {
     quiet(name) || say(tag, name, "1", true, &[]).is_some()
 }
 
-fn near<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+pub fn near<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     let long = name.chars().count();
     let reach = match long {
         0..=2 => return None,

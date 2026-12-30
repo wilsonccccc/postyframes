@@ -8,6 +8,7 @@ A film is one HTML file with normal HTML and CSS. There is no browser. Scripts t
 - `postyframes guide falls`: things that fall, bounce, stack, roll or knock each other over
 - `postyframes guide marks`: a ring, box, underline, arrow, label or spotlight on a word, a row, a thing or a place in a photo
 - `postyframes guide causes`: one thing sets off the next, and promises that `check` answers
+- `postyframes guide effects`: colour looks, film, print, light, blur and old screens on a picture, words or a whole scene
 - `postyframes guide sound`: a voice, music, effects, captions that follow speech
 - `postyframes guide sounds`: any other sound, said in words, like `sound="wooden crate"`
 - `postyframes guide data`: many versions or languages, a brand file, prices and numbers that will change
@@ -247,7 +248,7 @@ Tables, films that loop, cards that turn over, motion blur, grain, a see-through
 
 ## Movement
 
-`animation: name duration [easing] [delay]`. Animated: `opacity`, `transform`, `color` (words and icons inside follow it, unless they have a colour of their own), `background-color`, `filter: blur()`, `clip-path`, `draw`.
+`animation: name duration [easing] [delay]`. Animated: `opacity`, `transform`, `color` (words and icons inside follow it, unless they have a colour of their own), `background-color`, `filter`, `clip-path`, `draw`.
 
 - `<film feel="calm">` sets how the whole film moves: one of `calm`, `premium`, `snappy`, `playful`, `urgent`. It chooses the easing for every movement that names none, and under `calm` and `premium` a `spring`, `bounce`, `elastic` or `overshoot` comes to rest without the wobble. Take it from the mood of the brief.
 - Built in: `fade`, `rise`, `drop`, `pop`, `from-left`, `from-right`, `grow` (scaleY), `stretch` (scaleX), `zoom` (slow), `reveal` (from behind a line), `focus`, `wipe`, `wipe-up`, `open` (a growing circle), `draw` (svg lines), `float`, `pulse`, `leave`, `slam` (lands large and hard), `shake`, `wobble` (rocks and settles), `swing`, `spin`, `drift` (wanders slowly), `type`. Easings: `soft`, `snap`, `spring`, `bounce`, `elastic`, `overshoot`, `anticipate` and the CSS ones, also `steps(4)` (jumps, like a clock hand).
@@ -356,6 +357,35 @@ A time can be an event of something else. It works wherever a time does: `at`, `
 ```
 
 Times are seconds, `end` or a cause. `start` writes the first promises. Write the rest from the brief before you polish, and change one only when the film should change.
+
+## Effects
+
+Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
+
+```html
+<scene duration="4s" style="filter: grade(golden) light-leak(0.6) grain()">
+  <img src="street.jpg" style="filter: tilt-shift()"/>
+  <h1 style="filter: outline(8px #ff5a36)">Open late</h1>
+</scene>
+<style>@keyframes sharp { from { filter: lens-blur(40px) saturate(0) } to { filter: lens-blur(0px) saturate(1) } }</style>
+```
+
+**Start with one look and nothing else.** `grade(name)`: `film` (soft, lifted blacks), `golden` (evening sun), `teal-orange` (cinema), `noir` (hard black and white), `silver` (soft black and white), `faded` (old photo), `bleach` (hard, little colour), `cold`, `night` (day becomes night), `vivid`, `clean` (product, bright), `cross` (strong colours). `grade(golden 0.6)` is a little of it. The same grade on every scene makes pictures from different places belong together. A look from another program: `cube(look.cube)`, a file beside the film.
+
+- **Everything may be left out**: `vignette()`, `halftone()`, `glow()` have a strength that suits, and a size that follows the size of the element. The order of values is free: a number is the amount, `px` the size, `deg` the angle, then the colours, the dark one first.
+- Colour: `brightness` `contrast` `saturate` `grayscale` `sepia` `invert` `hue-rotate` as in CSS. `exposure(0.5)` in stops, `warmth(0.3)`, `tint(0.3)`, `vibrance(0.3)` (weak colours first, skin stays), `highlights(-0.3)`, `shadows(0.3)`: each from -1 to 1. `fade(0.3)` lifts the blacks. `split-tone(0.35 #145a6e #ffb060)` colours dark and light parts. `duotone(#1c144a #ffd6a5)`, `posterize(5)`, `threshold(0.5)`.
+- Light: `glow(0.5 30px 0.6)` (amount, size, how bright a part must be), `halation()` (red edge of light, like film), `light-leak(0.6)`, `film-burn(0.5)`, `vignette(0.5 0.35)`.
+- Lens: `lens-blur(20px)` (lights become discs), `tilt-shift(14px 0.5 0.3)` (blur, place of the sharp band from the top, its height), `streak(60px 0deg)` (blur in one direction), `split(6px 0deg)` (red and blue move apart), `sharpen(0.5)`.
+- Print and drawing: `halftone(12px 45deg)`, `print(10px)` (four inks), `dither(4px)`, `hatch(11px)`, `sketch()`, `paper(0.5)`, `outline(8px #fff)` (round a cut-out it makes a sticker).
+- Screens: `pixelate(20px)`, `dots(18px)`, `scanlines(0.3)`, `tv()`, `vhs()`.
+- Film: `grain(0.1)`, `dust(0.4)`.
+- `tv`, `vhs`, `grain`, `dust`, `light-leak` and `film-burn` move by themselves.
+
+**A cut with light:** let `film-burn(0)` rise to `film-burn(1)` in the last 0.4 s of a scene and fall in the next one. **A reveal:** `pixelate(60px)` or `lens-blur(40px)` to `none` in 0.6 s.
+
+**Words.** `outline`, `glow` and a small `split` suit words. `halftone`, `hatch` and `sketch` need a picture with light and shadow. Put a strong effect on the picture and leave the words outside it. `check` measures the contrast with the colours after the effect. It does not know when a blur or large pixels make words unreadable: look at them.
+
+**What costs file size:** patterns that change every pixel. The same 4 seconds in 1080×1920 are 1 MB plain, 11 MB with `print()`, 10 MB with `grain()`, 9 MB with `hatch()`, 8 MB with `vhs()`, 7 MB with `halftone()`; the colour looks, light and lens effects add little or nothing. Platforms make fine patterns muddy: dots of 10 px or more survive.
 
 ## Things that fall
 
@@ -907,7 +937,7 @@ offer,Order now,Jetzt bestellen,اطلب الآن,今すぐ注文
 
 ## CSS that works
 
-As in a browser: flex, grid, `position`, sizes, `overflow: hidden`, borders, `box-shadow` (`inset` too), `outline`, `mix-blend-mode` (light leak: a drifting `screen` gradient), `vertical-align: super` (`sub`, `middle`, `top`, `0.3em`; the line grows), all text properties, `word-spacing`, `font: 700 40px/1.1 Inter`. `background`: colours, `url(a.png) center / cover`, `background-size: 40px 40px` (tiles), `linear-gradient`, `conic-gradient(from 90deg, …)`, `radial-gradient`, `repeating-linear-gradient`, `background-clip: text`. `filter: blur()` and `drop-shadow()`, `clip-path: inset()`, `circle()`, `ellipse()`, `polygon()`, gradient `mask-image`, `backdrop-filter: blur(30px)` (frosted glass: thin light border). `rotate`, `scale`, `translate` alone or in `@keyframes`. `transition` does nothing: use `animation`. Units `px % em rem vw vh vmin vmax fu`. `var()`, `calc()`, `clamp()`. `::before` with `content`.
+As in a browser: flex, grid, `position`, sizes, `overflow: hidden`, borders, `box-shadow` (`inset` too), `outline`, `mix-blend-mode` (light leak: a drifting `screen` gradient), `vertical-align: super` (`sub`, `middle`, `top`, `0.3em`; the line grows), all text properties, `word-spacing`, `font: 700 40px/1.1 Inter`. `background`: colours, `url(a.png) center / cover`, `background-size: 40px 40px` (tiles), `linear-gradient`, `conic-gradient(from 90deg, …)`, `radial-gradient`, `repeating-linear-gradient`, `background-clip: text`. `filter: blur()`, `drop-shadow()` and 44 effects (`postyframes guide effects`), `clip-path: inset()`, `circle()`, `ellipse()`, `polygon()`, gradient `mask-image`, `backdrop-filter: blur(30px)` (frosted glass: thin light border). `rotate`, `scale`, `translate` alone or in `@keyframes`. `transition` does nothing: use `animation`. Units `px % em rem vw vh vmin vmax fu`. `var()`, `calc()`, `clamp()`. `::before` with `content`.
 
 Fonts inside: Inter (default), Bricolage Grotesque, Instrument Serif, JetBrains Mono. Others: a `fonts` folder beside the film. `<pre>` keeps breaks and spaces; `<code>`, `<kbd>`, `<samp>` are fixed-width. `<hr>`, `<button>`, `<dl>`, `<sub>`, `<sup>`, `<ins>`, `<var>`, `<dfn>`, `<table>` work. Anything unknown gives an error with its line, an attribute that does nothing is named (`data-…` is yours).
 

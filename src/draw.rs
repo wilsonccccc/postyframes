@@ -1,4 +1,5 @@
 use crate::{
+    effects::Effect,
     formula::Now,
     reuse::{Glide, Mark, Sheet, base, changed, close, settled, depth, level, loose, meets, scaled, shade, steady},
     film::{Aim, COUNT_RATE, Enter, Film, Frame, Frames, Glyphs, Kind, Move, Node, Scene},
@@ -47,6 +48,7 @@ pub enum Op {
     Frost(BezPath, f32, Affine),
     Mix(vello_cpu::peniko::Mix),
     Fx(u8, f32, f32, f32),
+    Look(Arc<Vec<Effect>>, Rect, Affine, f64),
     Tilt([f64; 9]),
     Pop,
     Draw(Shape2, Paint, Affine, f32),
@@ -294,6 +296,7 @@ pub struct Pose {
     pub color: Tint,
     pub ground: Option<Tint>,
     pub blur: f64,
+    pub looks: Vec<Effect>,
     pub cut: Option<BezPath>,
     pub draw: f64,
     pub held: bool,
@@ -388,7 +391,7 @@ pub fn eased(a: &crate::style::Anim, t: f64, p: f64, k: f64) -> f64 {
 pub fn pose(s: &Style, moves: &[Move], t: f64, area: Rect) -> Pose {
     let size = (area.width(), area.height());
     let (mut o, mut m): (Option<f64>, Option<Affine>) = (None, None);
-    let mut out = Pose { opacity: 1.0, at: Affine::IDENTITY, color: s.color, ground: None, blur: s.blur, cut: None, draw: s.draw, held: false, tilt: lean(&s.tf), outer: outer(&s.tf) };
+    let mut out = Pose { opacity: 1.0, at: Affine::IDENTITY, color: s.color, ground: None, blur: s.blur, looks: s.looks.iter().map(|e| e.sized(area)).collect(), cut: None, draw: s.draw, held: false, tilt: lean(&s.tf), outer: outer(&s.tf) };
     let mut cut = s.cut.clone();
     let mut own = true;
     let mut lead = s.own.map(|x| x.map(|x| matrix(&[x], size)));
@@ -428,6 +431,9 @@ pub fn pose(s: &Style, moves: &[Move], t: f64, area: Rect) -> Pose {
         }
         if let Some((x, y, k)) = around(&mv.frames, p, |f| f.blur, s.blur) {
             out.blur = (x + (y - x) * eased(k)).max(0.0);
+        }
+        if let Some((x, y, k)) = around(&mv.frames, p, |f| f.looks.as_ref().map(|l| l.iter().map(|e| e.sized(area)).collect::<Vec<_>>()), out.looks.clone()) {
+            out.looks = crate::effects::between(&x, &y, eased(k));
         }
         if let Some((x, y, k)) = around(&mv.frames, p, |f| f.draw, s.draw) {
             out.draw = (x + (y - x) * eased(k)).clamp(0.0, 1.0);
@@ -605,7 +611,7 @@ fn way(p: &BezPath, f: &mut impl FnMut(&[f64])) {
 impl Op {
     pub fn place(&self) -> Option<Affine> {
         match self {
-            Op::Clip(_, t) | Op::Blur(_, t) | Op::Glow(_, _, t) | Op::Blend(_, _, _, t) | Op::Frost(_, _, t) | Op::Draw(_, _, t, _) => Some(*t),
+            Op::Clip(_, t) | Op::Blur(_, t) | Op::Glow(_, _, t) | Op::Blend(_, _, _, t) | Op::Frost(_, _, t) | Op::Look(_, _, t, _) | Op::Draw(_, _, t, _) => Some(*t),
             _ => None,
         }
     }
@@ -647,6 +653,11 @@ impl Op {
             }
             Op::Pop => f(&[3.0]),
             Op::Fx(k, a, x, y) => f(&[16.0, *k as f64, *a as f64, *x as f64, *y as f64]),
+            Op::Look(l, r, t, at) => {
+                f(&from(t));
+                f(&[17.0, r.x0, r.y0, r.x1, r.y1, *at]);
+                format!("{l:?}").hash(h);
+            }
             Op::Mix(m) => {
                 f(&[15.0]);
                 format!("{m:?}").hash(h);
@@ -949,12 +960,28 @@ impl Walk<'_> {
             self.shot.ops.push(Op::Mix(b));
             wraps += 1;
         }
+        let first = if s.looks.len() == now.looks.len() { s.first } else { 0 };
+        let look = |list: &[Effect]| {
+            let live = list.iter().any(|e| e.spec().sort == crate::effects::Sort::Live && !e.idle());
+            let list: Vec<Effect> = list.iter().filter(|e| !e.idle()).cloned().collect();
+            (!list.is_empty()).then(|| Op::Look(Arc::new(list), own, m, if live { self.held } else { 0.0 }))
+        };
+        let (inner, outer) = now.looks.split_at(first.min(now.looks.len()));
+        let (inner, outer) = (look(inner), look(outer));
+        if let Some(o) = outer {
+            self.shot.ops.push(o);
+            wraps += 1;
+        }
         for (k, c) in &s.glow {
             self.shot.ops.push(Op::Glow(*k, *c, m));
             wraps += 1;
         }
         if now.blur > 0.05 {
             self.shot.ops.push(Op::Blur(now.blur as f32, m));
+            wraps += 1;
+        }
+        if let Some(o) = inner {
+            self.shot.ops.push(o);
             wraps += 1;
         }
         if let Some(p) = &now.cut {
@@ -1816,6 +1843,23 @@ impl Shot {
         self.over.iter_mut().for_each(|p| *p = (p.0 + by, p.1 + by));
     }
 
+    pub fn inked(&self, f: &Fact, c: Tint, r: Rect) -> Tint {
+        let mut open: Vec<&Op> = vec![];
+        for op in self.ops.iter().take(f.ops.1) {
+            match op {
+                Op::Pop => {
+                    open.pop();
+                }
+                Op::Draw(..) | Op::Frost(..) => {}
+                _ => open.push(op),
+            }
+        }
+        open.iter().rev().fold(c, |c, op| match op {
+            Op::Look(list, own, at, t) => crate::effects::worn(c, list, &crate::effects::Place { own: *own, at: *at, t: *t }, r.center()),
+            _ => c,
+        })
+    }
+
     pub fn plain(&self) -> std::borrow::Cow<'_, [Op]> {
         if self.over.is_empty() {
             return std::borrow::Cow::Borrowed(&self.ops);
@@ -1897,6 +1941,36 @@ fn taps(src: &[u8], back: &[f64; 9], lines: &[[f64; 4]; 3], mid: f64, (w, h): (u
         }
     }
     Some(total.map(|s| ((s + (1 << 17)) >> 18) as u8))
+}
+
+fn peeled(shots: &mut [Shot]) -> Vec<Op> {
+    let mut out: Vec<Op> = vec![];
+    let mid = shots.len() / 2;
+    while let Some(Op::Look(list, own, at, _)) = shots[0].ops.first() {
+        let whole = |s: &Shot| {
+            let mut deep = 0;
+            let end = s.ops.iter().position(|o| {
+                deep += match o {
+                    Op::Pop => -1,
+                    Op::Draw(..) | Op::Frost(..) => 0,
+                    _ => 1,
+                };
+                deep == 0
+            });
+            matches!(s.ops.first(), Some(Op::Look(l, r, m, _)) if crate::effects::alike(l, list) && r == own && m == at) && end == Some(s.ops.len() - 1)
+        };
+        if !shots.iter().all(whole) {
+            break;
+        }
+        for (i, s) in shots.iter_mut().enumerate() {
+            s.ops.pop();
+            let op = s.ops.remove(0);
+            if i == mid {
+                out.push(op);
+            }
+        }
+    }
+    out
 }
 
 fn clips(ops: &[Op]) -> Vec<(u64, usize)> {
@@ -2109,7 +2183,7 @@ impl Canvas {
                         }).map_or(ops.len(), |n| i + n + 1);
                         continue;
                     }
-                    Op::Tilt(_) => {}
+                    Op::Tilt(_) | Op::Look(..) => {}
                     _ => filters.push(matches!(op, Op::Blur(..) | Op::Glow(..))),
                 }
             }
@@ -2136,10 +2210,10 @@ impl Canvas {
             }
             match op {
                 Op::Pop => open -= 1,
-                Op::Draw(..) | Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) => {}
+                Op::Draw(..) | Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..) => {}
                 _ => open += 1,
             }
-            if let Op::Fx(kind, k, x, y) = op {
+            if matches!(op, Op::Fx(..) | Op::Look(..)) {
                 let mut deep = 0;
                 let end = ops[i..].iter().position(|o| {
                     deep += match o {
@@ -2149,8 +2223,15 @@ impl Canvas {
                     };
                     deep == 0
                 }).map_or(ops.len(), |n| i + n);
-                let inner = self.behind(&ops[i + 1..end], text);
-                let p = Arc::new(fx(&inner, *kind, *k, *x, *y));
+                let mut inner = self.behind(&ops[i + 1..end], text);
+                let p = Arc::new(match op {
+                    Op::Fx(kind, k, x, y) => fx(&inner, *kind, *k, *x, *y),
+                    Op::Look(list, own, at, t) => {
+                        crate::effects::run(&mut inner, list, &crate::effects::Place { own: *own, at: lead * *at, t: *t });
+                        inner
+                    }
+                    _ => inner,
+                });
                 let full = Rect::new(0.0, 0.0, p.width() as f64, p.height() as f64).to_path(0.1);
                 self.cx.set_transform(Affine::IDENTITY);
                 self.cx.set_paint(Image { image: ImageSource::Pixmap(p), sampler: ImageSampler { quality: ImageQuality::Low, ..Default::default() } });
@@ -2227,7 +2308,7 @@ impl Canvas {
                     self.cx.set_transform(lead * *t);
                     self.cx.push_layer(Some(p), Some(*b), Some(*a), None, None);
                 }
-                Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) => {}
+                Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..) => {}
                 Op::Pop => self.cx.pop_layer(),
                 Op::Draw(_, Paint::Tiles(x), t, a) => self.tiles(x, lead * *t, *a),
                 Op::Draw(s, p, t, a) => {
@@ -2537,13 +2618,32 @@ impl Canvas {
             return;
         }
         let mut shots: Vec<Shot> = (0..n).map(|k| shot_at(film, t + open * k as f64 / n as f64, t)).collect();
+        let looks = peeled(&mut shots);
+        self.merge(film, t, shots, looks.len(), out);
+        if !looks.is_empty() {
+            self.map.data_as_u8_slice_mut().copy_from_slice(out);
+            for op in looks.iter().rev() {
+                if let Op::Look(list, own, at, t) = op {
+                    crate::effects::run(&mut self.map, list, &crate::effects::Place { own: *own, at: *at, t: *t });
+                }
+            }
+            out.copy_from_slice(self.map.data_as_u8_slice());
+        }
+    }
+
+    fn merge(&mut self, film: &Film, t: f64, mut shots: Vec<Shot>, bare: usize, out: &mut Vec<u8>) {
+        let n = shots.len();
         crate::reuse::calm(&mut shots, None);
         if !clips(&shots[0].ops).is_empty() {
             self.rest();
         }
         if let Some((marks, parts)) = changed(&shots, film.w, film.h) {
             settled(&mut shots);
-            self.settle(film, &shots[0].ops, &shot(film, t + 1.0 / film.fps as f64));
+            let mut next = [shot(film, t + 1.0 / film.fps as f64)];
+            if bare > 0 {
+                peeled(&mut next);
+            }
+            self.settle(film, &shots[0].ops, &next[0]);
             let common = shots.iter().map(|s| level(&shots[0].ops, &s.ops)).min().unwrap_or(0);
             self.base = self.base.take().filter(|b| b.0 <= common);
             out.extend_from_slice(self.first(&shots[0].ops));

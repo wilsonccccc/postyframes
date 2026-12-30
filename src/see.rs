@@ -111,7 +111,7 @@ pub fn sorted(film: &Film, shot: &Shot, t: f64) -> Vec<Thing> {
             Kind::Text(x) => {
                 let ink = f.ink.clone();
                 let Some(all) = ink.iter().copied().reduce(|a, b| a.union(b)) else { continue };
-                out.push(Thing { said: x.words.split_whitespace().collect::<Vec<_>>().join(" "), sort: Sort::Words, full: all, open: crate::spot::open(film, shot, at, all), seen: cutout(wall(all), frame), ink, base: rows(&f.base), size: x.glyphs.iter().map(|g| g.size as f64).fold(0.0, f64::max) * f.scale, tint: (!n.style.clip_text).then(|| plain(f.color.components)), ..base });
+                out.push(Thing { said: x.words.split_whitespace().collect::<Vec<_>>().join(" "), sort: Sort::Words, full: all, open: crate::spot::open(film, shot, at, all), seen: cutout(wall(all), frame), ink, base: rows(&f.base), size: x.glyphs.iter().map(|g| g.size as f64).fold(0.0, f64::max) * f.scale, tint: (!n.style.clip_text).then(|| plain(shot.inked(f, f.color, all).components)), ..base });
             }
             Kind::Drawing(d) => {
                 for (i, r, size, seen, _) in &f.words {
@@ -119,8 +119,8 @@ pub fn sorted(film: &Film, shot: &Shot, t: f64) -> Vec<Thing> {
                     let scene = &film.scenes[f.scene];
                     let live = |t: f64| d.says(*i, t).unwrap_or(said.0.clone());
                     let tint = match d.pieces[*i].fill {
-                        crate::vector::Ink::Own(c) => Some(plain(c.components)),
-                        crate::vector::Ink::Current => Some(plain(f.color.components)),
+                        crate::vector::Ink::Own(c) => Some(plain(shot.inked(f, c, *r).components)),
+                        crate::vector::Ink::Current => Some(plain(shot.inked(f, f.color, *r).components)),
                         _ => None,
                     };
                     out.push(Thing { key: (f.scene, f.node, *i, 1), name: format!("\"{}\"", live(scene.dur)), said: live(t - scene.start), sort: Sort::Words, full: *r, open: crate::spot::open(film, shot, at, *r), seen: cutout(wall(*r), frame), ink: vec![*r], shown: *seen, size: *size, tint, ..base.clone() });

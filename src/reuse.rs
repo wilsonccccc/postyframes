@@ -119,6 +119,7 @@ pub fn marks(ops: &[Op], full: Rect) -> Option<Vec<Mark>> {
                 Wrap::Shade(Vec2::new(c[0] * n[0] + c[2] * n[1], c[1] * n[0] + c[3] * n[1]), n[2] * stretch(m) * 4.0 + 8.0)
             }
             Op::Clip(p, m) | Op::Blend(_, _, p, m) => Wrap::Cut(m.transform_rect_bbox(p.bounding_box()).inflate(2.0, 2.0)),
+            Op::Look(l, _, m, _) => Wrap::Grow(crate::effects::spread(l) * stretch(m) + 8.0),
             Op::Tilt(_) => Wrap::All,
         };
         let mut h = DefaultHasher::new();
@@ -210,7 +211,7 @@ pub fn close(ops: &[Op], i: usize) -> usize {
 }
 
 fn plain(ops: &[Op]) -> bool {
-    !ops.iter().any(|o| matches!(o, Op::Blend(..) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..)))
+    !ops.iter().any(|o| matches!(o, Op::Blend(..) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..)))
 }
 
 pub fn loose(ops: &mut Vec<Op>, full: Rect) -> Vec<usize> {
@@ -379,6 +380,7 @@ pub fn steady(ops: &[Op], next: &[Op], w: u16, h: u16) -> Option<(usize, u64)> {
             m.area.area()
                 * match o {
                     Op::Blur(..) | Op::Glow(..) | Op::Tilt(_) => 6.0,
+                    Op::Look(..) => 12.0,
                     Op::Draw(Shape2::Shadow(..) | Shape2::Image(..) | Shape2::Clip(..), ..) => 2.0,
                     Op::Draw(_, crate::draw::Paint::Shade(..) | crate::draw::Paint::Tiles(_), ..) => 2.0,
                     _ => 0.0,

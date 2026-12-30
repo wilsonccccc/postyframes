@@ -46,6 +46,7 @@ pub struct Frame {
     pub color: Option<Color>,
     pub ground: Option<Color>,
     pub blur: Option<f64>,
+    pub looks: Option<Vec<crate::effects::Effect>>,
     pub cut: Option<Cut>,
     pub draw: Option<f64>,
     pub size: [Option<style::Side>; 2],
@@ -838,6 +839,7 @@ impl Loader<'_> {
             self.fail("style", place, m);
         }
         self.backs(&mut s, place);
+        self.cubes(&mut s.looks, place);
         if parent.hidden && !s.hidden {
             self.fail("style", place, "visibility: visible inside a hidden element is not supported. Take it out of the hidden element, or hide the others one by one");
         }
@@ -885,6 +887,16 @@ impl Loader<'_> {
             self.problems.push(Problem { error: false, code: "voice-away", text, place: "voice".into(), time: None });
         }
         true
+    }
+
+    fn cubes(&mut self, looks: &mut [crate::effects::Effect], place: &str) {
+        for e in looks.iter_mut() {
+            let Some(src) = e.file.clone() else { continue };
+            match fetch(self.dir, &src).and_then(|b| crate::effects::Cube::read(&b).map_err(|m| format!("\"{src}\" {m}"))) {
+                Ok(c) => e.cube = Some(Arc::new(c)),
+                Err(m) => self.fail("style", place, format!("filter: {m}")),
+            }
+        }
     }
 
     fn family(&mut self, list: &str, place: &str) {
@@ -1453,7 +1465,11 @@ impl Loader<'_> {
                         n @ ("width" | "height") => Err(format!("\"{n}\" can't be animated by @keyframes here, only on an element with a box of its own. In a drawing write a formula: {n}=\"{{200*ramp(t, 1, 2)}}\"; or use scaleX or scaleY with transform-origin")),
                         "color" => style::color(&v).map(|x| f.color = Some(x)),
                         "background-color" | "background" => style::color(&v).map(|x| f.ground = Some(x)),
-                        "filter" => style::filter(&v, &u).map(|x| f.blur = Some(x.0)),
+                        "filter" => style::filter(&v, &u).map(|x| {
+                            let mut looks = x.looks;
+                            self.cubes(&mut looks, place);
+                            (f.blur, f.looks) = (Some(x.blur), Some(looks));
+                        }),
                         "clip-path" => style::cut(&v, &u).map(|x| f.cut = x),
                         "draw" => v.parse().map(|x: f64| f.draw = Some(x.clamp(0.0, 1.0))).map_err(|_| format!("\"{v}\" is not a number from 0 to 1")),
                         "fill" | "stroke" => Err(format!("\"{}\" can't be animated. To change a shape's colour, give it {}=\"currentColor\" and style=\"color: #first; animation: …\", and animate color in the @keyframes", d.name, d.name)),
@@ -3368,7 +3384,7 @@ impl Loader<'_> {
             self.fail("style", &label, "rotateX and rotateY go up to 80deg on a box of its own. For a card that turns over write transform-style: preserve-3d on the card, backface-visibility: hidden on its two faces, and rotateY(180deg) on the back");
         }
         if style.solid {
-            let flat = [("overflow: hidden", style.clip), ("filter", style.blur > 0.0 || !style.glow.is_empty()), ("mask-image", !style.mask.is_empty()), ("clip-path", style.cut.is_some()), ("mix-blend-mode", style.blend.is_some()), ("backdrop-filter", style.frost > 0.0)];
+            let flat = [("overflow: hidden", style.clip), ("filter", style.blur > 0.0 || !style.glow.is_empty() || !style.looks.is_empty()), ("mask-image", !style.mask.is_empty()), ("clip-path", style.cut.is_some()), ("mix-blend-mode", style.blend.is_some()), ("backdrop-filter", style.frost > 0.0)];
             let look = !style.fills.is_empty() || style.border.0 > 0.0 || style.edges.iter().any(|e| e.0 > 0.0) || !style.shadows.is_empty() || !style.wells.is_empty() || style.ring.0 > 0.0;
             if card {
                 self.fail("style", &label, "a card with transform-style: preserve-3d can't stand inside another one. For things with real depth use <world>");

@@ -90,7 +90,7 @@ fn near<'a>(ops: &'a [Op], sizes: &[Rect], own: &std::ops::Range<usize>, r: Rect
             }
             _ => {
                 open.push((out.len(), matches!(op, Op::Glow(..)), if let Op::Clip(p, m) = op { Some(m.transform_rect_bbox(p.bounding_box())) } else { None }));
-                out.push((i, if matches!(op, Op::Mix(_) | Op::Fx(..)) { Cow::Owned(Op::Layer(1.0)) } else { Cow::Borrowed(op) }));
+                out.push((i, if matches!(op, Op::Mix(_) | Op::Fx(..) | Op::Look(..)) { Cow::Owned(Op::Layer(1.0)) } else { Cow::Borrowed(op) }));
             }
         }
     }

@@ -403,7 +403,7 @@ impl<'a> Reader<'a> {
                 Some(f) => crate::mist::read(f).map(|r| (r, Some(f), v.to_string())),
                 None => Err("nothing in the file has that id".to_string()),
             },
-            None => crate::style::filter(v, &crate::style::Units { em, w: self.view.width(), h: self.view.height() }).map(|(blur, glow)| (crate::mist::Read { blur, glow, under: false }, None, v.to_string())),
+            None => crate::style::filter(v, &crate::style::Units { em, w: self.view.width(), h: self.view.height() }).and_then(|f| if f.looks.is_empty() { Ok((crate::mist::Read { blur: f.blur, glow: f.glow, under: false }, None, v.to_string())) } else { Err("only blur() and drop-shadow() work inside a picture file".into()) }),
         };
         let flat = at.determinant().abs() < 1e-12;
         match made {

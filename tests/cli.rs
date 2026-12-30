@@ -4916,12 +4916,12 @@ fn the_guide_comes_in_chapters_and_loses_nothing() {
     assert!(js.starts_with("## JavaScript\n") && js.contains("## JavaScript libraries") && js.contains("three.js") && !core.contains("three.js") && core.contains("`postyframes guide js`"), "{js}");
     assert!(falls.starts_with("## Things that fall") && !core.contains("## Things that fall"), "{falls}");
     assert!(data.starts_with("One film, many versions:") && data.contains("## Films that stay true") && data.contains("## Many languages"), "{data}");
-    let parts = [&core, &whole("work"), &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
+    let parts = [&core, &whole("work"), &whole("effects"), &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
     let lost: Vec<&str> = all.lines().filter(|l| l.len() > 3 && !parts.contains(l.trim())).collect();
     assert!(lost.iter().all(|l| all.find(l) > all.find("\n## Parts\n") && all.find(l) < all.find("\n## Scenes\n")), "{lost:#?}");
     assert!(solid.starts_with("## 3D worlds") && solid.contains("<shot") && !solid.contains("## JavaScript") && !core.contains("## JavaScript"), "{solid}");
     let top = &core[..core.find("```html").unwrap()];
-    assert!(["3d", "falls", "causes", "marks", "js", "sound", "data", "work", "machines"].iter().all(|c| top.contains(&format!("`postyframes guide {c}`")) && core.trim_end().lines().last().unwrap().contains(&format!("`postyframes guide {c}`"))), "{top}");
+    assert!(["3d", "falls", "causes", "marks", "effects", "js", "sound", "data", "work", "machines"].iter().all(|c| top.contains(&format!("`postyframes guide {c}`")) && core.trim_end().lines().last().unwrap().contains(&format!("`postyframes guide {c}`"))), "{top}");
     assert!(!core.contains("## 3D worlds") && core.chars().count() < 38_000 && core.chars().count() * 10 < all.chars().count() * 7, "{}", core.chars().count());
     assert!(core.find("## Good films") < core.find("## Scenes"));
     assert!(run(&["guide", "4d"]).1.contains("postyframes guide 3d") && run(&["guide", "9"]).0 == 2);
@@ -19220,4 +19220,155 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
         assert_eq!(see(&body), "", "{why}");
     }
     std::fs::remove_dir_all(d).unwrap();
+}
+
+fn scenery(d: &std::path::Path) {
+    image::RgbImage::from_fn(300, 200, |x, y| {
+        let sun = 1.0 - ((x as f32 - 210.0).hypot(y as f32 - 60.0) / 40.0).min(1.0);
+        let base = [x as f32 * 0.7, 40.0 + y as f32 * 0.6, 190.0 - x as f32 * 0.4];
+        let roof = if y > 140 && (x / 12 + y / 12) % 2 == 0 { 0.4 } else { 1.0 };
+        image::Rgb(base.map(|v| ((v + sun * 255.0) * roof).min(255.0) as u8))
+    })
+    .save(d.join("p.png"))
+    .unwrap();
+}
+
+fn effect_names() -> Vec<String> {
+    let said = run(&["check", {
+        let f = temp("names").join("f.html");
+        std::fs::write(&f, "<film><scene duration=\"1s\"><p style=\"filter: qqqqqqqqqq(1)\">A</p></scene></film>").unwrap();
+        Box::leak(f.to_str().unwrap().to_string().into_boxed_str())
+    }]).1;
+    let list = said.split("There are blur, drop-shadow, ").nth(1).unwrap_or_else(|| panic!("{said}")).lines().next().unwrap();
+    list.split(", ").map(|w| w.trim().trim_end_matches('.').to_string()).collect()
+}
+
+const PICTURE: &str = "<img src=\"p.png\" style=\"position: absolute; left: 50px; top: 100px; width: 300px; height: 200px; ";
+
+#[test]
+fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
+    let (d, shot) = pictured("effects");
+    scenery(&d);
+    let look = |f: &str| image::load_from_memory(&shot(&format!("{PICTURE}{f}\"/>"))).unwrap().to_rgb8();
+    let plain = look("");
+    let guide = run(&["guide", "effects"]).1;
+    let names = effect_names();
+    assert_eq!(names.len(), 44, "{names:?}");
+    for name in &names {
+        assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
+        let value = match name.as_str() {
+            "cube" => {
+                std::fs::write(d.join("warm.cube"), "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 0.8 0\n1 0.8 0\n0 0 0.5\n1 0 0.5\n0 0.8 0.5\n1 0.8 0.5\n").unwrap();
+                "warm.cube"
+            }
+            "grade" => "noir",
+            "brightness" | "contrast" | "saturate" => "1.5",
+            "hue-rotate" => "90deg",
+            "halation" => "0.9 8px",
+            "outline" => "6px #ff0000",
+            "dust" => "1",
+            _ => "",
+        };
+        let made = look(&format!("filter: {name}({value})"));
+        let moved = plain.pixels().zip(made.pixels()).filter(|(a, b)| (0..3).any(|i| a.0[i].abs_diff(b.0[i]) > 3)).count();
+        assert!(moved > 150, "{name} changes {moved} pixels");
+        if !["glow", "halation", "outline"].contains(&name.as_str()) {
+            let out = made.enumerate_pixels().filter(|(x, y, p)| !((48..352).contains(x) && (98..302).contains(y)) && p.0 != [255; 3]).count();
+            assert_eq!(out, 0, "{name} leaves the picture");
+        }
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn colour_effects_give_the_numbers_of_css() {
+    let (d, shot) = pictured("effect-numbers");
+    let seen = |f: &str| image::load_from_memory(&shot(&format!("<div class=\"c\" style=\"background: #c86432; filter: {f}\"></div>"))).unwrap().to_rgb8().get_pixel(200, 120).0;
+    for (f, want) in [
+        ("brightness(0.5)", [100, 50, 25]),
+        ("contrast(2)", [255, 73, 0]),
+        ("grayscale(1)", [118, 118, 118]),
+        ("invert(1)", [55, 155, 205]),
+        ("invert(100%)", [55, 155, 205]),
+        ("sepia(1)", [165, 147, 114]),
+        ("saturate(0)", [118, 118, 118]),
+        ("brightness(0.5) invert(1)", [155, 205, 230]),
+        ("invert(1) brightness(0.5)", [28, 78, 102]),
+    ] {
+        let got = seen(f);
+        assert!((0..3).all(|i| got[i].abs_diff(want[i]) <= 3), "{f} gives {got:?}, a browser {want:?}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn an_effect_changes_in_keyframes_and_at_nothing_it_is_gone() {
+    let (d, shot) = pictured("effect-frames");
+    scenery(&d);
+    let plain = shot(&format!("{PICTURE}\"/>"));
+    let at = |from: &str, to: &str| shot(&format!("<style>@keyframes k {{ from {{ filter: {from} }} to {{ filter: {to} }} }}</style>{PICTURE}animation: k 3s linear both\"/>"));
+    let still = |f: &str| shot(&format!("{PICTURE}filter: {f}\"/>"));
+    assert!(at("grayscale(0)", "grayscale(1)") == still("grayscale(0.5)"));
+    assert!(at("none", "invert(1)") == still("invert(0.5)"));
+    assert!(at("pixelate(0px)", "pixelate(40px)") == still("pixelate(20px)"));
+    for f in ["glow(0)", "pixelate(0px)", "lens-blur(0px)", "contrast(1)", "vignette(0)", "grade(film 0)", "grain(0)", "split(0px)"] {
+        assert!(still(f) == plain, "{f} still changes the picture");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_wrong_effect_is_an_error_that_says_what_to_write() {
+    let d = temp("effect-wrong");
+    let f = d.join("f.html");
+    std::fs::write(d.join("short.cube"), "LUT_3D_SIZE 2\n0 0 0\n1 1 1\n").unwrap();
+    std::fs::write(d.join("words.cube"), "hello\n").unwrap();
+    for (css, want) in [
+        ("bloom(0.5)", "Did you mean glow("),
+        ("rgb-split(4px)", "Did you mean split("),
+        ("vignete()", "Did you mean vignette("),
+        ("grade(sunny)", "teal-orange"),
+        ("cube()", "cube(look.cube)"),
+        ("cube(none.cube)", "none.cube"),
+        ("cube(../secret.cube)", "secret.cube"),
+        ("cube(short.cube)", "says it has 8 colours, but 2 are there"),
+        ("cube(words.cube)", "words.cube"),
+        ("vignette(4)", "it goes from 0 to 1"),
+        ("halftone(red blue green)", "does not fit into halftone("),
+        ("opacity(0.5)", "opacity: 0.5"),
+    ] {
+        std::fs::write(&f, format!("<film><scene duration=\"1s\"><p style=\"filter: {css}\">Words</p></scene></film>")).unwrap();
+        let (code, said) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 1 && said.contains(want), "{css}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn an_effect_on_a_scene_is_the_same_with_and_without_movement_under_it() {
+    let (d, shot) = pictured("effect-scene");
+    scenery(&d);
+    let pic = |inner: &str| image::load_from_memory(&shot(&format!("<style>@keyframes go {{ from {{ transform: translate(0px, 0px) }} to {{ transform: translate(0.02px, 0px) }} }}</style><div style=\"position: absolute; inset: 0px; filter: grade(film) vignette()\">{PICTURE}{inner}\"/></div>"))).unwrap().to_rgb8();
+    let (a, b) = (pic(""), pic("animation: go 2s linear"));
+    let apart: Vec<u32> = a.pixels().zip(b.pixels()).flat_map(|(a, b)| [0, 1, 2].map(|i| a.0[i].abs_diff(b.0[i]) as u32)).collect();
+    let mean = apart.iter().sum::<u32>() as f64 / apart.len() as f64;
+    assert!(mean < 0.3 && *apart.iter().max().unwrap() <= 16, "{mean} {:?}", apart.iter().max());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn contrast_is_measured_with_the_colours_after_the_effect() {
+    let d = temp("effect-contrast");
+    let f = d.join("f.html");
+    let see = |scene: &str, words: &str| {
+        std::fs::write(&f, format!("<film width=\"800\" height=\"800\" fps=\"30\"><scene duration=\"2s\" style=\"padding: 0px; background: #ffffff; {scene}\"><h1 id=\"w\" style=\"position: absolute; left: 60px; top: 300px; font-size: 80px; color: #111111; {words}\">Readable words</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("hard to read")).collect::<Vec<_>>().join("\n")
+    };
+    for (scene, words) in [("", ""), ("filter: invert(1)", ""), ("filter: grade(night)", ""), ("filter: duotone()", ""), ("", "filter: glow()"), ("", "filter: contrast(1.2)")] {
+        assert_eq!(see(scene, words), "", "{scene} {words}");
+    }
+    for (scene, words) in [("", "filter: invert(1)"), ("", "filter: contrast(0.1) brightness(1.8)"), ("filter: contrast(0.1)", ""), ("filter: threshold(0.01)", "")] {
+        assert!(see(scene, words).contains("#w"), "{scene} {words}");
+    }
+    let _ = std::fs::remove_dir_all(d);
 }
