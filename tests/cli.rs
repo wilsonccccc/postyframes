@@ -3120,7 +3120,18 @@ fn a_world_takes_a_light_mood() {
     let top = img.get_pixel(160, 4);
     assert!(top[2] > top[0] + 40, "sky should be blue at the top: {top:?}");
     let (ok, err, _) = run("bad", "noon");
-    assert!(!ok && err.contains("day, golden, studio, soft, night or space"), "{err}");
+    assert!(!ok && err.contains("day, golden, studio, soft, product, food, beauty, night or space"), "{err}");
+    let seen = |name: &str| {
+        let (ok, err, png) = run(name, name);
+        assert!(ok, "{name}: {err}");
+        let img = image::open(&png).unwrap().to_rgb8();
+        let mean = |x: u32, y: u32| (0..3).map(|c| (0..10).flat_map(|i| (0..10).map(move |j| (i, j))).map(|(i, j)| img.get_pixel(x + i, y + j)[c] as f64).sum::<f64>() / 100.0).collect::<Vec<f64>>();
+        mean(4, 4)
+    };
+    let (product, food, beauty) = (seen("product"), seen("food"), seen("beauty"));
+    assert!((product[0] - product[2]).abs() < 24.0 && product[1] > 150.0, "a product stands before a calm grey: {product:?}");
+    assert!(food[0] > food[2] + 20.0, "food has a warm ground: {food:?}");
+    assert!(beauty[0] > beauty[1] + 8.0 && beauty[0] > 200.0, "beauty is rosy and bright: {beauty:?}");
 }
 
 #[test]

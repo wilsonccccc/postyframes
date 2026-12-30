@@ -2373,9 +2373,12 @@ fn mood(name: Option<&str>) -> Result<&'static [(&'static str, &'static str)], S
         Some("golden") => &[("sun", "-2 0.75 1.2"), ("sunlight", "#ffc98a"), ("sky", "#c9cde0"), ("ground", "#6e4a33"), ("background", "sky #5f7fc4 #ffc08a"), ("haze", "55")],
         Some("studio") => &[("sun", "-1 2 1.6"), ("sunlight", "#fffaf2"), ("sky", "#f2ede6"), ("ground", "#2c2622"), ("background", "#0f0f12"), ("spot", "3")],
         Some("soft") => &[("sun", "-0.6 2.5 1.4"), ("sunlight", "#fffdf8"), ("sky", "#ffffff"), ("ground", "#d9d2c8"), ("background", "#f4f1ec")],
+        Some("product") => &[("sun", "-2 1.9 0.7"), ("sunlight", "#fffaf2"), ("sky", "#e3e8ef"), ("ground", "#b9bcc4"), ("background", "#e4e7ec")],
+        Some("food") => &[("sun", "1.9 1.25 0.15"), ("sunlight", "#ffdca6"), ("sky", "#fff0dc"), ("ground", "#d9a873"), ("background", "#f3e2c9")],
+        Some("beauty") => &[("sun", "-0.7 2.2 1.9"), ("sunlight", "#fff1ea"), ("sky", "#fff4f4"), ("ground", "#f1c9c0"), ("background", "#f7ddd7")],
         Some("night") => &[("sun", "1 1.4 1"), ("sunlight", "#9fb6ff"), ("sky", "#3a4a78"), ("ground", "#141824"), ("background", "sky #0d1630 #2b3a66"), ("haze", "45"), ("night", "1")],
         Some("space") => &[("sun", "-2 0.5 0.7"), ("sunlight", "#fff6ea"), ("sky", "#0b0f1c"), ("ground", "#05070d"), ("background", "#02030a"), ("stars", "3"), ("bare", "1")],
-        Some(v) => return Err(format!("light=\"{v}\" is not a light. Use day, golden, studio, soft, night or space (each sets sun, sky, ground, background and haze; any of those you also give wins)")),
+        Some(v) => return Err(format!("light=\"{v}\" is not a light. Use day, golden, studio, soft, product, food, beauty, night or space (each sets sun, sky, ground, background and haze; any of those you also give wins)")),
     })
 }
 
@@ -7523,7 +7526,7 @@ pub fn schema() -> serde_json::Value {
     serde_json::json!({
         "units": "y is up, floor 0, 1 unit: one object. pos, turn (degrees), scale: \"x y z\". pos: bottom of thing model text flame lathe cut pressed mountain; middle of box, torus, plain: y = half their height",
         "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints; no others",
-        "world": {"light": "day, golden, studio, soft, night or space (stars): sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, or sky:name (photo)", "haze": "distance", "stars": "0 to 6", "spot": "pool of light, units", "window": "sun through 3x3 panes, blinds or door; window-on id, -size \"w h\", -soft 2 degrees", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s a turn", "fov": "35", "shadows": "off", "aa": "1 to 4 (2)"},
+        "world": {"light": "day golden studio soft product food beauty night space: sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, or sky:name (photo)", "haze": "distance", "stars": "0 to 6", "spot": "pool of light, units", "window": "sun through 3x3 panes, blinds or door; window-on id, -size \"w h\", -soft 2 degrees", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s a turn", "fov": "35", "shadows": "off", "aa": "1 to 4 (2)"},
         "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera flies it, looks at on", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
         "mood": "<mood at=\"3s\" over=\"4s\" light=\"golden\"/> or sun to spot",
         "morph": "<morph on=\"ball\" to=\"vase\" at=\"2s\"/>",
