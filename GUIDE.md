@@ -383,7 +383,7 @@ Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: 
 
 **A cut with light:** let `film-burn(0)` rise to `film-burn(1)` in the last 0.4 s of a scene and fall in the next one. **A reveal:** `pixelate(60px)` or `lens-blur(40px)` to `none` in 0.6 s.
 
-**Words.** `outline`, `glow` and a small `split` suit words. `halftone`, `hatch` and `sketch` need a picture with light and shadow. Put a strong effect on the picture and leave the words outside it. `check` measures the contrast with the colours after the effect. It does not know when a blur or large pixels make words unreadable: look at them.
+**Words.** `outline`, `glow` and a small `split` suit words. `halftone`, `hatch` and `sketch` need a picture with light and shadow. Put a strong effect on the picture and leave the words outside it. `check` measures the contrast with the colours after the effect, the light of `glow` and `halation` on the words too: on a bright ground `glow()` washes dark words out, so put it on the picture alone or write a higher start, `glow(0.5 30px 0.9)`. It does not know when a blur or large pixels make words unreadable: look at them.
 
 **What costs file size:** patterns that change every pixel. The same 4 seconds in 1080×1920 are 1 MB plain, 11 MB with `print()`, 10 MB with `grain()`, 9 MB with `hatch()`, 8 MB with `vhs()`, 7 MB with `halftone()`; the colour looks, light and lens effects add little or nothing. Platforms make fine patterns muddy: dots of 10 px or more survive.
 

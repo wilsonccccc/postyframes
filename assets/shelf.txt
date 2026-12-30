@@ -722,9 +722,9 @@
   </style>
   <div class="floor" decorative></div>
   <svg viewBox="0 0 1000 1000">
-    <let sink="14*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 14*exp(-9*max(t - 1.5, 0))*sin(24*max(t - 1.5, 0)) + 14*exp(-9*max(t - 2.1, 0))*sin(24*max(t - 2.1, 0))" shut="ramp(t, 2.3, 2.8)" go="max(t - 3.1, 0)" away="560*go*go"/>
+    <let sink="14*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 14*exp(-9*max(t - 1.5, 0))*sin(24*max(t - 1.5, 0)) + 14*exp(-9*max(t - 2.1, 0))*sin(24*max(t - 2.1, 0))" shut="ramp(t, 2.3, 2.8)" go="max(t - 3.2, 0)" away="560*go*go"/>
     <g transform="translate({away - 34} 0)">
-    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.1, 3.25)} 462 822)">
+    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.2, 3.35)} 462 822)">
       <path d="M330 330Q330 300 360 300H790V480H890Q912 480 924 500L968 590Q980 608 980 630V800H330Z" style="fill: var(--accent, #2aa7a0)"/>
       <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
       <path d="M330 396H756V736H330Z" fill="#1b2a41"/>
@@ -735,7 +735,7 @@
     <g transform="translate({174 + 444*p2} {645 + 6*p2 - 440*p2*(1 - p2)}) rotate({0 + 0*p2})"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g>
     <let p3="clamp((t - 1.5) / 0.6, 0, 1)"/>
     <g transform="translate({174 + 346*p3} {815 + -334*p3 - 240*p3*(1 - p3)}) rotate({0 + 0*p3})"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g>
-    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.1, 3.25)} 462 822)"><rect x="330" y="396" width="426" height="{340*shut}" fill="#d5f0ec"/><repeat n="6" as="i"><rect x="330" y="{396 + 340*shut - 56*i - 8}" width="426" height="6" fill="#1b2a41" opacity="{0.25*line(340*shut, 56*i + 8, 56*i + 9)}"/></repeat></g>
+    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.2, 3.35)} 462 822)"><rect x="330" y="396" width="426" height="{340*shut}" fill="#d5f0ec"/><repeat n="6" as="i"><rect x="330" y="{396 + 340*shut - 56*i - 8}" width="426" height="6" fill="#1b2a41" opacity="{0.25*line(340*shut, 56*i + 8, 56*i + 9)}"/></repeat></g>
     <g transform="translate(462 822) rotate({0.735*away})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({0.735*away})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g>
     </g>
   </svg>
@@ -915,7 +915,7 @@
   </style>
   <div class="floor" decorative></div>
   <svg viewBox="0 0 1000 1000">
-    <g transform="translate(500 900) scale(0.9) translate(-500 -900)">
+    <g transform="translate(500 900) scale(0.82) translate(-500 -900)">
     <let tip="ramp(t, 0.1, 0.7) - ramp(t, 2.7, 3.2)" from="line(t, 0.6, 0.85)" to="line(t, 2.65, 2.95)" full="ramp(t, 0.85, 2.85)" top="858 - 350*full"/>
     <rect x="472" y="{128 + 700*to}" width="26" height="{max(0, min(top + 8, 128 + 760*from) - 128 - 700*to)}" rx="13" fill="#a4512b"/>
     <defs><clipPath id="verb-pour-glass"><path d="M322 470H658L626 872H354Z"/></clipPath></defs>

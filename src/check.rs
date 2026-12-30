@@ -1250,6 +1250,16 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
     }
     out.extend(gaps);
     for (i, s) in film.scenes.iter().enumerate() {
+        let ringed = |n: usize| s.nodes[n].style.looks.iter().any(|e| e.spec().name == "outline" && !e.idle());
+        if !(0..s.nodes.len()).any(ringed) {
+            continue;
+        }
+        let whole = Rect::new(0.5, 0.5, film.w as f64 - 0.5, film.h as f64 - 0.5);
+        for f in shot(film, s.start + s.dur / 2.0).facts.iter().filter(|f| f.scene == i && ringed(f.node) && (f.node == 0 || f.solid) && f.rect.contains_rect(whole)) {
+            out.push(Problem { error: false, code: "no-effect", text: format!("filter: outline() on {} does nothing: the line runs round the edge of a shape, and this fills the whole picture. Put it on the words, a drawing or a cut-out picture", s.nodes[f.node].label), place: s.id.clone(), time: None });
+        }
+    }
+    for (i, s) in film.scenes.iter().enumerate() {
         let best = &bests[i];
         let close = i > 0 && i + 1 == film.scenes.len() && s.dur < 4.0;
         if best.0 > 0.0 && best.0 < 0.42 && !close {
@@ -1418,6 +1428,22 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                     });
                     ([v[0], v[1], v[2]], v[3])
                 };
+                let both = std::cell::OnceCell::new();
+                let seen = |f: &crate::draw::Fact, ink: &[Rect]| -> Option<[f64; 3]> {
+                    if !s.shone(f) {
+                        return None;
+                    }
+                    let (with, bare): &(Vec<u8>, Vec<u8>) = both.get_or_init(|| {
+                        let mut c = c.borrow_mut();
+                        let with = c.draw(&s.ops, true).to_vec();
+                        (with, c.draw(&s.unlettered(film), false).to_vec())
+                    });
+                    let frame = Rect::new(0.0, 0.0, film.w as f64, film.h as f64);
+                    let mut all: Vec<(u32, usize)> = ink.iter().map(|r| r.intersect(frame)).filter(|r| r.width() > 0.0 && r.height() > 0.0).flat_map(|r| (r.y0 as usize..r.y1 as usize).flat_map(move |y| (r.x0 as usize..r.x1 as usize).map(move |x| (y * film.w as usize + x) * 4))).map(|o| ((0..3).map(|j| (with[o + j].abs_diff(bare[o + j]) as u32).pow(2)).sum(), o)).filter(|p| p.0 > 0).collect();
+                    all.sort_unstable_by(|a, b| b.cmp(a));
+                    all.truncate(all.len().div_ceil(10));
+                    (!all.is_empty()).then(|| std::array::from_fn(|j| all.iter().map(|p| with[p.1 + j] as f64 / 255.0).sum::<f64>() / all.len() as f64))
+                };
                 let mut out = vec![];
                 for (id, piece) in words {
                     let n = &film.scenes[id.0].nodes[id.1];
@@ -1429,7 +1455,6 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         crate::vector::Ink::Current => f.color,
                         _ => continue,
                     };
-                    let ink = s.inked(f, ink, w.1);
                     let lent = p.fill == crate::vector::Ink::Current && (f.lent || p.groups.iter().any(|g| !d.groups[*g].style.hues.is_empty()));
                     let ring = w.1.inflate(3.0, 3.0);
                     let spots = (0..24).flat_map(|i| {
@@ -1445,12 +1470,14 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         continue;
                     }
                     let back = sum.map(|v| v / k);
+                    let ink = s.inked(f, ink, w.1);
                     let a = ink.components[3] as f64 * w.3;
-                    let (top, under) = (luminance(std::array::from_fn(|j| ink.components[j] as f64 * a + back[j] * (1.0 - a))), luminance(back));
+                    let met = seen(f, &[w.1]);
+                    let (top, under) = (luminance(met.unwrap_or_else(|| std::array::from_fn(|j| ink.components[j] as f64 * a + back[j] * (1.0 - a)))), luminance(back));
                     let ratio = (top.max(under) + 0.05) / (top.min(under) + 0.05);
                     let need = if w.2 > film.w.min(film.h) as f64 * 0.05 { 3.0 } else { 4.5 };
                     let said = p.word.as_ref().map_or("", |x| x.0.as_str());
-                    let read = Read { id: *id, piece: Some(*piece), t, ratio, need, top: std::array::from_fn(|j| ink.components[j] as f64), back };
+                    let read = Read { id: *id, piece: Some(*piece), t, ratio, need, top: met.unwrap_or_else(|| std::array::from_fn(|j| ink.components[j] as f64)), back };
                     out.push((None, Some(read)));
                     if ratio < need - 0.05 {
                         out.push((Some(Problem { error: ratio < 2.0 && !lent, code: "contrast", text: format!("\"{said}\" in the drawing is hard to read on its background (contrast {ratio:.1}, needs {need})"), place: film.scenes[id.0].id.clone(), time: Some((t, t)) }), None));
@@ -1466,25 +1493,26 @@ fn contrast(film: &Film, shown: &BTreeMap<Id, (f64, f64, f64, f64, usize)>, inke
                         _ => vec![f.color],
                     };
                     let Some(spot) = f.ink.iter().copied().reduce(|a, b| a.union(b)) else { continue };
-                    let inks: Vec<_> = inks.into_iter().map(|c| s.inked(f, c, spot)).collect();
-                    let worn = s.inked(f, f.color, spot);
                     let (sum, k) = mean(2, &f.ink, &mut f.ink.iter().flat_map(|r| (0..6).flat_map(move |gy| (0..24).map(move |gx| (r.x0 + r.width() * (gx as f64 + 0.5) / 24.0, r.y0 + r.height() * (gy as f64 + 0.5) / 6.0)))));
                     if k == 0.0 {
                         continue;
                     }
                     let back = sum.map(|v| v / k);
+                    let inks: Vec<_> = inks.into_iter().map(|c| s.inked(f, c, spot)).collect();
+                    let worn = s.inked(f, f.color, spot);
+                    let met = seen(f, &f.ink);
                     let under = luminance(back);
                     let ratio = inks
                         .iter()
                         .map(|c| {
                             let a = c.components[3] as f64 * f.opacity;
-                            let top = luminance(std::array::from_fn(|j| c.components[j] as f64 * a + back[j] * (1.0 - a)));
+                            let top = luminance(met.unwrap_or_else(|| std::array::from_fn(|j| c.components[j] as f64 * a + back[j] * (1.0 - a))));
                             (top.max(under) + 0.05) / (top.min(under) + 0.05)
                         })
                         .fold(0.0, f64::max);
                     let size = x.glyphs.iter().map(|g| g.size as f64).fold(0.0, f64::max) * f.scale;
                     let need = if size > film.w.min(film.h) as f64 * 0.05 { 3.0 } else { 4.5 };
-                    out.push((None, Some(Read { id: *id, piece: None, t, ratio, need, top: std::array::from_fn(|j| worn.components[j] as f64), back })));
+                    out.push((None, Some(Read { id: *id, piece: None, t, ratio, need, top: met.unwrap_or_else(|| std::array::from_fn(|j| worn.components[j] as f64)), back })));
                     if ratio < need - 0.05 {
                         out.push((Some(Problem {
                             error: ratio < 2.0 && !f.lent,

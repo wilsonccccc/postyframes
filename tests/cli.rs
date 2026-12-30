@@ -19469,6 +19469,29 @@ fn an_effect_that_does_nothing_is_named() {
 }
 
 #[test]
+fn light_that_washes_words_out_is_named_and_an_outline_round_the_whole_picture_too() {
+    let d = temp("effect-light");
+    let f = d.join("f.html");
+    let see = |ground: &str, ink: &str, filter: &str| {
+        std::fs::write(&f, format!("<film width=\"1080\" height=\"1080\"><scene duration=\"2s\" style=\"background: {ground}; filter: {filter}\"><p style=\"font-size: 44px; font-weight: 700; color: {ink}\">A small line of words</p></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let washed = |text: &str| text.contains("hard to read on its background");
+    for filter in ["glow()", "glow(0.8)", "grade(film) glow()"] {
+        let text = see("#ffd23f", "#1b2a41", filter);
+        assert!(washed(&text), "{filter}: {text}");
+    }
+    for (ground, ink, filter) in [("#ffd23f", "#1b2a41", "none"), ("#ffd23f", "#1b2a41", "halation(0.2)"), ("#101820", "#ffffff", "glow()"), ("#ffd23f", "#1b2a41", "glow(0.1)"), ("#ffd23f", "#1b2a41", "halation()")] {
+        let text = see(ground, ink, filter);
+        assert!(!washed(&text), "{ground} {filter}: {text}");
+    }
+    assert!(see("#ffd23f", "#1b2a41", "outline(4px #ffffff)").contains("outline() on"));
+    std::fs::write(&f, "<film width=\"1080\" height=\"1080\"><scene duration=\"2s\" style=\"background: #ffd23f\"><h1 style=\"color: #1b2a41; filter: outline(4px #ffffff)\">Words</h1></scene></film>").unwrap();
+    assert!(!run(&["check", f.to_str().unwrap()]).1.contains("outline() on"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does() {
     let d = temp("calm");
     let film = |x: &str, r: &str| format!("<film width=\"640\" height=\"360\"><scene id=\"a\" duration=\"6s\" style=\"background: #12263a; padding: 0px\"><h1 style=\"position: absolute; left: 40px; top: 20px; font-size: 80px; color: #ffffff\">Tides</h1><svg viewBox=\"0 0 640 360\" style=\"position: absolute; left: 0px; top: 0px; width: 640px; height: 360px\"><circle cx=\"{x}\" cy=\"240\" r=\"{r}\" fill=\"#f2cc8f\"/></svg></scene></film>");
