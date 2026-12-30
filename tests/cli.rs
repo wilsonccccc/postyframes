@@ -406,7 +406,7 @@ fn an_agent_can_use_it_over_mcp() {
     let out = String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap();
     let lines: Vec<serde_json::Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 5);
-    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 40);
+    assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 41);
     assert!(lines[2]["result"]["content"][0]["text"].as_str().unwrap().contains("off-screen") && lines[2]["result"]["isError"] == false);
     assert!(lines[3]["result"]["content"][1]["data"].as_str().unwrap().starts_with("iVBOR"));
     assert!(lines[4]["result"]["content"][1]["data"].as_str().unwrap().starts_with("iVBOR") && lines[4]["result"]["content"][0]["text"].as_str().unwrap().contains("2 films"));
@@ -760,7 +760,7 @@ fn a_person_is_cut_out_with_the_model_in_the_program_and_no_network() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("cutout").arg(&clip).arg("-o").arg(&person).env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
     let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-    assert!(o.status.success() && text.contains("person   ") && text.contains("Stepout 0.1") && text.contains("early version"), "{text}");
+    assert!(o.status.success() && text.contains("person   ") && text.contains("Stepout 0.1") && text.contains("early version") && !text.contains("no face was seen"), "{text}");
     assert!(!d.join("store").exists());
     let o = Command::new("ffmpeg").args(["-v", "error", "-c:v", "libvpx-vp9", "-i"]).arg(&person).args(["-frames:v", "1", "-vf", "scale=64:27:flags=area", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap().stdout;
     let seen = |x: usize, y: usize| o[(y * 64 + x) * 4 + 3];
@@ -769,7 +769,7 @@ fn a_person_is_cut_out_with_the_model_in_the_program_and_no_network() {
     assert!([(2, 2), (50, 13), (61, 24)].iter().all(|(x, y)| seen(*x, *y) < 30), "the wall behind the person stayed");
     footage(&clip, "0x204080", "[0][1]overlay=x=900:y=70:shortest=1[v]");
     let got = mcp(&d, &[serde_json::json!({"name": "cutout", "arguments": {}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "none.mp4", "out": "p.webm"}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "clip.mp4", "out": "p.webm"}})]);
-    assert!(said(&got[0]).contains("give clip and out") && said(&got[1]).contains("none.mp4\" was not found") && said(&got[2]).contains("no person was found"), "{got:?}");
+    assert!(said(&got[0]).contains("cutout needs clip and out") && said(&got[1]).contains("none.mp4\" was not found") && [" no face was seen", "no person was found"].iter().any(|w| said(&got[2]).contains(w)), "{got:?}");
     let _ = std::fs::remove_dir_all(d);
 }
 

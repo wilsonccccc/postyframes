@@ -9,6 +9,7 @@ use std::{
 };
 
 const LIMITS: &str = "This is an early version. It works best on people who talk to the camera in good light. Dark clothes and dark hair before something dark get holes, thin flying hair is kept only in part, and a thing right beside the person can stay. The numbers above do not notice all of this: look at some pictures before you use it.";
+const NOBODY: &str = "\nwarning  no face was seen in this clip. When nobody is in a picture, the model can take a thing or a plain wall for a person: look at the new clip before you use it. Somebody who is small or turned away gives this warning too";
 const MODEL: &str = "Cut out on this computer by Stepout 0.1, our own model (Apache 2.0), trained only on invented 3D people: https://huggingface.co/Inposty/stepout";
 
 struct Fed {
@@ -570,8 +571,9 @@ fn make(file: &Path, clip: &str, to: &Path, part: &Path, work: &Path) -> Result<
     let facts = told(&seen, full, rate).ok_or(format!("no person was found in {clip}, so nothing was written"))?;
     place(part, to)?;
     let name = to.file_name().unwrap_or_default().to_string_lossy();
+    let doubt = if crate::face::faces(file, 0.0, plain.long).is_ok_and(|f| f.is_empty()) { NOBODY } else { "" };
     let blind = if crate::clip::decoders().iter().any(|d| d == "libvpx-vp9") { "" } else { "\nwarning  this ffmpeg lacks the decoder libvpx-vp9, so a film here shows the person on a full background that covers the words (check says clear-lost). Install a full build of ffmpeg" };
-    Ok(format!("{}  {} x {} px, {} pictures, {} a second, {:.2} s: like {clip}, so both lie exactly on each other. Without sound\n{facts}{blind}\nuse      <video src=\"{clip}\"/> then the words, then <video src=\"{name}\"/>, both clips with the same place, size, skip, speed and until\n{LIMITS}\n{MODEL}", to.display(), full.0, full.1, seen.len(), (rate * 1000.0).round() / 1000.0, seen.len() as f64 / rate))
+    Ok(format!("{}  {} x {} px, {} pictures, {} a second, {:.2} s: like {clip}, so both lie exactly on each other. Without sound\n{facts}{doubt}{blind}\nuse      <video src=\"{clip}\"/> then the words, then <video src=\"{name}\"/>, both clips with the same place, size, skip, speed and until\n{LIMITS}\n{MODEL}", to.display(), full.0, full.1, seen.len(), (rate * 1000.0).round() / 1000.0, seen.len() as f64 / rate))
 }
 
 #[cfg(test)]
