@@ -11,6 +11,7 @@ pub const LIST: &str = "Parts: one line of code, already drawn and moving. Use t
   <steps items=\"Pick | Pay | Eat\" each=\"1.2s\"/>      rows that light up in turn
   <ticks items=\"Fast | Free\" each=\"0.6s\"/>           a checklist whose ticks draw themselves
   <reorder items=\"Book train: 14:00 | Run: 9:00\" sort=\"2s\"/>  a messy pile that sorts itself by its values
+  <transfer from=\"Today\" to=\"Later\" items=\"Pay rent | Call mum | Run\" move=\"Run | Pay rent\" start=\"1s\" each=\"1s\"/>  two lists, rows go from one to the other, each in its own lane: nothing crosses
   <chat items=\"them: Are you open? | me: Yes!\" each=\"1.2s\"/>
   <price from=\"$12\" to=\"$9\"/>                       the old price is struck out, the new one lands
   <stars n=\"5\"/>                                    stars that fill in turn
@@ -33,7 +34,7 @@ top and left move it only together with position: absolute, as on any element.
 Colours come from variables on film or scene: --accent, --on (text on the accent), --card, --card-ink, --soft, --round.
 ";
 
-pub const NAMES: [&str; 25] = ["solid", "burst", "meter", "funnel", "dial", "share", "goal", "swarm", "bars", "levels", "ring", "trend", "crowd", "steps", "ticks", "reorder", "chat", "price", "stars", "week", "phone", "browser", "backdrop", "ending", "row"];
+pub const NAMES: [&str; 26] = ["transfer", "solid", "burst", "meter", "funnel", "dial", "share", "goal", "swarm", "bars", "levels", "ring", "trend", "crowd", "steps", "ticks", "reorder", "chat", "price", "stars", "week", "phone", "browser", "backdrop", "ending", "row"];
 
 pub fn about(asked: &[String]) -> Result<String, String> {
     if asked.is_empty() {
@@ -343,6 +344,78 @@ impl<'a> Part<'a> {
             );
         }
         Ok(css + "</style>" + &self.root("width: 100%; max-width: 19em; font-size: 6fu; display: flex; flex-direction: column; gap: 0.6em", &all))
+    }
+
+    fn transfer(&self) -> Result<String, String> {
+        let items = self.list("items")?;
+        let moves = self.list("move")?;
+        let (start, each) = (self.secs("start", 1.0)?, self.secs("each", 1.0)?);
+        if !(2..=10).contains(&items.len()) {
+            return Err(format!("takes 2 to 10 rows in items, not {}", items.len()));
+        }
+        if let Some(two) = items.iter().enumerate().find(|(i, x)| items[..*i].contains(x)) {
+            return Err(format!("has \"{}\" twice in items. Give each row its own words", two.1));
+        }
+        if each < 0.3 {
+            return Err(format!("each=\"{each}s\" is too quick to follow. Give each row 0.3 s or more"));
+        }
+        if let Some(m) = moves.iter().enumerate().find(|(i, m)| !items.contains(m) || moves[..*i].contains(m)) {
+            let why = if items.contains(m.1) { "twice" } else { "which is no row of items" };
+            return Err(format!("move has \"{}\", {why}. The rows are: {}", m.1, items.join(" | ")));
+        }
+        let (high, step, across, n) = (1.6, 1.8, 10.3, self.n);
+        let pace = each.min(0.9);
+        let total = start + (moves.len() - 1) as f64 * each + pace;
+        let mut left: Vec<usize> = (0..items.len()).collect();
+        let mut right: Vec<usize> = vec![];
+        let mut ways: Vec<Vec<(f64, f64, f64)>> = (0..items.len()).map(|i| vec![(0.0, 0.0, i as f64)]).collect();
+        let go = |way: &mut Vec<(f64, f64, f64)>, a: f64, b: f64, x: f64, y: f64| {
+            let last = way[way.len() - 1];
+            if (last.1, last.2) != (x, y) {
+                way.push((a.max(last.0), last.1, last.2));
+                let from = a.max(last.0);
+                way.extend((1..=8).map(|i| i as f64 / 8.0).map(|k| (from + (b - from) * k, k * k * (3.0 - 2.0 * k))).map(|(t, e)| (t, last.1 + (x - last.1) * e, last.2 + (y - last.2) * e)));
+            }
+        };
+        for (k, name) in moves.iter().enumerate() {
+            let i = items.iter().position(|x| x == name).unwrap_or(0);
+            let t = start + k as f64 * each;
+            let lane = left.iter().position(|x| *x == i).unwrap_or(0);
+            let slot = lane.min(right.len());
+            right.insert(slot, i);
+            left.remove(lane);
+            for (y, r) in right.iter().enumerate().skip(slot + 1) {
+                go(&mut ways[*r], t, t + pace * 0.25, 1.0, y as f64);
+            }
+            go(&mut ways[i], t + pace * 0.2, t + pace * 0.7, 1.0, lane as f64);
+            go(&mut ways[i], t + pace * 0.7, t + pace, 1.0, slot as f64);
+            for (y, l) in left.iter().enumerate().skip(lane) {
+                go(&mut ways[*l], t + pace * 0.65, t + pace, 0.0, y as f64);
+            }
+        }
+        let part = |t: f64| (t / total * 100.0).clamp(0.0, 100.0);
+        let mut css = String::from("<style>");
+        let mut rows = String::new();
+        for (i, name) in items.iter().enumerate() {
+            css += &format!("@keyframes pf-way{n}-{i} {{ ");
+            let end = ways[i].last().map(|w| (total, w.1, w.2));
+            for (t, x, y) in ways[i].iter().chain(&end) {
+                css += &format!("{:.3}% {{ transform: translate({:.2}em, {:.2}em) }} ", part(*t), x * across, y * step);
+            }
+            css += "} ";
+            let words = |ink: &str| format!("<div fit=\"1\" style=\"width: 7.5em; height: 1.3em; color: {ink}; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em\">{name}</div>");
+            let chosen = moves.iter().position(|m| m == name).map(|k| start + k as f64 * each);
+            let face = "position: absolute; left: 0em; top: 0em; width: 8.7em; box-sizing: border-box; padding: 0px 0.6em; display: flex; align-items: center";
+            let lit = chosen.map_or(String::new(), |t| format!("<div {}{face}; height: {high}em; border-radius: 0.5em; background: {ACCENT}; box-shadow: {SHADE}\">{}</div>", self.go("fade 0.12s", t), words(ON)));
+            let plain = format!("<div {}{face}; height: {high}em; border-radius: 0.5em; background: {CARD}\">{}</div>", chosen.map_or("style=\"".into(), |t| self.go(&format!("pf-gone{n} 0.12s"), t)), words(INK));
+            rows += &format!("<div {}position: absolute; left: 0.5em; top: 2em; width: 8.7em; height: {high}em\">{plain}{lit}</div>", self.go(&format!("pf-way{n}-{i} {total:.3}s linear"), 0.0));
+        }
+        css += &format!("@keyframes pf-gone{n} {{ from {{ opacity: 1 }} to {{ opacity: 0 }} }}</style>");
+        let tall = 2.0 + items.len() as f64 * step + 0.3;
+        let em = (self.size.0 * 0.041).min(self.size.1 * 0.7 / tall);
+        let side = |x: f64, name: &str| format!("<div style=\"position: absolute; left: {x}em; top: 0em; width: 9.7em; height: {tall:.2}em; border-radius: {ROUND}; background: {SOFT}\"></div><div fit=\"1\" style=\"position: absolute; left: {:.1}em; top: 0.3em; width: 8.5em; height: 1.6em; font-size: 1em; font-weight: 800; line-height: 1.6; letter-spacing: -0.02em\">{name}</div>", x + 0.6);
+        let all = side(0.0, self.get("from").unwrap_or("Before")) + &side(across, self.get("to").unwrap_or("After")) + &rows;
+        Ok(css + &self.root(&format!("position: relative; width: 20em; height: {tall:.2}em; font-size: {em:.1}px"), &all))
     }
 
     fn chat(&self) -> Result<String, String> {
@@ -843,6 +916,7 @@ impl<'a> Part<'a> {
             "steps" => self.steps(),
             "ticks" => self.ticks(),
             "reorder" => self.reorder(),
+            "transfer" => self.transfer(),
             "chat" => self.chat(),
             "price" => self.price(),
             "stars" => self.stars(),

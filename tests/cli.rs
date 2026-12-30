@@ -16376,8 +16376,45 @@ fn parts_shows_only_what_was_asked_for() {
 }
 
 #[test]
+fn a_brief_that_lists_3d_among_what_it_does_not_want_gets_a_flat_draft() {
+    let d = temp("no-3d");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let brief = |rule: &str| std::fs::write(&b, format!("# Brief\n\n{rule}\n\n## 1. Boxwell Movers\n- **Shape:** Tall (1080x1920). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Pack\" / \"Boxwell Movers\"\n- **Colours:** tan (#C9975B), teal (#2AA7A0), navy (#1B2A41)\n- **What is seen and moves:** A cardboard box stands on the floor.\n")).unwrap();
+    brief("Use flat vector-style shapes and type only, with no photos, logos, 3D or outside images.");
+    let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
+    let film = std::fs::read_to_string(&f).unwrap();
+    assert!(code == 0 && !film.contains("<world") && !said.contains("3D world"), "{said}");
+    std::fs::remove_file(&f).unwrap();
+    brief("Everything is drawn in 3D, with no photos or logos.");
+    let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
+    assert!(code == 0 && std::fs::read_to_string(&f).unwrap().contains("<world"), "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn rows_go_from_one_list_to_the_other_and_never_cross() {
+    let d = temp("transfer");
+    let f = d.join("f.html");
+    let film = |size: &str, more: &str| std::fs::write(&f, format!("<film {size} fps=\"30\" style=\"background: #F6F7FB; color: #1D2433; --accent: #1d7a50; --on: #ffffff\"><scene duration=\"8s\" camera=\"1.05\"><transfer from=\"Today\" to=\"Tomorrow\" {more}/></scene></film>")).unwrap();
+    let items = "items=\"Email the team | Pay the rent | Book dentist | Fix the bug | Buy groceries | Call mum | Send invoice | Water plants\"";
+    for size in ["width=\"1080\" height=\"1080\"", "width=\"1080\" height=\"1920\"", "width=\"1920\" height=\"1080\""] {
+        for each in ["1.1s", "0.4s"] {
+            film(size, &format!("{items} move=\"Water plants | Pay the rent | Email the team | Buy groceries | Fix the bug\" each=\"{each}\""));
+            let (code, said) = run(&["check", f.to_str().unwrap()]);
+            assert!(code == 0 && !["overlap", "covered", "spills", "too-small", "contrast"].iter().any(|c| said.contains(&format!("error   {c}")) || said.contains(&format!("warning {c}"))), "{size} {each}: {said}");
+        }
+    }
+    for (more, told) in [("move=\"Pay the rint\"", "which is no row of items"), ("move=\"Call mum | Call mum\"", "twice"), ("move=\"Call mum\" each=\"0.1s\"", "too quick")] {
+        film("width=\"1080\" height=\"1080\"", &format!("{items} {more}"));
+        let (code, said) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && said.contains(told), "{more}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn every_part_has_something_to_say_about_itself() {
-    let names = ["solid", "burst", "meter", "funnel", "dial", "share", "goal", "swarm", "bars", "levels", "ring", "trend", "crowd", "steps", "ticks", "reorder", "chat", "price", "stars", "week", "phone", "browser", "backdrop", "ending", "row"];
+    let names = ["transfer", "solid", "burst", "meter", "funnel", "dial", "share", "goal", "swarm", "bars", "levels", "ring", "trend", "crowd", "steps", "ticks", "reorder", "chat", "price", "stars", "week", "phone", "browser", "backdrop", "ending", "row"];
     let (_, told) = run(&["parts", "nope"]);
     assert!(told.trim_end().ends_with(&names.join(", ")), "{told}");
     for name in names {

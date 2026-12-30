@@ -638,18 +638,37 @@ fn solid(text: &str) -> bool {
     low.split_whitespace().filter(|w| !w.contains(['#', '/', '`', '_', '.']) || w.ends_with('.') && !w.starts_with(['#', '/', '`'])).any(|w| {
         let w = w.trim_matches(|c: char| !c.is_alphanumeric());
         w == "3d" || w.starts_with("3d-") && !w.starts_with("3d-print")
-    }) && !low.match_indices("3d").all(|(i, _)| no.iter().any(|n| low[..i].ends_with(n)))
+    }) && !low.match_indices("3d").all(|(i, _)| no.iter().any(|n| low[..i].ends_with(n)) || listed_out(&low, i))
 }
 
-pub fn start(text: &str, pick: Option<usize>) -> Result<(String, String, crate::plot::Plot), String> {
-    let first = draft(text, pick, false)?;
+fn listed_out(low: &str, at: usize) -> bool {
+    let ends = |c: char| matches!(c, '.' | ';' | ':' | '!' | '?' | '\n');
+    let before = &low[low[..at].rfind(ends).map_or(0, |i| i + 1)..at];
+    let after = &low[at + 2..];
+    let after = &after[..after.find(ends).unwrap_or(after.len())];
+    fn words(s: &str) -> impl Iterator<Item = &str> { s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) }
+    let Some(k) = words(before).collect::<Vec<_>>().iter().rposition(|w| ["no", "not", "without", "avoid", "never"].contains(w)) else { return false };
+    let between: Vec<&str> = words(before).skip(k + 1).collect();
+    let joins = |w: &&str| ["or", "nor", "and"].contains(w);
+    let turns = ["only", "but", "just", "all", "everything", "instead", "use", "make", "in", "with", "is", "are", "real"];
+    let goes_on = after.trim_start().starts_with(',') || words(after).take(3).any(|w| joins(&w));
+    let mut asked = between.iter().skip(usize::from(between.first().is_some_and(|w| ["use", "make"].contains(w))));
+    !asked.any(|w| turns.contains(w)) && (between.iter().any(joins) || between.len() < 9 && before.contains(',') && goes_on)
+}
+
+pub fn deep(text: &str, pick: Option<usize>) -> bool {
+    crate::asked::around(text, pick).is_ok_and(|t| solid(&t))
+}
+
+pub fn start(text: &str, pick: Option<usize>, flat: bool) -> Result<(String, String, crate::plot::Plot), String> {
+    let first = draft(text, pick, false, flat)?;
     if !first.2.under || !crate::plot::faulty(&first.0, &first.2, &["covered", "overlap"]) {
         return Ok(first);
     }
-    Ok(draft(text, pick, true).ok().filter(|d| !crate::plot::faulty(&d.0, &d.2, &["covered", "overlap", "physics", "cause", "expect", "broken"])).unwrap_or(first))
+    Ok(draft(text, pick, true, flat).ok().filter(|d| !crate::plot::faulty(&d.0, &d.2, &["covered", "overlap", "physics", "cause", "expect", "broken"])).unwrap_or(first))
 }
 
-fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, String, crate::plot::Plot), String> {
+fn draft(text: &str, pick: Option<usize>, beside: bool, flat: bool) -> Result<(String, String, crate::plot::Plot), String> {
     let part = section(text, pick)?;
     let line = |k: &str| labelled(&part, k);
     let brand = name(&part);
@@ -733,7 +752,7 @@ fn draft(text: &str, pick: Option<usize>, beside: bool) -> Result<(String, Strin
     let free = crate::zones::talk(w, h, &apps).filter(|_| !apps.is_empty());
     let goes = free.map_or(String::new(), |_| format!(" for=\"{}\"", apps.join(" ")));
     let head = part.lines().filter(|l| l.starts_with('#') || l.to_lowercase().contains("purpose")).collect::<Vec<_>>().join(" ");
-    if solid(&crate::asked::around(text, pick)?) {
+    if !flat && solid(&crate::asked::around(text, pick)?) {
         let named = |s: String| s.replace(crate::plot::REAL, "camera");
         let meant = crate::meant::main(&part, &line("seen")).owned();
         let (film, said, plot) = world_start(&part, &brand, (w, h), dur, close, &hues, &mood, &crate::plot::shown(&line("seen"), &head), &title, tag.as_deref(), &body, free.map(|b| (b, goes.as_str())), light);
@@ -946,4 +965,17 @@ fn world_start(part: &str, brand: &str, (w, h): (f64, f64), dur: f64, close: f64
     plan += &format!("  {main:>4.1}–{dur:.1} s  the close: \"{title}\"{}\n", tag.map_or(String::new(), |t| format!(" with \"{t}\" under it")));
     let said = format!("{brand}: {w}×{h}, {dur} s, 3D world, light=\"{}\", words #{ink}, second colour #{second}. {}. Every beat is a named value in <let>: change its two times to move it. Every <shot> has a move and the ids it holds.\n{plan}", made.light, made.said);
     (film, said, plot)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_list_of_what_is_not_wanted_is_no_wish_for_3d() {
+        for text in ["Use flat shapes, with no photos, logos, 3D or outside images.", "No photos or 3D.", "Flat, no 3D", "Never use gradients, photos, or 3D effects."] {
+            assert!(!super::solid(text), "{text}");
+        }
+        for text in ["A 3D film", "No photos, only 3D.", "No photos. A 3D jar turns.", "Without text, everything in 3D", "No text, 3D product on white", "Not a photo but a 3D render, and no logos"] {
+            assert!(super::solid(text), "{text}");
+        }
+    }
 }
