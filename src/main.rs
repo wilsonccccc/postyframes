@@ -1344,8 +1344,29 @@ struct Drafted {
     wishes: usize,
 }
 
+fn bounded<T: Send + 'static>(work: u64, job: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let job = move || {
+        bodies::at_most(work);
+        job()
+    };
+    std::thread::Builder::new().stack_size(64 << 20).spawn(job).ok()?.join().ok()
+}
+
 fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, String> {
-    let (film, said, plot) = brief::start(text, pick)?;
+    const MOST: u64 = 60_000_000;
+    if !brief::deep(text, pick) {
+        return draft_as(text, pick, out, false);
+    }
+    let (words, place) = (text.to_string(), out.to_path_buf());
+    bounded(MOST, move || draft_as(&words, pick, &place, false)).unwrap_or_else(|| {
+        let mut flat = draft_as(text, pick, out, true)?;
+        flat.said += "The brief asks for 3D, but so many things fall on each other in it that working out how they lie would take minutes, so this draft is flat. For 3D write the <world> yourself, with fewer things that fall\n";
+        Ok(flat)
+    })
+}
+
+fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<Drafted, String> {
+    let (film, said, plot) = brief::start(text, pick, flat)?;
     let part = brief::section(text, pick)?;
     cause::keep(true);
     world::trying(true);
@@ -2489,7 +2510,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         crate::physics::WORK.set((0, 0.0));
         let _look = crate::clip::LOOK.write().unwrap_or_else(|e| e.into_inner());
-        let made = crate::drafted(brief, Some(1), &d.join("count-test.html"));
+        let made = crate::draft_as(brief, Some(1), &d.join("count-test.html"), false);
         let (runs, seconds) = crate::physics::WORK.with_borrow(|w| *w);
         let _ = std::fs::remove_dir_all(&d);
         let made = made.unwrap_or_else(|m| panic!("{m}"));
@@ -2497,5 +2518,19 @@ mod tests {
         assert!(!made.more.contains("does not come to rest"), "{}", made.more);
         println!("the physics ran {runs} times over {seconds:.0} s of falling");
         assert!(runs > 0 && runs <= 60 && seconds < 600.0, "the physics ran {runs} times over {seconds:.0} s of falling");
+    }
+
+    #[test]
+    fn work_without_end_is_given_up_after_a_count_and_not_after_a_time() {
+        let heap = || {
+            let bodies = (0..6).map(|i| {
+                let mut ball = crate::bodies::Body::new(vec![crate::bodies::Part::Ball([0.0; 3], 0.5)], false, 1.0);
+                ball.at = [0.0, 1.0 + i as f64 * 1.5, 0.0];
+                ball
+            }).collect();
+            crate::bodies::ruled(bodies, &[crate::bodies::Plane { n: [0.0, 1.0, 0.0], d: 0.0, only: None }], 9.81, 2.0, false, None).0.paths.len()
+        };
+        assert_eq!(crate::bounded(50, heap), None);
+        assert_eq!(crate::bounded(u64::MAX, heap), Some(6));
     }
 }

@@ -834,6 +834,22 @@ pub fn run(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: b
     ruled(bodies, planes, gravity, long, flat, None).0
 }
 
+thread_local! {
+    static SPENT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+}
+
+pub fn at_most(work: u64) {
+    MOST.set(work);
+}
+
+fn spend(work: usize) {
+    SPENT.set(SPENT.get() + work as u64);
+    if SPENT.get() > MOST.get() {
+        std::panic::resume_unwind(Box::new("too much to work out"));
+    }
+}
+
 pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: bool, rules: Option<Rules>) -> (Run, Told) {
     let mut all: Vec<Body> = bodies;
     let real = all.len();
@@ -958,6 +974,7 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
             boxes[i] = (lo, hi, quick);
         }
         walled = true;
+        let mut tried = (0..real).filter(|i| live(&all, *i)).map(|i| all[i].parts.len()).sum::<usize>();
         let mut order: Vec<usize> = (0..real).filter(|i| there[*i]).collect();
         order.sort_by(|a, b| boxes[*a].0[0].total_cmp(&boxes[*b].0[0]).then(a.cmp(b)));
         let mut fresh: Vec<Contact> = vec![];
@@ -990,6 +1007,7 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
                         if (0..3).any(|k| sa.lo[k] > sb.hi[k] + near || sb.lo[k] > sa.hi[k] + near) {
                             continue;
                         }
+                        tried += 1;
                         if let Some(h) = meet(&all[a].parts[pa], sa, &all[b].parts[pb], sb, near, flat) {
                             found.push(((a as u32, pa as u32, b as u32, pb as u32), h, a, b));
                         }
@@ -997,6 +1015,7 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
                 }
             }
         }
+        spend(tried);
         for i in (0..real).filter(|i| there[*i] && im[*i] > 0.0) {
             for j in real..n {
                 let w = planes_at(j);
