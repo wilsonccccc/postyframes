@@ -87,10 +87,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "${{ github.ref_name }}" -R "${{ github.repository }}" --dir "$RUNNER_TEMP/release"
+          rm -f "$RUNNER_TEMP/release/postyframes-${{ github.ref_name }}-macos.claim"
           tools/release-check.sh "${{ github.ref_name }}" "$RUNNER_TEMP/release"
-      - env:
+      - name: The claim of the Mac goes, then the release is public
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ github.ref_name }}" -R "${{ github.repository }}" --draft=false --latest
+        run: |
+          gh release delete-asset "${{ github.ref_name }}" "postyframes-${{ github.ref_name }}-macos.claim" -R "${{ github.repository }}" --yes
+          gh release edit "${{ github.ref_name }}" -R "${{ github.repository }}" --draft=false --latest
   npm:
     needs: publish
     if: vars.NPM_PUBLISH == 'yes'
