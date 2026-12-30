@@ -303,7 +303,7 @@ fn every_piece_on_the_shelf_fits_every_shape() {
     let (_, list) = run(&["scene"]);
     let names: Vec<&str> = list.lines().filter(|l| l.starts_with("    ")).flat_map(|l| l.trim().split(", ")).collect();
     assert!(names.len() >= 37, "{names:?}");
-    let left = std::sync::Mutex::new(names.iter().flat_map(|n| ["1080x1920", "1080x1080", "1920x1080"].map(|s| (n.to_string(), s))).collect::<Vec<_>>());
+    let left = std::sync::Mutex::new(names.iter().flat_map(|n| ["1080x1920", "1080x1080", "1920x1080", "1080x1350"].map(|s| (n.to_string(), s))).collect::<Vec<_>>());
     let bad = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..4 {
