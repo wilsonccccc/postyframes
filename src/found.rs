@@ -118,6 +118,9 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     if away {
         film::guessed(&mut list);
     }
+    let pace = if sheet && old.is_none() && !away { crate::alive::paced(film) } else { None };
+    let aside = aside.into_iter().chain(pace.as_ref().map(|p| p.0.clone())).reduce(|a, b| format!("{a}\n{b}"));
+    list.extend(pace.and_then(|p| p.1));
     let took = start.elapsed().as_secs_f64() * 1000.0;
     let fine = !list.iter().any(|p| p.error);
     let mut made = None;

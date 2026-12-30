@@ -19221,3 +19221,18 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     }
     std::fs::remove_dir_all(d).unwrap();
 }
+
+#[test]
+fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does() {
+    let d = temp("calm");
+    let film = |x: &str, r: &str| format!("<film width=\"640\" height=\"360\"><scene id=\"a\" duration=\"6s\" style=\"background: #12263a; padding: 0px\"><h1 style=\"position: absolute; left: 40px; top: 20px; font-size: 80px; color: #ffffff\">Tides</h1><svg viewBox=\"0 0 640 360\" style=\"position: absolute; left: 0px; top: 0px; width: 640px; height: 360px\"><circle cx=\"{x}\" cy=\"240\" r=\"{r}\" fill=\"#f2cc8f\"/></svg></scene></film>");
+    let f = d.join("film.html");
+    let said = |src: String| {
+        std::fs::write(&f, src).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let still = said(film("{320 + 20*sin(t*3)}", "14"));
+    assert!(still.contains("warning calm") && still.contains("Picture: under 1% of it changes in a quarter second"), "{still}");
+    let lively = said(film("{320 + 220*sin(t*3)}", "110"));
+    assert!(!lively.contains("warning calm") && lively.contains("Picture: ") && lively.contains("least from"), "{lively}");
+}

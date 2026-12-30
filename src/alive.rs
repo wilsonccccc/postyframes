@@ -169,6 +169,32 @@ fn rests(all: &[f64], dur: f64) -> String {
     format!("  For {:.0}% of the film a viewer sees almost nothing change (under 0.4% of the picture): {}.\n", still as f64 * 100.0 / all.len() as f64, list.join(", "))
 }
 
+const LEAST: f64 = 0.03;
+const CLOSE: usize = 6;
+const SPAN: usize = 8;
+
+fn pace(all: &[f64]) -> Option<(f64, usize, f64)> {
+    let body = &all[..all.len().saturating_sub(CLOSE)];
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let (at, least) = body.windows(SPAN).map(mean).enumerate().min_by(|a, b| a.1.total_cmp(&b.1))?;
+    Some((mean(body), at, least))
+}
+
+pub fn paced(film: &Film) -> Option<(String, Option<crate::film::Problem>)> {
+    let (mean, at, least) = pace(&steps(&looks(film)))?;
+    let (from, to) = (at as f64 * STEP, (at + SPAN) as f64 * STEP);
+    let place = film.scenes.iter().rfind(|s| s.start <= from + 1e-6)?.id.clone();
+    let line = format!("Picture: {} of it changes in a quarter second, on average before the close; least from {from:.1} to {to:.1} s: {}. Of films for one brief, those that change more are rated higher", share(mean), share(least));
+    let bad = (mean < LEAST).then(|| crate::film::Problem {
+        error: false,
+        code: "calm",
+        text: format!("only {} of the picture changes in a quarter second, on average before the close, and least from {from:.1} to {to:.1} s. Films as still as this were rated clearly lower. Let the large things move, not only small ones: the camera comes closer, the drawing shows the subject at work, the ground changes from scene to scene", share(mean)),
+        place,
+        time: Some((from, to)),
+    });
+    Some((line, bad))
+}
+
 fn opening(film: &Film) -> f64 {
     let all = drawn(film, &[0.0, STEP]);
     apart(&all[0], &all[1])
