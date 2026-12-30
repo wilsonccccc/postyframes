@@ -83,6 +83,7 @@ mod over;
 mod physics;
 mod matter;
 mod past;
+mod grounds;
 mod plot;
 mod preview;
 mod review;
@@ -1349,6 +1350,7 @@ fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, Strin
     let mut done = vec![];
     let film = loft::raise(film, &plot.deeds, &mut done, out);
     let film = plot::settle(film, &plot, out);
+    let (film, laid) = grounds::lay(film, out);
     let (film, wishes) = wish::first(&film, &asked::around(text, pick)?, &part);
     let film = loft::seen_at_rest(clear::broad(alive::swings(&film, out), out), out, |f, p| clear::mend(f, p, stage::opened()));
     let (film, lively) = alive::start(&film, out);
@@ -1359,7 +1361,7 @@ fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, Strin
     let (film, more) = plot::renew(film, out);
     let more = lost + &more;
     let (film, faint) = vapor::clear(film, out);
-    let lively = lively + &faint;
+    let lively = laid + &lively + &faint;
     world::trying(false);
     cause::keep(false);
     Ok(Drafted { film, said, lively, more, wishes })

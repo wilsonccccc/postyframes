@@ -5657,6 +5657,23 @@ fn start_gives_the_opening_movement_and_carries_the_object_into_the_close() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn a_flat_draft_brings_each_thing_close_and_changes_its_ground_with_every_line() {
+    let d = temp("startgrounds");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    std::fs::write(&b, "# One flat film\n\n## 1. Tidewater (swimming)\n- **Shape:** Vertical (1080x1920). **Length:** 10 seconds.\n- **On-screen words, in order:** \"Early lane\" / \"6 to 7 am\" / \"Adults only\" / \"Tidewater\"\n- **Mood:** Bold\n- **Colours:** Blue (#1B8FD1), black (#16161A), yellow (#FFE14D)\n- **What should be seen:** The sun rises, then a clock slides in, then a ticket slides in.\n").unwrap();
+    let (code, said) = run(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{said}");
+    let film = std::fs::read_to_string(&f).unwrap();
+    assert!(said.contains("Each line has its own ground") && said.contains("Each line brings its own thing close"), "{said}");
+    assert!(film.contains("id=\"ground1\"") && film.contains("id=\"ground2\"") && film.contains("near1=\"ramp(t, "), "{film}");
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let much: f64 = text.split("Picture: ").nth(1).unwrap().split('%').next().unwrap().parse().unwrap();
+    assert!(much >= 10.0, "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
 const PRICED: &str = r##"<film width="320" height="320" fps="30"><style>film { background: #123; color: #fff } h1 { font-size: 40px }</style>
 <source name="price" from="prices.json" at="pro.monthly" as="$0"/>
 <scene id="a" duration="2s" camera="1.05"><h1 id="t">Harbor Pro</h1></scene>

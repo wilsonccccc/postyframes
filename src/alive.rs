@@ -27,7 +27,7 @@ const CLEAR: f64 = 4.0;
 const FAINT: f64 = 3.0;
 const GROUNDS: f64 = 1.9;
 
-fn tags(src: &str, name: &str) -> Vec<(usize, usize)> {
+pub fn tags(src: &str, name: &str) -> Vec<(usize, usize)> {
     let open = format!("<{name}");
     src.match_indices(&open)
         .filter(|(i, _)| src[i + open.len()..].starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'))
