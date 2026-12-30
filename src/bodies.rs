@@ -839,6 +839,8 @@ thread_local! {
     static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
 }
 
+pub struct Endless;
+
 pub fn at_most(work: u64) {
     MOST.set(work);
 }
@@ -846,7 +848,7 @@ pub fn at_most(work: u64) {
 fn spend(work: usize) {
     SPENT.set(SPENT.get() + work as u64);
     if SPENT.get() > MOST.get() {
-        std::panic::resume_unwind(Box::new("too much to work out"));
+        std::panic::resume_unwind(Box::new(Endless));
     }
 }
 

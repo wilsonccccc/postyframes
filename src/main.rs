@@ -1350,7 +1350,11 @@ fn bounded<T: Send + 'static>(work: u64, job: impl FnOnce() -> T + Send + 'stati
         bodies::at_most(work);
         job()
     };
-    std::thread::Builder::new().stack_size(64 << 20).spawn(job).ok()?.join().ok()
+    match std::thread::Builder::new().stack_size(64 << 20).spawn(job).ok()?.join() {
+        Ok(made) => Some(made),
+        Err(why) if why.is::<bodies::Endless>() => None,
+        Err(why) => std::panic::resume_unwind(why),
+    }
 }
 
 fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, String> {
@@ -2533,5 +2537,6 @@ mod tests {
         };
         assert_eq!(crate::bounded(50, heap), None);
         assert_eq!(crate::bounded(u64::MAX, heap), Some(6));
+        assert!(std::panic::catch_unwind(|| crate::bounded(u64::MAX, || std::panic::resume_unwind(Box::new("a fault of the program")))).is_err_and(|e| e.is::<&str>()), "a real fault must not be told as too many falling things");
     }
 }
