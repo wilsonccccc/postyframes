@@ -5,7 +5,7 @@ use crate::{
 };
 use std::collections::HashMap;
 use vello_cpu::{
-    kurbo::{Affine, BezPath, Circle, Ellipse, PathEl, Point, Rect, RoundedRect, Shape, flatten},
+    kurbo::{Affine, BezPath, Circle, Ellipse, ParamCurve, PathEl, Point, Rect, RoundedRect, Shape, Vec2, flatten},
     peniko::{ColorStop, Gradient},
 };
 
@@ -31,11 +31,97 @@ pub struct Group {
     pub looks: Vec<(f64, Style)>,
     pub mist: Option<crate::mist::Mist>,
     pub join: Option<String>,
+    pub flip: Option<String>,
+    pub side: Option<bool>,
+}
+
+pub struct Bend {
+    pub inner: Affine,
+    pub lens: [f64; 9],
+}
+
+pub fn flip(v: &str) -> Result<(f64, f64), String> {
+    let n: Vec<f64> = v.split([' ', ',']).filter(|x| !x.is_empty()).map(|x| x.trim_end_matches("deg").parse::<f64>().ok().filter(|x| x.is_finite())).collect::<Option<_>>().unwrap_or_default();
+    match n[..] {
+        [y] => Ok((0.0, y)),
+        [y, x] => Ok((x, y)),
+        _ => Err(format!("flip=\"{v}\" is not a turn in degrees. Write flip=\"{{180*ramp(t, 1, 1.6)}}\" to turn it over from left to right, flip=\"0 40\" to lean it back")),
+    }
+}
+
+impl Bend {
+    pub fn new(inner: Affine, tilt: (f64, f64), area: Rect) -> Bend {
+        Bend { inner, lens: crate::draw::plane(tilt, area.center(), area.width().max(area.height()).max(1.0) * 2.4) }
+    }
+
+    pub fn front(tilt: (f64, f64)) -> bool {
+        tilt.0.to_radians().cos() * tilt.1.to_radians().cos() >= 0.0
+    }
+
+    pub fn behind(tilt: (f64, f64), area: Rect) -> Affine {
+        let c = area.center().to_vec2();
+        let over = if tilt.1.to_radians().cos() < 0.0 { Affine::scale_non_uniform(-1.0, 1.0) } else { Affine::scale_non_uniform(1.0, -1.0) };
+        Affine::translate(c) * over * Affine::translate(-c)
+    }
+
+    pub fn point(&self, p: Point) -> Point {
+        let p = self.inner * p;
+        crate::draw::project(&self.lens, p.x, p.y).map_or(p, |q| Point::new(q.0, q.1))
+    }
+
+    pub fn path(&self, path: &BezPath) -> BezPath {
+        let mut out = BezPath::new();
+        let (mut last, mut first) = (Point::ZERO, Point::ZERO);
+        for e in path.elements() {
+            let cubic = match *e {
+                PathEl::MoveTo(p) => {
+                    out.move_to(self.point(p));
+                    (last, first) = (p, p);
+                    continue;
+                }
+                PathEl::LineTo(p) => {
+                    out.line_to(self.point(p));
+                    last = p;
+                    continue;
+                }
+                PathEl::ClosePath => {
+                    out.close_path();
+                    last = first;
+                    continue;
+                }
+                PathEl::QuadTo(a, p) => vello_cpu::kurbo::QuadBez::new(last, a, p).raise(),
+                PathEl::CurveTo(a, b, p) => vello_cpu::kurbo::CubicBez::new(last, a, b, p),
+            };
+            for k in 0..4 {
+                let c = cubic.subsegment(k as f64 / 4.0..(k + 1) as f64 / 4.0);
+                out.curve_to(self.point(c.p1), self.point(c.p2), self.point(c.p3));
+            }
+            last = cubic.p3;
+        }
+        out
+    }
+
+    pub fn near(&self, p: Point) -> Affine {
+        let (o, x, y) = (self.point(p), self.point(p + Vec2::new(0.5, 0.0)), self.point(p + Vec2::new(0.0, 0.5)));
+        let (dx, dy) = ((x - o) * 2.0, (y - o) * 2.0);
+        Affine::new([dx.x, dx.y, dy.x, dy.y, o.x - dx.x * p.x - dy.x * p.y, o.y - dx.y * p.x - dy.y * p.y])
+    }
 }
 
 impl Group {
     pub fn here(&self, t: f64) -> bool {
         self.on.is_none_or(|(a, b)| t >= a - 1e-6 && t < b - 1e-6)
+    }
+
+    pub fn turned(&self, now: &Now) -> Option<(f64, f64)> {
+        let v = self.flip.as_ref()?;
+        let live = self.live.as_ref().and_then(|l| l.at(now).remove("flip"));
+        let (x, y) = flip(live.as_ref().unwrap_or(v)).ok()?;
+        let clear = |a: f64| {
+            let off = (a - 90.0).rem_euclid(180.0);
+            if off < 1.5 { a - off + 1.5 } else if off > 178.5 { a - off + 178.5 } else { a }
+        };
+        Some((clear(x), clear(y)))
     }
 
     pub fn look(&self, t: f64) -> &Style {

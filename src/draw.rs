@@ -319,7 +319,7 @@ fn undo(m: &[f64; 9]) -> [f64; 9] {
     [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map(|v| v / k)
 }
 
-fn plane(tilt: (f64, f64), c: Point, far: f64) -> [f64; 9] {
+pub fn plane(tilt: (f64, f64), c: Point, far: f64) -> [f64; 9] {
     let ((sx, cx), (sy, cy)) = (tilt.0.to_radians().sin_cos(), tilt.1.to_radians().sin_cos());
     let (a, b, d, e) = (cy, 0.0, sx * sy, cx);
     let (g, h) = (cx * sy / far, -sx / far);
@@ -1088,7 +1088,7 @@ impl Walk<'_> {
                 let held = if self.held == self.t { slots.clone() } else { d.slots(self.held - n.since) };
                 let said = Now { t: self.held, u: 0.0, slots: &held };
                 let now_at = Now { t: self.t, u: 0.0, slots: &slots };
-                let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64)> = Default::default();
+                let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64, Option<(f64, f64)>)> = Default::default();
                 let (mut open, mut wraps): (&[usize], usize) = (&[], 0);
                 for i in d.now(self.t) {
                     let x = &d.pieces[i];
@@ -1102,7 +1102,7 @@ impl Walk<'_> {
                                 let a = l.at(&now_at);
                                 (a.get("transform").and_then(|v| crate::vector::transform(v).ok()).unwrap_or(g.place), a.get("opacity").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 1.0))
                             });
-                            (pose(g.look(self.t), &g.moves, self.t, g.area), at, seen)
+                            (pose(g.look(self.t), &g.moves, self.t, g.area), at, seen, g.turned(&now_at))
                         });
                     }
                     let around = &x.groups[..x.groups.iter().rposition(|g| d.groups[*g].mist.is_some()).map_or(0, |k| k + 1)];
@@ -1127,9 +1127,21 @@ impl Walk<'_> {
                     let mut part = if d.stagger > 0.0 { pose(s, &n.moves, self.t - i as f64 * d.stagger, own).draw } else { now.draw };
                     let (mut place, mut seen, mut tint) = (place, 1.0, now.color);
                     let mut clips: Vec<(vello_cpu::kurbo::BezPath, Affine)> = vec![];
+                    let mut lens: Option<(Affine, (f64, f64), Rect)> = None;
                     for &g in &x.groups {
-                        let (pose, at, shown) = &poses[&g];
+                        let (pose, at, shown, turned) = &poses[&g];
                         place = place * *at * pose.at;
+                        if let (Some(back), Some((_, tilt, area))) = (d.groups[g].side, lens) {
+                            if back == crate::vector::Bend::front(tilt) {
+                                seen = 0.0;
+                            } else if back {
+                                place = crate::vector::Bend::behind(tilt, area) * place;
+                            }
+                        }
+                        if let Some(tilt) = turned.filter(|_| lens.is_none()) {
+                            lens = Some((place, tilt, d.groups[g].area));
+                            place = Affine::IDENTITY;
+                        }
                         if let Some(c) = d.groups[g].clip.as_ref().filter(|_| !around.contains(&g)) {
                             let mut c = c.clone();
                             for (tag, live, turn) in &d.groups[g].cuts {
@@ -1137,7 +1149,10 @@ impl Walk<'_> {
                                     c.extend((*turn * p).iter());
                                 }
                             }
-                            clips.push((c, place));
+                            match lens {
+                                Some((outer, tilt, area)) => clips.push((crate::vector::Bend::new(place, tilt, area).path(&c), outer)),
+                                None => clips.push((c, place)),
+                            }
                         }
                         seen *= pose.opacity * shown;
                         part *= pose.draw;
@@ -1146,11 +1161,18 @@ impl Walk<'_> {
                     if seen <= 0.001 {
                         continue;
                     }
+                    let raw = path;
+                    let bend = lens.map(|(outer, tilt, area)| {
+                        let b = crate::vector::Bend::new(place, tilt, area);
+                        place = outer;
+                        b
+                    });
+                    let path = bend.as_ref().map_or(std::borrow::Cow::Borrowed(&*raw), |b| std::borrow::Cow::Owned(b.path(&raw)));
                     let ink = |k: Ink| match k {
                         Ink::None => None,
                         Ink::Current => Some(Paint::Solid(tint)),
                         Ink::Own(c) => Some(Paint::Solid(c)),
-                        Ink::Shade(i) => Some(Paint::Shade(d.shades[i].gradient.clone(), d.shades[i].over(path.bounding_box()))),
+                        Ink::Shade(i) => Some(Paint::Shade(d.shades[i].gradient.clone(), bend.as_ref().map_or(Affine::IDENTITY, |b| b.near(raw.bounding_box().center())) * d.shades[i].over(raw.bounding_box()))),
                     };
                     let (fill, stroke) = x.inks.as_ref().map_or((x.fill, x.stroke), |k| (crate::formula::step(&k[0], self.t).copied().unwrap_or(x.fill), crate::formula::step(&k[1], self.t).copied().unwrap_or(x.stroke)));
                     let own = a * seen as f32;
@@ -1161,9 +1183,10 @@ impl Walk<'_> {
                         let r = place.transform_rect_bbox(path.bounding_box());
                         clips.iter().all(|(c, m)| m.transform_rect_bbox(c.bounding_box()).intersect(r).area() > r.area() * 0.4)
                     }) {
-                        let b = path.bounding_box();
-                        let r = place.transform_rect_bbox(b);
-                        let corners = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|p| place * Point::new(p.0, p.1));
+                        let b = raw.bounding_box();
+                        let r = place.transform_rect_bbox(path.bounding_box());
+                        let corners = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|p| place * bend.as_ref().map_or(Point::new(p.0, p.1), |b| b.point(Point::new(p.0, p.1))));
+                        let size = &(size * bend.as_ref().map_or(1.0, |b| b.inner.determinant().abs().sqrt()));
                         let high = (corners[3] - corners[0]).hypot();
                         let tall = if said.chars().any(|c| c.is_uppercase() || c.is_ascii_digit() || "bdfhklt".contains(c)) { 0.73 } else { 0.55 };
                         self.shot.facts[order].words.push((i, r, (size * place.determinant().abs().sqrt()).min(high / tall), own as f64 * over.0, corners));
@@ -1201,7 +1224,7 @@ impl Walk<'_> {
                         self.shot.ops.push(Op::Pop);
                     }
                     if let Some(c) = ink(stroke).filter(|_| part > 0.002 && width > 0.0) {
-                        let line = trim(&path, part);
+                        let line = trim(&raw, part);
                         let line = if let Some(l) = &x.slide {
                             let a = l.at(&now_at);
                             let gaps: Vec<f64> = a.get("dash").map_or("", String::as_str).split([' ', ',']).filter_map(|v| v.parse::<f64>().ok()).filter(|v| *v >= 0.0).collect();
@@ -1209,7 +1232,14 @@ impl Walk<'_> {
                             let slide = a.get("slide").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
                             if sum <= 1e-6 { line } else { vello_cpu::kurbo::dash(line.iter(), slide.rem_euclid(sum), &gaps).collect() }
                         } else if x.dash.is_empty() { line } else { vello_cpu::kurbo::dash(line.iter(), 0.0, &x.dash).collect() };
-                        self.shot.ops.push(Op::Draw(Shape2::Line(line, width, x.round), c, place, own * over.1 as f32));
+                        let line = match &bend {
+                            Some(b) => {
+                                let pen = if x.round { Stroke::new(width).with_caps(Cap::Round).with_join(Join::Round) } else { Stroke::new(width).with_caps(Cap::Butt) };
+                                Shape2::Path(b.path(&vello_cpu::kurbo::stroke(line.iter(), &pen, &Default::default(), 0.05)))
+                            }
+                            None => Shape2::Line(line, width, x.round),
+                        };
+                        self.shot.ops.push(Op::Draw(line, c, place, own * over.1 as f32));
                         if x.under && self.shot.ops.len() == first + 2 {
                             self.shot.ops.swap(first, first + 1);
                         }

@@ -16401,6 +16401,50 @@ fn a_brief_that_lists_3d_among_what_it_does_not_want_gets_a_flat_draft() {
 }
 
 #[test]
+fn a_card_inside_a_drawing_turns_over_in_real_depth() {
+    let d = temp("flip");
+    let f = d.join("f.html");
+    let p = f.to_str().unwrap();
+    let film = |g: &str, inner: &str| std::fs::write(&f, format!(r##"<film width="600" height="600" fps="30"><scene id="s" duration="3s" camera="1.05" style="padding: 0px; background: #ffffff"><svg viewBox="0 0 600 600" style="position: absolute; left: 0px; top: 0px; width: 600px; height: 600px"><g id="card" {g} transform="translate(300 300)">{inner}</g></svg></scene></film>"##)).unwrap();
+    let faces = r##"<g side="front"><rect x="-200" y="-200" width="400" height="400" fill="#cc2020"/></g><g side="back"><rect x="-200" y="-200" width="200" height="400" fill="#2040cc"/><rect x="0" y="-200" width="200" height="400" fill="#20a040"/></g>"##;
+    let shot = |t: &str| {
+        let out = d.join("o.png");
+        let (code, text) = run(&["still", p, "--at", t, "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(out).unwrap().to_rgb8()
+    };
+    let tall = |i: &image::RgbImage, x: u32| (0..600).filter(|y| i.get_pixel(x, *y).0.iter().any(|c| *c < 200)).count();
+    film("flip=\"{180*ramp(t, 1, 2)}\"", faces);
+    let (_, text) = run(&["check", p]);
+    assert!(text.contains(" 0 errors") && !text.contains("no-effect"), "{text}");
+    let (before, after) = (shot("0.5"), shot("2.5"));
+    assert!(before.get_pixel(200, 300).0[0] > 180 && before.get_pixel(400, 300).0[0] > 180, "the front first");
+    assert!(after.get_pixel(200, 300).0[2] > 180 && after.get_pixel(400, 300).0[1] > 140, "the back is read from left to right, not mirrored");
+    let (_, facts) = run(&["facts", p]);
+    assert!(facts.contains("turns from") && facts.contains("shows the front until 1.5") && facts.contains("then the back"), "{facts}");
+    film("flip=\"50\"", faces);
+    let lean = shot("1");
+    let xs: Vec<u32> = (0..600).filter(|x| tall(&lean, *x) > 50).collect();
+    let (left, right) = (tall(&lean, xs[8]), tall(&lean, xs[xs.len() - 9]));
+    assert!(left.abs_diff(right) > 60, "one side is nearer and so taller: {left} {right}");
+    for (g, inner, want) in [
+        ("flip=\"over\"", faces, "is not a turn in degrees"),
+        ("", faces, "none is around it"),
+        ("flip=\"20\"", "<g flip=\"30\"><rect width=\"50\" height=\"50\"/></g>", "flip inside a flip"),
+        ("flip=\"20\"", "<g side=\"left\"><rect width=\"50\" height=\"50\"/></g>", "Use front or back"),
+        ("style=\"transform: rotateY(40deg)\"", "<rect width=\"50\" height=\"50\"/>", "write flip on it"),
+    ] {
+        film(g, inner);
+        let (_, text) = run(&["check", p]);
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    film("", "<g transform=\"scale({abs(cos(3.14159*ramp(t, 1, 2)))} 1)\"><rect x=\"-200\" y=\"-200\" width=\"400\" height=\"400\" fill=\"#cc2020\"/></g>");
+    let (_, text) = run(&["check", p]);
+    assert!(text.contains("warning squash") && text.contains("flip="), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn rows_go_from_one_list_to_the_other_and_never_cross() {
     let d = temp("transfer");
     let f = d.join("f.html");

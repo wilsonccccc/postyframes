@@ -2424,14 +2424,32 @@ impl Loader<'_> {
             let looks: Vec<(f64, Style)> = self.looks(e, up, &name).into_iter().map(|l| (l.0, l.1)).collect();
             let leans = |t: &[Tf]| t.iter().any(|t| matches!(t, Tf::Tilt(..)));
             if leans(&style.tf) || moves.iter().any(|m| m.frames.0.iter().any(|f| f.tf.as_ref().is_some_and(|t| leans(t)))) {
-                self.fail("svg", &name, "rotateX and rotateY work on the whole <svg>, not on a part inside it");
+                self.fail("svg", &name, "rotateX and rotateY work on the whole <svg>. To turn a part inside it in depth write flip on it, in degrees: <g flip=\"{180*ramp(t, 1, 1.6)}\">, with <g side=\"back\"> inside for what is on its back");
             }
-            let live = Live::read(&own, &["transform", "opacity"], &self.names).unwrap_or_else(|m| {
+            let live = Live::read(&own, &["transform", "opacity", "flip"], &self.names).unwrap_or_else(|m| {
                 self.fail("formula", &name, m);
                 None
             });
+            let flip = own.get("flip").cloned();
+            if let Some(v) = own.get("transform").filter(|v| v.contains("scale(") && v.replace(' ', "").contains("abs(cos(")) {
+                self.problems.push(Problem { error: false, code: "squash", text: format!("transform=\"{v}\" only squeezes it flat, which looks like paper and not like a card that turns. In real depth: <g flip=\"{{180*ramp(t, 1, 1.6)}}\">, with <g side=\"front\"> and <g side=\"back\"> inside"), place: name.clone(), time: None });
+            }
+            let side = own.get("side").map(|v| v == "back");
+            if let Some(v) = own.get("side").filter(|v| !["front", "back"].contains(&v.as_str())) {
+                self.fail("svg", &name, format!("side=\"{v}\" is not a side. Use front or back"));
+            }
+            let turning = chain.iter().any(|g| out.groups[*g].flip.is_some());
+            if side.is_some() && !turning {
+                self.fail("svg", &name, "side= says on which face of a turning <g flip=\"…\"> a drawing lies, and none is around it");
+            }
+            if flip.is_some() && turning {
+                self.fail("svg", &name, "flip inside a flip is not drawn. Put both turns on one: flip=\"30 {20*sin(t)}\" is around the upright and the level axis, or use <world> for things with real depth");
+            }
             let first_look = live.as_ref().map(|l| l.at(&Now { t: 0.0, u: 0.0, slots: &out.slots(0.0) }));
             let spot = first_look.as_ref().and_then(|a| a.get("transform")).or(own.get("transform"));
+            if let Some(Err(m)) = first_look.as_ref().and_then(|a| a.get("flip")).or(flip.as_ref()).map(|v| vector::flip(v)) {
+                self.fail("svg", &name, m);
+            }
             let at = spot.map_or(Ok(Affine::IDENTITY), |v| vector::transform(v)).unwrap_or_else(|m| {
                 self.fail("svg", &name, m);
                 Affine::IDENTITY
@@ -2467,7 +2485,7 @@ impl Loader<'_> {
                 }
                 Some(all)
             });
-            if clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
+            if flip.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
                 group = Some(out.groups.len());
                 self.wish(e, self.nodes.len(), group, &name);
                 chain.push(out.groups.len());
@@ -2477,7 +2495,7 @@ impl Loader<'_> {
                     p.0 = out.groups.len();
                 }
                 let on = own_life.map(|l| (l.born.unwrap_or(f64::NEG_INFINITY), l.gone.unwrap_or(f64::INFINITY)));
-                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), mist: None });
+                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, side, mist: None });
             }
         }
         if tag == "use" {

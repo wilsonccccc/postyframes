@@ -895,7 +895,7 @@
     <rect x="600" y="400" width="200" height="450" fill="#1b2a41"/><rect x="622" y="424" width="156" height="300" rx="6" fill="#fff3d6"/><circle cx="634" cy="770" r="13" fill="#f5b841"/>
     <rect x="180" y="380" width="640" height="{470 - 420*up}" fill="#93a5ab"/><repeat n="9" as="i"><rect x="180" y="{840 - 420*up - 50*i}" width="640" height="8" fill="#1b2a41" opacity="{0.3*line(470 - 420*up, 50*i + 10, 50*i + 14)}"/></repeat>
     <path d="M150 330H250V420A50 50 0 0 1 150 420Z" fill="#e4572e"/><path d="M250 330H350V420A50 50 0 0 1 250 420Z" fill="#fff3d6"/><path d="M350 330H450V420A50 50 0 0 1 350 420Z" fill="#e4572e"/><path d="M450 330H550V420A50 50 0 0 1 450 420Z" fill="#fff3d6"/><path d="M550 330H650V420A50 50 0 0 1 550 420Z" fill="#e4572e"/><path d="M650 330H750V420A50 50 0 0 1 650 420Z" fill="#fff3d6"/><path d="M750 330H850V420A50 50 0 0 1 750 420Z" fill="#e4572e"/>
-    <g transform="translate(500 560) rotate({sway} 0 -150) scale({abs(cos(3.14159*flip))} 1)"><path d="M-70 -80L0 -150L70 -80" fill="none" stroke="#1b2a41" stroke-width="8"/><rect x="-170" y="-84" width="340" height="150" rx="18" fill="#1b2a41"/><text x="0" y="20" text-anchor="middle" font-size="84" font-weight="800" fill="#fff3d6" opacity="{1 - line(flip, 0.49, 0.5)}">Closed</text><text x="0" y="22" text-anchor="middle" font-size="96" font-weight="800" fill="#f5b841" opacity="{line(flip, 0.5, 0.51)}">Open</text></g></g>
+    <g transform="translate(500 560) rotate({sway} 0 -150)"><path d="M-70 -80L0 -150L70 -80" fill="none" stroke="#1b2a41" stroke-width="8"/><g flip="{180*flip}"><rect x="-170" y="-84" width="340" height="150" rx="18" fill="#1b2a41"/><text side="front" x="0" y="20" text-anchor="middle" font-size="84" font-weight="800" fill="#fff3d6">Closed</text><text side="back" x="0" y="22" text-anchor="middle" font-size="96" font-weight="800" fill="#f5b841">Open</text></g></g></g>
   </svg>
   <h1 fit="2">Now open</h1>
 </scene>
@@ -1047,16 +1047,16 @@
   </style>
   <div class="floor" decorative></div>
   <svg viewBox="0 0 1000 1000">
-    <let swing="16*exp(-0.9*t)*cos(5.2*t) + 9*exp(-2.4*max(t - 1.75, 0))*sin(9*max(t - 1.75, 0))" cut="ramp(t, 0.9, 1.2)" turn="ramp(t, 1.45, 1.85)" face="abs(cos(3.14159*turn))" new="line(turn, 0.49, 0.51)" burst="ramp(t, 1.8, 2.3)"/>
+    <let swing="16*exp(-0.9*t)*cos(5.2*t) + 9*exp(-2.4*max(t - 1.75, 0))*sin(9*max(t - 1.75, 0))" cut="ramp(t, 0.9, 1.2)" turn="ramp(t, 1.45, 1.85)" burst="ramp(t, 1.8, 2.3)"/>
     <g transform="translate(500 600) scale({0.7 + 0.45*burst})" opacity="{line(t, 1.8, 1.9)*(1 - line(t, 2.5, 3))}"><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(15)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(45)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(75)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(105)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(135)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(165)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(195)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(225)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(255)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(285)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(315)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(345)"/></g>
     <g transform="rotate({swing} 500 120)">
       <path d="M500 120V330" stroke="#1b2a41" stroke-width="10"/>
-      <g transform="translate(500 0) scale({max(face, 0.02)} 1) translate(-500 0)">
+      <g flip="{180*turn}">
         <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" fill="#fffaf0"/>
-        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" opacity="{new}" style="fill: var(--accent, #e4572e)"/>
+        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" side="back" style="fill: var(--accent, #e4572e)"/>
         <circle cx="500" cy="345" r="26" fill="#f2b632"/>
-        <g opacity="{1 - new}"><text x="500" y="680" font-size="170" font-weight="800" text-anchor="middle" fill="#1b2a41" >$80</text><path d="M330 700L{330 + 340*cut} {700 - 120*cut}" stroke="#d92f2f" stroke-width="26" stroke-linecap="round" opacity="{line(cut, 0, 0.05)}"/></g>
-        <g opacity="{new}"><text x="500" y="524" font-size="84" font-weight="700" text-anchor="middle" fill="#ffffff" >now</text><text x="500" y="730" font-size="214" font-weight="800" text-anchor="middle" fill="#ffffff" >$49</text></g>
+        <g side="front"><text x="500" y="680" font-size="170" font-weight="800" text-anchor="middle" fill="#1b2a41" >$80</text><path d="M330 700L{330 + 340*cut} {700 - 120*cut}" stroke="#d92f2f" stroke-width="26" stroke-linecap="round" opacity="{line(cut, 0, 0.05)}"/></g>
+        <g side="back"><text x="500" y="524" font-size="84" font-weight="700" text-anchor="middle" fill="#ffffff" >now</text><text x="500" y="730" font-size="214" font-weight="800" text-anchor="middle" fill="#ffffff" >$49</text></g>
       </g>
       <circle cx="500" cy="120" r="16" fill="#1b2a41"/>
     </g>

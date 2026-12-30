@@ -94,33 +94,46 @@ pub fn told(film: &crate::film::Film) -> Vec<String> {
     let step = 1.0 / film.fps.max(1) as f64;
     let mut out = vec![];
     for s in &film.scenes {
-        for n in s.nodes.iter().filter(|n| n.style.solid) {
-            let tilt = |t: f64| crate::draw::pose(&n.look(t), &n.moves, t, crate::draw::area(n, t)).tilt;
-            let front = |x: (f64, f64)| x.0.to_radians().cos() * x.1.to_radians().cos() >= 0.0;
-            let side = |f: bool| if f { "front" } else { "back" };
-            let mut open: Option<(f64, String)> = None;
-            let mut was = tilt(0.0);
-            for k in 1..=(film.reads(s) / step).ceil() as usize {
-                let t = (k as f64 * step).min(film.reads(s));
-                let now = tilt(t);
-                let moves = (now.0 - was.0).abs() + (now.1 - was.1).abs() > 0.02;
-                if moves {
-                    let line = &mut open.get_or_insert_with(|| (t - step, format!("the {}", side(front(was))))).1;
-                    if front(now) != front(was) {
-                        *line += &format!(" until {:.2} s, then the {}", s.start + t, side(front(now)));
-                    }
-                }
-                if (!moves || t >= film.reads(s)) && let Some((from, line)) = open.take() {
-                    let end = if moves { t } else { t - step };
-                    if line.contains(" until ") {
-                        out.push(format!("{} {} turns from {:.2} to {:.2} s and shows {line}", s.id, n.label, s.start + from.max(0.0), s.start + end));
-                    }
-                }
-                was = now;
+        let end = film.reads(s);
+        for n in &s.nodes {
+            if n.style.solid {
+                turns(&format!("{} {}", s.id, n.label), (s.start, end, step), |t| crate::draw::pose(&n.look(t), &n.moves, t, crate::draw::area(n, t)).tilt, &mut out);
+            }
+            let crate::film::Kind::Drawing(d) = &n.kind else { continue };
+            for g in d.groups.iter().filter(|g| g.flip.is_some()) {
+                turns(&format!("{} {} {}", s.id, n.label, g.name), (s.start, end, step), |t| {
+                    let slots = d.slots(t - n.since);
+                    g.turned(&crate::formula::Now { t, u: 0.0, slots: &slots }).unwrap_or_default()
+                }, &mut out);
             }
         }
     }
     out
+}
+
+fn turns(who: &str, (start, end, step): (f64, f64, f64), tilt: impl Fn(f64) -> (f64, f64), out: &mut Vec<String>) {
+    let front = |x: (f64, f64)| x.0.to_radians().cos() * x.1.to_radians().cos() >= 0.0;
+    let side = |f: bool| if f { "front" } else { "back" };
+    let mut open: Option<(f64, String)> = None;
+    let mut was = tilt(0.0);
+    for k in 1..=(end / step).ceil() as usize {
+        let t = (k as f64 * step).min(end);
+        let now = tilt(t);
+        let moves = (now.0 - was.0).abs() + (now.1 - was.1).abs() > 0.02;
+        if moves {
+            let line = &mut open.get_or_insert_with(|| (t - step, format!("the {}", side(front(was))))).1;
+            if front(now) != front(was) {
+                *line += &format!(" until {:.2} s, then the {}", start + t, side(front(now)));
+            }
+        }
+        if (!moves || t >= end) && let Some((from, line)) = open.take() {
+            let last = if moves { t } else { t - step };
+            if line.contains(" until ") {
+                out.push(format!("{who} turns from {:.2} to {:.2} s and shows {line}", start + from.max(0.0), start + last));
+            }
+        }
+        was = now;
+    }
 }
 
 #[cfg(test)]
