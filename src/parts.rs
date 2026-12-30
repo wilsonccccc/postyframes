@@ -680,7 +680,7 @@ impl<'a> Part<'a> {
         let line = self.get("line").map(|l| format!("<div fit=\"1\" {}width: 100%; height: {:.0}px; {}; text-align: center; line-height: 1.1\">{l}</div>", self.go("rise 0.6s", 0.6), under * 1.12, self.voice()));
         let lines = if name.trim().contains(' ') && name.chars().count() as f64 * px * 0.5 > self.size.0 * if self.wide && !own.is_empty() { 0.44 } else { 0.82 } { 2.0 } else { 1.0 };
         let tall = px * 1.05 * lines;
-        let called = format!("<div data-called fit=\"{lines}\" {}width: 100%; height: {tall:.0}px; text-align: center; font-weight: 800; line-height: 1.04; letter-spacing: -0.025em\">{name}</div>", if joined { self.go("rise 0.3s", 0.05) } else { self.go("slam 0.5s", -0.2) });
+        let called = format!("<div data-called fit=\"{lines}\" {}width: 100%; height: {tall:.0}px; text-align: center; font-weight: 800; line-height: 1.04; letter-spacing: -0.025em\">{name}</div>", if joined { self.go("rise 0.3s", if self.wide { 0.05 } else { 0.36 }) } else { self.go("slam 0.5s", -0.2) });
         let taken = tall + if line.is_some() { under * 1.12 } else { 0.0 };
         let words = format!("{called}{rule}{}", line.unwrap_or_default());
         let wide = self.wide && !own.is_empty();

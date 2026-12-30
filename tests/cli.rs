@@ -5657,6 +5657,59 @@ fn start_gives_the_opening_movement_and_carries_the_object_into_the_close() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn a_flat_draft_brings_each_thing_close_and_changes_its_ground_with_every_line() {
+    let d = temp("startgrounds");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    std::fs::write(&b, "# One flat film\n\n## 1. Tidewater (swimming)\n- **Shape:** Vertical (1080x1920). **Length:** 10 seconds.\n- **On-screen words, in order:** \"Early lane\" / \"6 to 7 am\" / \"Adults only\" / \"Tidewater\"\n- **Mood:** Bold\n- **Colours:** Blue (#1B8FD1), black (#16161A), yellow (#FFE14D)\n- **What should be seen:** The sun rises, then a clock slides in, then a ticket slides in.\n").unwrap();
+    let (code, said) = run(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{said}");
+    let film = std::fs::read_to_string(&f).unwrap();
+    assert!(said.contains("Each line has its own ground") && said.contains("Each line brings its own thing close"), "{said}");
+    assert!(film.contains("id=\"ground1\"") && film.contains("id=\"ground2\"") && film.contains("near1=\"ramp(t, "), "{film}");
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let much: f64 = text.split("Picture: ").nth(1).unwrap().split('%').next().unwrap().parse().unwrap();
+    assert!(much >= 10.0, "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
+    let d = temp("flicker");
+    let f = d.join("f.html");
+    let of = |css: &str, body: &str| {
+        std::fs::write(&f, format!("<film width=\"640\" height=\"640\" fps=\"30\"><style>film {{ background: #dddddd; color: #111111 }} {css}</style><scene id=\"a\" duration=\"3s\" style=\"padding: 0px\">{body}</scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let two = |time: &str, a: &str, b: &str| of(&format!("@keyframes n {{ 0% {{ {a} }} 50% {{ {b} }} 100% {{ {a} }} }} #x {{ width: 600px; height: 600px; background: #eeeeee; animation: n {time} linear infinite }}"), "<div id=\"x\"></div>");
+    image::RgbImage::from_fn(300, 300, |x, y| image::Rgb([if (x / 10 + y / 10) % 2 == 0 { 250 } else { 235 }; 3])).save(d.join("pale.png")).unwrap();
+    let over = |time: &str, what: &str, inner: &str| of(&format!("film {{ background: #949494 }} @keyframes n {{ 0% {{ opacity: 1 }} 50% {{ opacity: 0 }} 100% {{ opacity: 1 }} }} #x {{ width: 640px; height: 640px; {what}; animation: n {time} linear infinite }}"), inner);
+    let (plain, photo) = ("<div id=\"x\"></div>", "<img id=\"x\" src=\"pale.png\"/>");
+    let fast = [
+        over("0.2s", "background: linear-gradient(#ffffff, #fafafa)", plain),
+        over("0.2s", "background: linear-gradient(#000000, #050505)", plain),
+        over("0.2s", "object-fit: cover", photo),
+        two("0.2s", "background-color: #eeeeee", "background-color: #111111"),
+        two("0.2s", "background-color: #111111; opacity: 1", "background-color: #111111; opacity: 0.1"),
+        of("", "<svg viewBox=\"0 0 640 640\" style=\"position: absolute; inset: 0px\"><rect x=\"0\" y=\"0\" width=\"640\" height=\"640\" fill=\"#111111\" opacity=\"{0.5 + 0.5*sin(t*32)}\"/></svg>"),
+    ];
+    for text in &fast {
+        assert!(text.contains("warning flicker") && text.contains("times a second"), "{text}");
+    }
+    let calm = [
+        over("0.8s", "object-fit: cover", photo),
+        over("0.2s", "background: linear-gradient(#a0a0a0, #949494)", plain),
+        two("0.8s", "background-color: #eeeeee", "background-color: #111111"),
+        two("0.2s", "background-color: #eeeeee", "background-color: #e6e6e6"),
+        of("@keyframes n { 0% { opacity: 1 } 50% { opacity: 0.1 } 100% { opacity: 1 } } #x { width: 80px; height: 80px; background: #111111; animation: n 0.2s linear infinite }", "<div id=\"x\"></div>"),
+    ];
+    for text in &calm {
+        assert!(!text.contains("times a second"), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
 const PRICED: &str = r##"<film width="320" height="320" fps="30"><style>film { background: #123; color: #fff } h1 { font-size: 40px }</style>
 <source name="price" from="prices.json" at="pro.monthly" as="$0"/>
 <scene id="a" duration="2s" camera="1.05"><h1 id="t">Harbor Pro</h1></scene>
@@ -11251,7 +11304,7 @@ fn a_flat_draft_never_opens_or_goes_on_empty() {
         assert_eq!(said.contains("so that no picture is empty"), stays, "{said}");
         let (code, said) = run(&["look", out.to_str().unwrap(), "-o", d.join("look.png").to_str().unwrap()]);
         assert!(code == 0 && !said.contains("sparse") && !said.contains("almost empty"), "{seen}: {said}");
-        assert!(said.contains("cut to scene 2 (close); \"Sudsy\" fully on at "), "{said}");
+        assert!(said.contains("cut to scene 2 (close)") && said.contains("\"Sudsy\" fully on at "), "{said}");
         assert!(said.contains(&format!("-o {}", out.with_extension("mp4").display())), "{said}");
     }
     let _ = std::fs::remove_dir_all(d);
@@ -19394,4 +19447,19 @@ fn an_effect_that_does_nothing_is_named() {
         assert_eq!(see(own, ""), "", "{own}");
     }
     let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does() {
+    let d = temp("calm");
+    let film = |x: &str, r: &str| format!("<film width=\"640\" height=\"360\"><scene id=\"a\" duration=\"6s\" style=\"background: #12263a; padding: 0px\"><h1 style=\"position: absolute; left: 40px; top: 20px; font-size: 80px; color: #ffffff\">Tides</h1><svg viewBox=\"0 0 640 360\" style=\"position: absolute; left: 0px; top: 0px; width: 640px; height: 360px\"><circle cx=\"{x}\" cy=\"240\" r=\"{r}\" fill=\"#f2cc8f\"/></svg></scene></film>");
+    let f = d.join("film.html");
+    let said = |src: String| {
+        std::fs::write(&f, src).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let still = said(film("{320 + 20*sin(t*3)}", "14"));
+    assert!(still.contains("warning calm") && still.contains("Picture: under 1% of it changes in a quarter second"), "{still}");
+    let lively = said(film("{320 + 220*sin(t*3)}", "110"));
+    assert!(!lively.contains("warning calm") && lively.contains("Picture: ") && lively.contains("least from"), "{lively}");
 }

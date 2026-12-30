@@ -45,7 +45,9 @@ pub fn fills(film: &Film, at: &[f64], old: Option<&Film>) -> Vec<f64> {
             }
             memo::numbers(key, || {
                 let c = c.get_or_insert_with(|| Canvas::new(film));
-                image::RgbaImage::from_raw(film.w as u32, film.h as u32, render::over_grey(c.measured(film, *t))).map_or(vec![1.0, 0.0, 0.0, 0.0], |i| crate::busy(&i))
+                let px = render::over_grey(c.measured(film, *t));
+                crate::alive::keep(key, &px, film);
+                image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).map_or(vec![1.0, 0.0, 0.0, 0.0], |i| crate::busy(&i))
             })[0]
         })
         .collect()
@@ -115,11 +117,14 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     list.extend(crate::zones::problems(film, if asked.is_empty() { vec![] } else { crate::past::apps(Path::new(file)) }));
     list.extend(crate::wish::problems(film, wishes));
     let away = film.notes.iter().any(|p| p.code == "voice-away");
+    list.extend(crate::flicker::seen(film));
     if away {
         film::guessed(&mut list);
     }
     let took = start.elapsed().as_secs_f64() * 1000.0;
     let fine = !list.iter().any(|p| p.error);
+    let paces = sheet && old.is_none() && !away && film.dur >= 3.0;
+    crate::alive::remember(paces);
     let mut made = None;
     let mut quiet = vec![];
     if film.dur >= 3.0 {
@@ -170,6 +175,9 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
             list.push(Problem { error: false, code: "sparse", text, place: film.scenes.iter().rfind(|s| s.start <= spans[0].0 + 0.01).map_or_else(first, |s| s.id.clone()), time: Some((spans[0].0, spans[spans.len() - 1].1)) });
         }
     }
+    let pace = if paces { crate::alive::paced(film, mark) } else { None };
+    let aside = aside.into_iter().chain(pace.as_ref().map(|p| p.0.clone())).reduce(|a, b| format!("{a}\n{b}"));
+    list.extend(pace.and_then(|p| p.1));
     let (sounds, line) = crate::hear::problems(film, file);
     list.extend(sounds);
     Found { list, extra, quiet, moments: whole.moments, reads: whole.reads, covers: whole.covers, unread: whole.unread, fine, took, sheet: made, line, kept, aside }

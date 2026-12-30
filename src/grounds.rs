@@ -1,0 +1,220 @@
+use crate::{alive::{put, swap, tags, value}, film::{self, Film}, plot::num, track};
+use std::path::Path;
+use vello_cpu::kurbo::Rect;
+
+const TURN: f64 = 0.8;
+const SHORT: f64 = 1.2;
+
+type Rgb = [f64; 3];
+
+fn rgb(hex: &str) -> Option<Rgb> {
+    let hex = hex.trim().trim_start_matches('#').get(..6).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok().map(|v| v as f64 / 255.0);
+    Some([part(0)?, part(2)?, part(4)?])
+}
+
+fn written(c: Rgb) -> String {
+    c.iter().fold("#".to_string(), |s, v| s + &format!("{:02x}", (v.clamp(0.0, 1.0) * 255.0).round() as u8))
+}
+
+fn bright(c: Rgb) -> f64 {
+    let line = |v: f64| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    0.2126 * line(c[0]) + 0.7152 * line(c[1]) + 0.0722 * line(c[2])
+}
+
+fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (a, b) = (bright(a), bright(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+fn apart(a: Rgb, b: Rgb) -> f64 {
+    (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f64::max) * 255.0
+}
+
+fn lit(c: Rgb, by: f64) -> Rgb {
+    let (top, low) = (c.iter().copied().fold(0.0, f64::max), c.iter().copied().fold(1.0, f64::min));
+    let (light, wide) = ((top + low) / 2.0, top - low);
+    let full = |l: f64| 1.0 - (2.0 * l - 1.0).abs();
+    let rich = if full(light) > 0.001 { wide / full(light) } else { 0.0 };
+    let to = (light + by).clamp(0.02, 0.96);
+    let now = if by < 0.0 { rich.min(0.62) } else { rich } * full(to);
+    c.map(|v| if wide > 0.001 { to + ((v - low) / wide - 0.5) * now } else { to })
+}
+
+fn shades(ground: Rgb, ink: Rgb, things: &[Rgb], calm: bool) -> Vec<Rgb> {
+    let away = if bright(ink) < bright(ground) { 1.0 } else { -1.0 };
+    let warm = ground[0] > ground[2] + 0.2 && ground[0] >= ground[1] && ground[1] > 0.35;
+    let deep = bright(ground) < 0.09;
+    let most = if calm { 0.12 } else { 0.16 };
+    let shade = |way: f64| {
+        (0..6).map(|i| most - i as f64 * 0.025).filter(|k| *k > 0.04 && !((warm || deep) && way < 0.0)).map(|k| lit(ground, k * way)).find(|c| contrast(*c, ink) >= 4.5 && apart(*c, ground) >= 20.0 && things.iter().all(|t| apart(*c, *t) >= 60.0))
+    };
+    [shade(away), shade(-away)].into_iter().flatten().collect()
+}
+
+struct Line {
+    from: f64,
+    to: f64,
+}
+
+fn lines(text: &str, film: &Film) -> Vec<Line> {
+    let dur = film.scenes[0].dur;
+    let mut out: Vec<Line> = vec![];
+    for t in tags(text, "h1") {
+        let tag = &text[t.0..t.1];
+        if value(tag, "id") != Some(&format!("words{}", out.len() + 1)) {
+            continue;
+        }
+        let to = value(tag, "until").and_then(|v| v.trim_end_matches('s').parse().ok()).unwrap_or(dur);
+        out.push(Line { from: out.last().map_or(0.0, |l| l.to), to });
+    }
+    out
+}
+
+fn paint(text: &str, film: &Film, all: &[Line]) -> Option<String> {
+    let style = text.split_once("film {")?.1.split_once('}')?.0;
+    let read = |key: &str| style.split(';').find_map(|d| d.trim().strip_prefix(key)).and_then(rgb);
+    let (ground, ink) = (read("background:")?, read("color:")?);
+    let stage = tags(text, "svg").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("stage"))?;
+    let things: Vec<Rgb> = tags(text, "thing").iter().filter_map(|t| value(&text[t.0..t.1], "colors")).filter_map(rgb).collect();
+    let calm = ["feel=\"calm\"", "feel=\"premium\""].iter().any(|f| text.contains(f));
+    let shades = shades(ground, ink, &things, calm);
+    if shades.is_empty() {
+        return None;
+    }
+    let (w, h) = (film.w as f64, film.h as f64);
+    let tones: Vec<Rgb> = if shades.len() > 1 { shades } else { vec![shades[0], ground] };
+    let far = w.hypot(h).ceil();
+    let (x, y) = (w / 2.0, h / 2.0);
+    let mut out = format!("    <svg id=\"grounds\" decorative viewBox=\"0 0 {w} {h}\" style=\"position: absolute; left: 0px; top: 0px; width: {w}px; height: {h}px\">\n");
+    for i in 1..all.len() {
+        let fill = written(tones[(i - 1) % tones.len()]);
+        out += &if i % 2 == 1 {
+            format!("      <circle id=\"ground{i}\" cx=\"{x}\" cy=\"{y}\" r=\"{far}\" fill=\"{fill}\" at=\"#words{i} leaves\" style=\"animation: spread 0.9s soft both; transform-origin: {x}px {y}px\"/>\n")
+        } else {
+            format!("      <rect id=\"ground{i}\" x=\"0\" y=\"0\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" at=\"#words{i} leaves\" style=\"animation: sweep 0.8s soft both\"/>\n")
+        };
+    }
+    out += "    </svg>\n";
+    let mut moves = "    @keyframes spread { from { transform: scale(0) } to { transform: scale(1) } }\n".to_string();
+    if all.len() > 2 {
+        moves += &format!("    @keyframes sweep {{ from {{ transform: translateX({w}px) }} to {{ transform: translateX(0px) }} }}\n");
+    }
+    let before = text[..stage.0].rfind('\n')? + 1;
+    let text = format!("{}{out}{}", &text[..before], &text[before..]);
+    Some(text.replacen("  </style>", &format!("{moves}  </style>"), 1))
+}
+
+fn frames(text: &str, film: &Film, all: &[Line]) -> Option<String> {
+    let stage = tags(text, "svg").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("stage"))?;
+    let close = stage.1 + text[stage.1..].find("</svg>")?;
+    let floor = tags(text, "rect").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("floor"))?;
+    let ground: f64 = value(&text[floor.0..floor.1], "y")?.parse().ok()?;
+    let node = track::screen(film, track::find(film, "#floor", 0)?, 0.0)?;
+    let top = node.y0 - ground;
+    let dur = film.scenes[0].dur;
+    let star = tags(text, "thing").iter().find(|t| t.0 > close).and_then(|t| value(&text[t.0..t.1], "name"));
+    let lead = tags(text, "thing").iter().filter(|t| t.0 > stage.0 && t.1 < close).position(|t| value(&text[t.0..t.1], "name") == star);
+    let cast: Vec<(f64, Rect)> = tags(text, "thing").iter().filter(|t| t.0 > stage.0 && t.1 < close).filter_map(|t| {
+        let who = track::find(film, &format!("#{}", value(&text[t.0..t.1], "id")?), 0)?;
+        let comes = track::life(film, who).goes.first().filter(|g| !g.open).map_or(0.0, |g| g.from);
+        Some((comes, track::screen(film, who, dur - 0.05)? - vello_cpu::kurbo::Vec2::new(0.0, top)))
+    }).collect();
+    if cast.len() < 2 {
+        return None;
+    }
+    let (w, room) = (film.w as f64, ground * 0.86);
+    let edge = w * 0.05;
+    let clean = |whole: Rect, others: &[Rect]| {
+        let most = (w * 0.84 / whole.width()).min(room / (ground - whole.y0).max(1.0)).clamp(1.0, 3.0);
+        (0..8).map(|i| most - i as f64 * 0.12).filter(|k| *k >= 1.15).find_map(|size| {
+            let (from, to) = (edge - size * whole.x0, w - edge - size * whole.x1);
+            let middle = w / 2.0 - size * whole.center().x;
+            let free = |x: f64| others.iter().all(|o| size * o.x1 + x <= 0.0 || size * o.x0 + x >= w || size * o.x0 + x >= 0.0 && size * o.x1 + x <= w);
+            let mut tries: Vec<f64> = (0..=24).map(|k| from + (to - from) * k as f64 / 24.0).collect();
+            tries.push(middle.clamp(from.min(to), to.max(from)));
+            tries.sort_by(|a, b| (a - middle).abs().total_cmp(&(b - middle).abs()));
+            tries.into_iter().find(|x| free(*x)).map(|x| (size, x, ground - size * ground))
+        }).or_else(|| (most >= 1.6).then(|| (most, w / 2.0 - most * whole.center().x, ground - most * ground)))
+    };
+    let still = (1.0, 0.0, 0.0);
+    let mut shots: Vec<(f64, f64, f64)> = vec![];
+    let mut starts: Vec<f64> = vec![];
+    for (i, l) in all.iter().enumerate() {
+        let mut new: Vec<&(f64, Rect)> = cast.iter().filter(|c| if i == 0 { c.0 < 0.6 } else { c.0 >= l.from - 0.2 && c.0 < l.from + 1.2 }).collect();
+        if new.is_empty() {
+            new.extend(cast.get(i).filter(|c| c.0 < l.from));
+        }
+        let first = new.iter().map(|c| c.0).fold(f64::MAX, f64::min);
+        starts.push(if new.is_empty() { l.from } else { first.clamp(l.from, l.from + 1.2) });
+        let late = |c: &(f64, Rect)| c.0 >= l.to - 0.3;
+        let Some(core) = new.iter().map(|c| c.1).reduce(|a, b| a.union(b)).filter(|_| i + 1 < all.len()) else {
+            shots.push(still);
+            continue;
+        };
+        let near = |r: &Rect| core.intersect(*r).area() > r.area().min(core.area()) * 0.2;
+        let whole = cast.iter().map(|c| c.1).filter(|r| near(r)).fold(core, |a, b| a.union(b));
+        let others: Vec<Rect> = cast.iter().filter(|c| !near(&c.1) && !late(c)).map(|c| c.1).collect();
+        shots.push(clean(whole, &others).unwrap_or(still));
+    }
+    if let Some(c) = lead.and_then(|i| cast.get(i)).filter(|_| film.h >= film.w && all.last().is_some_and(|l| l.to - l.from > 1.8)) {
+        shots.push(clean(c.1, &[]).unwrap_or((1.0, w / 2.0 - c.1.center().x, 0.0)));
+        starts.push(dur - TURN);
+    }
+    let turns: Vec<usize> = (1..shots.len()).filter(|i| (shots[*i].0 - shots[i - 1].0).abs() > 0.02 || (shots[*i].1 - shots[i - 1].1).abs() > 8.0).collect();
+    if turns.is_empty() {
+        return None;
+    }
+    let sum = |pick: fn(&(f64, f64, f64)) -> f64, unit: f64| {
+        let round = |v: f64| (v / unit).round() * unit;
+        turns.iter().fold(num(round(pick(&shots[0]))), |s, i| {
+            let by = round(pick(&shots[*i])) - round(pick(&shots[i - 1]));
+            if by.abs() < unit / 2.0 { s } else { s + &format!(" {} {}*near{i}", if by < 0.0 { "-" } else { "+" }, num(by.abs())) }
+        })
+    };
+    let lets: String = turns.iter().map(|i| format!(" near{i}=\"ramp(t, {}, {})\"", num(starts[*i]), num(starts[*i] + TURN))).collect();
+    let open = format!("\n      <let{lets}/>\n      <g transform=\"translate({{{}}} {{{}}}) scale({{{}}})\">", sum(|s| s.1, 1.0), sum(|s| s.2, 1.0), sum(|s| s.0, 0.01));
+    let tag = text[floor.0..floor.1].to_string();
+    let wide = put(&put(&tag, "x", &num(-w * 4.0)), "width", &num(w * 9.0));
+    let end = close - (text[..close].len() - text[..close].trim_end().len());
+    let text = format!("{}\n      </g>{}", &text[..end], &text[end..]);
+    let text = swap(&text, floor, &wide);
+    Some(format!("{}{open}{}", &text[..stage.1], &text[stage.1..]))
+}
+
+fn wrong(text: &str, path: &Path) -> Option<Vec<(String, f64)>> {
+    let (film, bad) = film::read(text, path).ok()?;
+    if bad.iter().any(|p| p.error && p.code != "broken") {
+        return None;
+    }
+    Some(crate::check::check(&film).into_iter().filter(|p| p.code != "broken").map(|p| (p.code.to_string(), p.time.map_or(0.0, |t| t.1 - t.0) + 0.3)).collect())
+}
+
+pub fn lay(text: String, path: &Path) -> (String, String) {
+    let ready = |text: &str| film::read(text, path).ok().filter(|r| r.1.iter().all(|p| !p.error || p.code == "broken")).map(|r| r.0);
+    if text.contains("<world") || !text.contains("id=\"stage\"") {
+        return (text, String::new());
+    }
+    let Some(film) = ready(&text) else { return (text, String::new()) };
+    let all = lines(&text, &film);
+    if all.len() < 2 || all.iter().any(|l| l.to - l.from < SHORT) {
+        return (text, String::new());
+    }
+    let Some(mut had) = wrong(&text, path) else { return (text, String::new()) };
+    let mut text = text;
+    let mut said = String::new();
+    let tries: [(fn(&str, &Film, &[Line]) -> Option<String>, &str); 2] = [
+        (frames, "Each line brings its own thing close, the last one shows them all: near1, near2 in <svg id=\"stage\"> are the times.\n"),
+        (paint, "Each line has its own ground, a shade of the first colour: <svg id=\"grounds\">. The close comes back to the colour of the brief.\n"),
+    ];
+    for (make, words) in tries {
+        let Some(new) = make(&text, &film, &all) else { continue };
+        let Some(now) = wrong(&new, path) else { continue };
+        let long = |list: &[(String, f64)], c: &str| list.iter().filter(|x| x.0 == c).map(|x| x.1).sum::<f64>();
+        if now.iter().all(|c| had.iter().any(|h| h.0 == c.0) && long(&now, &c.0) <= long(&had, &c.0) + 0.4) {
+            (text, had) = (new, now);
+            said += words;
+        }
+    }
+    (text, said)
+}

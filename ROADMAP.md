@@ -30,8 +30,8 @@ First what the judges marked down in our own films.
 |---|---|---|
 | 🔨 | Release 1.1: words behind a person | On GitHub, npm and the website |
 | 🙋 | Measure all three tools again on a quiet Mac: flat, 3D, memory, tokens | Table in the repository, script anybody can run |
-| 🙋 | The first second moves: `check` names an opening that stands still | No still opening in ten new drafts |
-| 🙋 | No dead middle: `check` names a scene where nothing happens for 2 seconds | Found in the film of round 40 that had it |
+| 🔨 | The first second moves: `check` names an opening that stands still | No still opening in ten new drafts |
+| ✅ | No dead middle: `check` says how much of the picture changes and names the calmest two seconds | It names the two seconds both judges named in the savings film of round 40 |
 | 🙋 | Things that travel never cross words or each other by accident | The to-do film of round 40 is clean |
 | 🙋 | Fingers and hands that look good, in five poses, flat and 3D | A blind viewer names them, and nobody calls them crude |
 | 🙋 | Cards turn in real depth by default | No flat squash in ten drafts |
