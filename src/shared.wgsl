@@ -203,6 +203,13 @@ fn stitch(q: vec3f, n: vec3f) -> f32 {
     return 4.0 * f * (1.0 - f) * (0.3 + 2.8 * e * (1.0 - e));
 }
 
+fn fan(groove: vec3f, n: vec3f, view: vec3f, light: vec3f) -> f32 {
+    let half = unit(light + view);
+    let flat_part = half - n * dot(n, half);
+    let long = length(flat_part);
+    let k = dot(groove, flat_part) / max(long, 1e-4) / 0.3;
+    return 1.0 + (exp(-min(k * k, 12.0)) - 1.0) * ease(0.03, 0.15, long);
+}
 fn hide(q: vec3f) -> vec3f {
     return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
 }
@@ -284,6 +291,10 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             var fold = 0.0;
             if (k > 0.0) { fold = (ease(0.0, 0.42, abs(noise(hide(q)))) - 0.6) * k; }
             return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.22 + fold * 0.15);
+        }
+        case 13u: {
+            let r = length(q.xz);
+            return vec3f(0.97 + hair(vec3f(r * 110.0, q.y * 110.0, 0.5), b, 110.0) * 0.16 + hair(vec3f(r * 26.0, q.y * 26.0, 7.5), b, 26.0) * 0.08);
         }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
@@ -1066,6 +1077,14 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         if (things[who].skin == 11u) {
             let r = 1.0 - min(abs(dot(n, view)), 1.0);
             base = clamp(base * (0.5 + 1.9 * r * r) + 0.05 * r * r, vec3f(0.0), vec3f(1.0));
+        }
+        if (things[who].skin == 13u) {
+            let o = vec3f(q.z, 0.0, -q.x);
+            var g = t1 * dot(o, o1) + t2 * dot(o, o2);
+            g /= max(length(g), 1e-6);
+            let one = fan(g, n, view, s.airs[air].sun);
+            let two = fan(g, n, view, s.fill);
+            base = clamp(base * (0.42 + 0.8 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - m.metal), vec3f(0.0), vec3f(1.0));
         }
         if (has(bits, WOOD)) {
             let i = select(2u, things[who].along, things[who].skin == 0u);

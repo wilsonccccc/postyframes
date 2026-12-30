@@ -399,7 +399,20 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (ramp(s, 0.0, 0.42, noise(s, hide(q), &mut None).abs()) - 0.6) * k };
             [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.22 + fold * 0.15; 3]
         }
+        Skin::Turned => {
+            let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
+            [0.97 + hair([r * 110.0, q[1] * 110.0, all(s, 0.5)], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, all(s, 7.5)], 26.0) * 0.08; 3]
+        }
     }
+}
+
+#[inline(always)]
+fn fan<S: Simd>(s: S, groove: V<S>, n: V<S>, toward: V<S>, light: V3) -> F<S> {
+    let half = norm(s, add(put(s, light), toward));
+    let flat = sub(half, mul(n, dot(n, half)));
+    let long = dot(flat, flat).sqrt();
+    let k = dot(groove, flat) / long.max(1e-4) / 0.3;
+    1.0 + (grown(s, -(k * k).min(12.0)) - 1.0) * ramp(s, 0.03, 0.15, long)
 }
 
 #[inline(always)]
@@ -446,7 +459,7 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
             let [edge, _, id] = plank(s, q, b);
             edge * 0.008 - pore(s, [q[2] * 0.9 + id * 17.0, q[0], id], b, &mut held[1]) * 0.0005
         }
-        Skin::Marble => all(s, 0.0),
+        Skin::Marble | Skin::Turned => all(s, 0.0),
         Skin::Stone => cloud(s, times(q, [24.0; 3]), 2, b * 24.0, held) * 0.004,
         Skin::Brushed => hair([l * 1.4, a * 90.0, c * 90.0], 90.0, 0.0012),
         Skin::Crust => cloud(s, times(q, [3.0; 3]), 3, b * 3.0, held) * 0.03 + cloud(s, times(q, [19.0; 3]), 2, b * 19.0, &mut held[3..]) * 0.014,
@@ -913,6 +926,13 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             if sf.skin == Skin::Velvet {
                 let r = 1.0 - dot(n, toward).abs().min(1.0);
                 base = three!(c, hold(base[c] * (0.5 + 1.9 * r * r) + 0.05 * r * r, 0.0, 1.0));
+            }
+            if sf.skin == Skin::Turned {
+                let g = [q[2], all(s, 0.0), -q[0]];
+                let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
+                let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
+                let (one, two) = (fan(s, g, n, toward, d.job.air.sun), fan(s, g, n, toward, d.job.fill));
+                base = three!(c, hold(base[c] * (0.42 + 0.8 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal), 0.0, 1.0));
             }
         }
     }

@@ -52,7 +52,7 @@ pub fn of_look(surface: Option<&str>, metal: Option<f64>, glass: bool) -> Option
     match surface {
         Some("wood" | "planks") => return Some("wood"),
         Some("stone" | "marble" | "brick") => return Some("stone"),
-        Some("brushed") => return Some("metal"),
+        Some("brushed" | "turned") => return Some("metal"),
         Some("crust") => return Some("food"),
         Some("knit" | "velvet" | "leather") => return Some("cloth"),
         _ => {}

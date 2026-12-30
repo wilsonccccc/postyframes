@@ -137,6 +137,12 @@ static float stitch(float3 q, float3 n) {
     return 4.0f * f * (1.0f - f) * (0.3f + 2.8f * e * (1.0f - e));
 }
 
+static float fan(float3 groove, float3 n, float3 view, float3 light) {
+    float3 mid = unit(light + view), lying = mid - n * dot(n, mid);
+    float reach = length(lying), k = dot(groove, lying) / max(reach, 1e-4f) / 0.3f;
+    return 1.0f + (exp(-min(k * k, 12.0f)) - 1.0f) * smooth(0.03f, 0.15f, reach);
+}
+
 static float3 hide(float3 q) {
     return float3(q.x * 0.8f + q.z * 0.6f, q.y * 0.8f - q.x * 0.36f + q.z * 0.48f, q.z * 0.64f - q.y * 0.6f - q.x * 0.48f) * 76.0f;
 }
@@ -210,6 +216,10 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             float k = fine(b, 76.0f);
             float fold = k > 0.0f ? (smooth(0.0f, 0.42f, abs(noise(hide(q)))) - 0.6f) * k : 0.0f;
             return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.22f + fold * 0.15f);
+        }
+        case 13: {
+            float r = length(q.xz);
+            return float3(0.97f + hair(float3(r * 110.0f, q.y * 110.0f, 0.5f), b, 110.0f) * 0.16f + hair(float3(r * 26.0f, q.y * 26.0f, 7.5f), b, 26.0f) * 0.08f);
         }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
@@ -805,6 +815,12 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if (th.skin == 11) {
             float r = 1.0f - min(abs(dot(n, view)), 1.0f);
             base = clamp(base * (0.5f + 1.9f * r * r) + 0.05f * r * r, 0.0f, 1.0f);
+        }
+        if (th.skin == 13) {
+            float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
+            g /= max(length(g), 1e-6f);
+            float one = fan(g, n, view, float3(s.air.sun)), two = fan(g, n, view, float3(s.fill));
+            base = clamp(base * (0.42f + 0.8f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal), 0.0f, 1.0f);
         }
         if (th.flags & WOOD) {
             uint i = th.skin == 0 ? th.along : 2;

@@ -3292,7 +3292,7 @@ fn surfaces_shapes_and_flames_draw() {
     };
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040"/>"##), "0.5", 160, 160);
     let plain = spread("plain");
-    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather"] {
+    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather", "turned"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040" surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > plain + 0.4, "{s} should have a pattern: {} against {plain}", spread(s));
     }
@@ -3353,7 +3353,7 @@ fn a_body_joins_its_cuts_into_one_shape() {
     };
     let block = r##"<mesh shape="body" cuts="-1 2 2, 1 2 2" round="0" color="#a87040""##;
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}{block}/>"##), "0.5", 160, 160);
-    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather"] {
+    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather", "turned"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}{block} surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > spread("plain") + 0.4, "{s} should have a pattern: {}", spread(s));
     }
@@ -16422,6 +16422,10 @@ fn metal_and_gloss_look_like_a_product_photo() {
     assert!(mean(2) < mean(0) * 0.68 && mean(1) > mean(0) * 0.7, "gold stays yellow: {} {} {}", mean(0), mean(1), mean(2));
     let steel = ball(&shot("steel", "soft", r##"color="#c0c0c0" metal="1" shine="0.9""##));
     assert!(steel.iter().filter(|p| p[0].abs_diff(p[2]) < 30).count() > steel.len() * 9 / 10, "grey metal stays grey");
+    let dial = shot("dial", "studio", r##"turn="80 0 0" color="#c0c0c0" metal="1" shine="0.8" surface="turned""##);
+    let round: Vec<f64> = (0..72).map(|k| (k as f64 * 5.0).to_radians()).map(|a| (30..70).map(|r| dial.get_pixel((200.0 + a.cos() * r as f64) as u32, (200.0 + a.sin() * r as f64) as u32).0[1] as f64).sum::<f64>() / 40.0).collect();
+    let (low, high) = (round.iter().copied().fold(f64::MAX, f64::min), round.iter().copied().fold(0.0, f64::max));
+    assert!(high > low * 1.25, "light lies on turned metal like a fan: {low} to {high}");
     let black = shot("black", "studio", r##"color="#16171a" shine="0.95""##);
     let bright: Vec<(u32, u32)> = black.enumerate_pixels().filter(|(x, y, p)| (*x as f64 - 200.0).hypot(*y as f64 - 200.0) < 100.0 && p.0.iter().all(|c| *c > 130)).map(|p| (p.0, p.1)).collect();
     let (l, r) = (bright.iter().map(|p| p.0).min().unwrap(), bright.iter().map(|p| p.0).max().unwrap());

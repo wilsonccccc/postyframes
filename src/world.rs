@@ -446,9 +446,19 @@ enum Skin {
     Knit,
     Velvet,
     Leather,
+    Turned,
 }
 
-const SKINS: [(&str, Skin); 13] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather)];
+const SKINS: [(&str, Skin); 14] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather), ("turned", Skin::Turned)];
+
+fn fan(groove: V3, n: V3, view: V3, light: V3) -> f32 {
+    let half = norm(add(light, view));
+    let flat = sub(half, mul(n, dot(n, half)));
+    let long = dot(flat, flat).sqrt();
+    let k = dot(groove, flat) / long.max(1e-4) / 0.3;
+    let shut = smooth(0.03, 0.15, long);
+    1.0 + (grown(-(k * k).min(12.0)) - 1.0) * shut
+}
 
 fn hide(q: V3) -> V3 {
     [q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48].map(|v| v * 76.0)
@@ -606,6 +616,10 @@ impl Surface {
                 let fold = if k > 0.0 { (smooth(0.0, 0.42, noise(hide(q)).abs()) - 0.6) * k } else { 0.0 };
                 grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.22 + fold * 0.15)
             }
+            Skin::Turned => {
+                let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
+                grey(0.97 + hair([r * 110.0, q[1] * 110.0, 0.5], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, 7.5], 26.0) * 0.08)
+            }
         }
     }
 
@@ -644,7 +658,7 @@ impl Surface {
             Skin::Velvet if fine(70.0) > 0.0 => noise_in(q.map(|v| v * 70.0), &mut held[0]) * fine(70.0) * 0.0006,
             Skin::Velvet => 0.0,
             Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
-            Skin::Leather => 0.0,
+            Skin::Leather | Skin::Turned => 0.0,
         }
     }
 }
@@ -5202,6 +5216,13 @@ impl World {
                 n = norm(sub(n, add(mul(t1, s1), mul(t2, s2))));
                 across = sf.along().map(|i| cross(n, add(mul(t1, o1[i]), mul(t2, o2[i]))));
                 base = glow_edge(sf.skin, base, dot(n, view));
+                if sf.skin == Skin::Turned {
+                    let g = [q[2], 0.0, -q[0]];
+                    let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
+                    let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
+                    let (one, two) = (fan(g, n, view, air.sun), fan(g, n, view, fill));
+                    base = base.map(|v| (v * (0.42 + 0.8 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal)).clamp(0.0, 1.0));
+                }
             }
             let mist = th.emit.is_some() && uv[0] > 0.5;
             let pooled = pond.as_ref().filter(|p| p.on[sb.who as usize] && smooth_n[1] > 0.7);
