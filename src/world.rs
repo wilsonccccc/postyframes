@@ -2374,7 +2374,7 @@ fn mood(name: Option<&str>) -> Result<&'static [(&'static str, &'static str)], S
         Some("studio") => &[("sun", "-1 2 1.6"), ("sunlight", "#fffaf2"), ("sky", "#f2ede6"), ("ground", "#2c2622"), ("background", "#0f0f12"), ("spot", "3")],
         Some("soft") => &[("sun", "-0.6 2.5 1.4"), ("sunlight", "#fffdf8"), ("sky", "#ffffff"), ("ground", "#d9d2c8"), ("background", "#f4f1ec")],
         Some("product") => &[("sun", "-2 1.9 0.7"), ("sunlight", "#fffaf2"), ("sky", "#e3e8ef"), ("ground", "#b9bcc4"), ("background", "#e4e7ec")],
-        Some("food") => &[("sun", "1.9 1.25 0.15"), ("sunlight", "#ffdca6"), ("sky", "#fff0dc"), ("ground", "#d9a873"), ("background", "#f3e2c9")],
+        Some("food") => &[("sun", "1.9 1.25 0.15"), ("sunlight", "#ffeed8"), ("sky", "#fff4e8"), ("ground", "#ead8c4"), ("background", "#f3e2c9")],
         Some("beauty") => &[("sun", "-0.7 2.2 1.9"), ("sunlight", "#fff1ea"), ("sky", "#fff4f4"), ("ground", "#f1c9c0"), ("background", "#f7ddd7")],
         Some("night") => &[("sun", "1 1.4 1"), ("sunlight", "#9fb6ff"), ("sky", "#3a4a78"), ("ground", "#141824"), ("background", "sky #0d1630 #2b3a66"), ("haze", "45"), ("night", "1")],
         Some("space") => &[("sun", "-2 0.5 0.7"), ("sunlight", "#fff6ea"), ("sky", "#0b0f1c"), ("ground", "#05070d"), ("background", "#02030a"), ("stars", "3"), ("bare", "1")],

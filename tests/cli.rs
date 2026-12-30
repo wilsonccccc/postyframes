@@ -3161,6 +3161,15 @@ fn a_world_takes_a_light_mood() {
     let (product, food, beauty) = (seen("product"), seen("food"), seen("beauty"));
     assert!((product[0] - product[2]).abs() < 24.0 && product[1] > 150.0, "a product stands before a calm grey: {product:?}");
     assert!(food[0] > food[2] + 20.0, "food has a warm ground: {food:?}");
+    for (light, floor, wall) in [("product", "#e4e7ec", product), ("food", "#fcf8f2", food.clone()), ("beauty", "#f7ddd7", beauty.clone())] {
+        let f = dir.join("table.html");
+        std::fs::write(&f, format!(r##"<film width="320" height="320" fps="10"><scene duration="1s"><world light="{light}" camera="0 1 5" look="0 0.5 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="{floor}"/><mesh shape="box" size="1" color="#c33" pos="0 0.5 0"/></world></scene></film>"##)).unwrap();
+        let png = dir.join("table.png");
+        assert!(std::process::Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("still").arg(&f).args(["--at", "0.5", "-o"]).arg(&png).output().unwrap().status.success());
+        let img = image::open(&png).unwrap().to_rgb8();
+        let here = img.get_pixel(20, 300);
+        assert!((0..3).all(|c| (here[c] as f64 - wall[c]).abs() < 14.0), "{light}: the table {here:?} joins the wall {wall:?}");
+    }
     assert!(beauty[0] > beauty[1] + 8.0 && beauty[0] > 200.0, "beauty is rosy and bright: {beauty:?}");
 }
 
