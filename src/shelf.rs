@@ -7,7 +7,7 @@ pub struct Piece {
     pub code: &'static str,
 }
 
-pub const KINDS: [(&str, &str); 8] = [
+pub const KINDS: [(&str, &str); 9] = [
     ("title", "openings and headlines"),
     ("name bar", "over a clip of a person: names, places, spoken words"),
     ("callout", "point at a detail, set two numbers against each other"),
@@ -15,6 +15,7 @@ pub const KINDS: [(&str, &str); 8] = [
     ("app", "phones, search fields, terminals, posts"),
     ("change", "from one scene to the next"),
     ("verb", "the picture does what the line says: pack, drive, pour, open"),
+    ("shop", "a price, a day, a card, a bag, what customers say"),
     ("end", "the last picture"),
 ];
 
@@ -42,6 +43,7 @@ fn kind(word: &str) -> Option<&'static str> {
         "intro" | "opening" | "headline" => "title",
         "ui" | "screen" | "phone" => "app",
         "action" | "doing" => "verb",
+        "offer" | "sale" | "price" | "discount" | "review" => "shop",
         x => x,
     };
     KINDS.iter().map(|k| k.0).find(|k| *k == w)

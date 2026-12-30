@@ -1031,3 +1031,186 @@
   </svg>
   <h1 fit="2">Save a third</h1>
 </scene>
+
+= shop-sale | shop | a price falls: the tag swings on its string, the old price is struck out, the tag turns and shows the new one
+<scene id="shop-sale" class="shop-sale" duration="4s" camera="1.05">
+  <style>
+    .shop-sale { padding: 0px; background: var(--ground, #f2b632); color: var(--ink, #1b2a41) }
+    .shop-sale .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-sale svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-sale h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-sale .floor, [data-shape="wide"] .shop-sale .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-sale svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-sale h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-sale svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-sale h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let swing="16*exp(-0.9*t)*cos(5.2*t) + 9*exp(-2.4*max(t - 1.75, 0))*sin(9*max(t - 1.75, 0))" cut="ramp(t, 0.9, 1.2)" turn="ramp(t, 1.45, 1.85)" face="abs(cos(3.14159*turn))" new="line(turn, 0.49, 0.51)" burst="ramp(t, 1.8, 2.3)"/>
+    <g transform="translate(500 600) scale({0.7 + 0.45*burst})" opacity="{line(t, 1.8, 1.9)*(1 - line(t, 2.5, 3))}"><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(15)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(45)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(75)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(105)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(135)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(165)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(195)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(225)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(255)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(285)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(315)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(345)"/></g>
+    <g transform="rotate({swing} 500 120)">
+      <path d="M500 120V330" stroke="#1b2a41" stroke-width="10"/>
+      <g transform="translate(500 0) scale({max(face, 0.02)} 1) translate(-500 0)">
+        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" fill="#fffaf0"/>
+        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" opacity="{new}" style="fill: var(--accent, #e4572e)"/>
+        <circle cx="500" cy="345" r="26" fill="#f2b632"/>
+        <g opacity="{1 - new}"><text x="500" y="680" font-size="170" font-weight="800" text-anchor="middle" fill="#1b2a41" >$80</text><path d="M330 700L{330 + 340*cut} {700 - 120*cut}" stroke="#d92f2f" stroke-width="26" stroke-linecap="round" opacity="{line(cut, 0, 0.05)}"/></g>
+        <g opacity="{new}"><text x="500" y="524" font-size="84" font-weight="700" text-anchor="middle" fill="#ffffff" >now</text><text x="500" y="730" font-size="214" font-weight="800" text-anchor="middle" fill="#ffffff" >$49</text></g>
+      </g>
+      <circle cx="500" cy="120" r="16" fill="#1b2a41"/>
+    </g>
+  </svg>
+  <h1 fit="2">This week only</h1>
+</scene>
+
+= shop-date | shop | a day that matters: pages tear off a calendar until the right day, and a pen draws a ring round it
+<scene id="shop-date" class="shop-date" duration="4s" camera="1.05">
+  <style>
+    .shop-date { padding: 0px; background: var(--ground, #a9d3ee); color: var(--ink, #1b2a41) }
+    .shop-date .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-date svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-date h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-date .floor, [data-shape="wide"] .shop-date .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-date svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-date h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-date svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-date h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let land="exp(-7*max(t - 1.6, 0))*sin(20*max(t - 1.6, 0))"/>
+    <g transform="rotate({1.6*land} 500 900)">
+    <rect x="232" y="330" width="560" height="540" rx="16" fill="#1b2a41" opacity="0.22"/>
+    <let f3="0"/><g transform="translate({-150*f3} {1000*f3*f3}) rotate({24*f3} 500 330)" opacity="{1 - line(f3, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f3*1.6, 1))}Q640 {850 - 10*f3} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 1.37, 1.45)}">14</text></g>
+    <let f2="ramp(t, 1.15, 1.65)"/><g transform="translate({150*f2} {1000*f2*f2}) rotate({-24*f2} 500 330)" opacity="{1 - line(f2, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f2*1.6, 1))}Q640 {850 - 10*f2} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 0.97, 1.05)}">13</text></g>
+    <let f1="ramp(t, 0.75, 1.25)"/><g transform="translate({-150*f1} {1000*f1*f1}) rotate({24*f1} 500 330)" opacity="{1 - line(f1, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f1*1.6, 1))}Q640 {850 - 10*f1} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 0.57, 0.65)}">12</text></g>
+    <let f0="ramp(t, 0.35, 0.85)"/><g transform="translate({150*f0} {1000*f0*f0}) rotate({-24*f0} 500 330)" opacity="{1 - line(f0, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f0*1.6, 1))}Q640 {850 - 10*f0} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" >11</text></g>
+    <rect x="220" y="196" width="560" height="146" rx="18" style="fill: var(--accent, #e4572e)"/><rect x="220" y="300" width="560" height="42" style="fill: var(--accent, #e4572e)"/>
+    <text x="500" y="300" font-size="92" font-weight="800" text-anchor="middle" fill="#ffffff" >March</text>
+    <rect x="316" y="150" width="34" height="96" rx="17" fill="#1b2a41"/><rect x="650" y="150" width="34" height="96" rx="17" fill="#1b2a41"/>
+    <path d="M330 480Q560 380 706 520Q790 660 640 770Q450 850 320 740Q220 600 372 470Q470 400 600 424" fill="none" stroke="#e4572e" stroke-width="20" stroke-linecap="round" style="animation: draw 0.7s 1.75s ease-in-out both"/>
+    </g>
+  </svg>
+  <h1 fit="2">Doors open at nine</h1>
+</scene>
+
+= shop-stamp | shop | a loyalty card: the stamp comes down faster and faster, and the last field is the present
+<scene id="shop-stamp" class="shop-stamp" duration="4s" camera="1.05">
+  <style>
+    .shop-stamp { padding: 0px; background: var(--ground, #f7d9c4); color: var(--ink, #1b2a41) }
+    .shop-stamp .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-stamp svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-stamp h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-stamp .floor, [data-shape="wide"] .shop-stamp .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-stamp svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-stamp h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-stamp svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-stamp h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let down="min(exp(-pow((t - 0.45)/0.09, 2)) + exp(-pow((t - 1.0)/0.09, 2)) + exp(-pow((t - 1.45)/0.09, 2)) + exp(-pow((t - 1.8)/0.05, 2)) + exp(-pow((t - 2.05)/0.05, 2)) + exp(-pow((t - 2.25)/0.05, 2)) + exp(-pow((t - 2.42)/0.05, 2)) + exp(-pow((t - 2.58)/0.05, 2)), 1)" x="218 + 188*ramp(t, 0.51, 0.96) + 188*ramp(t, 1.06, 1.41) + 188*ramp(t, 1.51, 1.76) + -564*ramp(t, 1.86, 2.01) + 188*ramp(t, 2.11, 2.21) + 188*ramp(t, 2.31, 2.38) + 188*ramp(t, 2.48, 2.54)" y="548 + 196*ramp(t, 1.86, 2.01)" away="ramp(t, 2.75, 3.2)" glad="0.05*exp(-5*max(t - 2.58, 0))*sin(18*max(t - 2.58, 0))"/>
+    <g transform="translate(500 650) rotate(-3) scale({1 + glad}) translate(-500 -650)">
+      <rect x="92" y="392" width="816" height="484" rx="36" fill="#1b2a41" opacity="0.18" transform="translate(10 16)"/><rect x="92" y="392" width="816" height="484" rx="36" fill="#fff8ea"/>
+      <circle cx="218" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="406" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="594" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="782" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="218" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="406" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="594" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="782" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><g transform="translate(218 548) rotate(-9) scale({1 + 0.5*exp(-14*max(t - 0.45, 0))})" opacity="{line(t, 0.45, 0.45+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(406 548) rotate(6) scale({1 + 0.5*exp(-14*max(t - 1.0, 0))})" opacity="{line(t, 1.0, 1.0+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(594 548) rotate(-4) scale({1 + 0.5*exp(-14*max(t - 1.45, 0))})" opacity="{line(t, 1.45, 1.45+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(782 548) rotate(10) scale({1 + 0.5*exp(-14*max(t - 1.8, 0))})" opacity="{line(t, 1.8, 1.8+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(218 744) rotate(-7) scale({1 + 0.5*exp(-14*max(t - 2.05, 0))})" opacity="{line(t, 2.05, 2.05+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(406 744) rotate(5) scale({1 + 0.5*exp(-14*max(t - 2.25, 0))})" opacity="{line(t, 2.25, 2.25+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(594 744) rotate(-10) scale({1 + 0.5*exp(-14*max(t - 2.42, 0))})" opacity="{line(t, 2.42, 2.42+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(782 744) rotate(0) scale({1 + 0.5*exp(-14*max(t - 2.58, 0))})" opacity="{line(t, 2.58, 2.58+0.02)}"><circle r="72" fill="#f2b632"/><rect x="-40" y="-14" width="80" height="54" rx="6" fill="#fff8ea"/><rect x="-46" y="-32" width="92" height="22" rx="6" fill="#fff8ea"/><path d="M0 -32V40" stroke="#e4572e" stroke-width="14"/><path d="M0 -34Q-34 -66 -30 -40T0 -34Q34 -66 30 -40T0 -34" fill="none" stroke="#fff8ea" stroke-width="9"/></g>
+    </g>
+    <g transform="translate({x + 500*away} {y - 24 - 130*(1 - down) - 300*away}) rotate({12*(1 - down) + 30*away})">
+      <rect x="-66" y="-30" width="132" height="34" rx="10" fill="#1b2a41"/><path d="M-26 -30L-18 -120H18L26 -30Z" fill="#b5723c"/><circle cy="-146" r="46" fill="#cf8a50"/><circle cx="-14" cy="-160" r="12" fill="#ffffff" opacity="0.4"/>
+    </g>
+  </svg>
+  <h1 fit="2">The eighth one is free</h1>
+</scene>
+
+= shop-bundle | shop | several things for one price: they hop into a shopping bag one by one and the price tag swings out
+<scene id="shop-bundle" class="shop-bundle" duration="4s" camera="1.05">
+  <style>
+    .shop-bundle { padding: 0px; background: var(--ground, #bfe3cf); color: var(--ink, #1b2a41) }
+    .shop-bundle .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-bundle svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-bundle h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-bundle .floor, [data-shape="wide"] .shop-bundle .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-bundle svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-bundle h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-bundle svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-bundle h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let give="0.05*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 0.05*exp(-9*max(t - 1.45, 0))*sin(24*max(t - 1.45, 0)) + 0.05*exp(-9*max(t - 2.0, 0))*sin(24*max(t - 2.0, 0))" tag="ramp(t, 2.2, 2.55)" swing="18*exp(-2.2*max(t - 2.3, 0))*cos(8*max(t - 2.3, 0))"/>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)"><path d="M400 560Q400 390 500 390T600 560" fill="none" stroke="#8a5a2c" stroke-width="20"/><path d="M280 540H720L700 580H300Z" fill="#8a5a2c"/></g>
+    <let p1="clamp((t - 0.35) / 0.55, 0, 1)"/>
+    <g transform="translate({112 + 318*p1} {826 + -176*p1 - 1680*p1*(1 - p1)}) rotate({0 + -20*p1})"><thing name="loaf" x="0" y="0" size="200" colors="#d99544 #a9652a #f7d9a0 #7a4420"/></g>
+    <let p2="clamp((t - 0.9) / 0.55, 0, 1)"/>
+    <g transform="translate({872 + -292*p2} {770 + -120*p2 - 1680*p2*(1 - p2)}) rotate({0 + 20*p2})"><thing name="bottle" x="0" y="0" size="260" colors="#3fa66b #2f7d52 #e4f6ea #1b2a41"/></g>
+    <let p3="clamp((t - 1.45) / 0.55, 0, 1)"/>
+    <g transform="translate({112 + 393*p3} {814 + -174*p3 - 1680*p3*(1 - p3)}) rotate({0 + 0*p3})"><g transform="translate({-1300*(1 - ramp(t, 0.6, 1.35))} 0) rotate({-720*(1 - ramp(t, 0.6, 1.35))})"><thing name="apple" x="0" y="0" size="176" colors="#e4572e #a93b1c #ffd9c9 #3f7d4e"/></g></g>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
+      <path d="M270 556H730L756 900H244Z" fill="#cf995d"/><path d="M640 556H730L756 900H664Z" fill="#1b2a41" opacity="0.1"/>
+      <path d="M385 600Q385 760 500 760T615 600" fill="none" stroke="#8a5a2c" stroke-width="20" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(690 590) rotate({swing}) scale({tag})"><path d="M0 0V70" stroke="#1b2a41" stroke-width="8"/><path d="M-40 60H40L130 130V300Q130 320 110 320H-110Q-130 320 -130 300V130Z" style="fill: var(--accent, #e4572e)"/><circle cy="102" r="14" fill="#fff3d6"/><text x="0" y="258" font-size="120" font-weight="800" text-anchor="middle" fill="#ffffff" >$29</text></g>
+  </svg>
+  <h1 fit="2">All three for one price</h1>
+</scene>
+
+= title-three | title | three reasons: one line after another lights up, and the drawing changes with each
+<scene id="title-three" class="title-three" duration="5.2s" camera="1.04">
+  <style>
+    @keyframes speak0 { 0.0% { opacity: 1 } 25.0% { opacity: 1 } 29.8% { opacity: 0.66 } 80.8% { opacity: 0.66 } 86.5% { opacity: 1 } 100.0% { opacity: 1 } }
+    @keyframes speak1 { 0.0% { opacity: 0.66 } 26.0% { opacity: 0.66 } 29.8% { opacity: 1 } 51.9% { opacity: 1 } 56.7% { opacity: 0.66 } 80.8% { opacity: 0.66 } 86.5% { opacity: 1 } 100.0% { opacity: 1 } }
+    @keyframes speak2 { 0.0% { opacity: 0.66 } 52.9% { opacity: 0.66 } 56.7% { opacity: 1 } 100.0% { opacity: 1 } }
+    .title-three { padding: 0px; background: var(--ground, #ffd9a8); color: var(--ink, #1b2a41) }
+    .title-three svg { position: absolute; left: calc(50vw - 47fu); top: 66fu; width: 94fu; height: 94fu; overflow: visible }
+    .title-three h2 { position: absolute; left: 7fu; width: 88fu; margin: 0px; font-size: 8.4fu; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    .title-three .r0 { top: 20fu } .title-three .r1 { top: 34fu } .title-three .r2 { top: 48fu }
+    [data-shape="square"] .title-three svg { left: calc(50vw - 50fu); top: 47fu; width: 100fu; height: 100fu }
+    [data-shape="square"] .title-three h2 { left: 10fu; width: 130fu; font-size: 12.5fu }
+    [data-shape="square"] .title-three .r0 { top: 8fu } [data-shape="square"] .title-three .r1 { top: 22.5fu } [data-shape="square"] .title-three .r2 { top: 37fu }
+    [data-shape="wide"] .title-three svg { left: calc(100vw - 122fu); top: 18fu; width: 112fu; height: 112fu }
+    [data-shape="wide"] .title-three h2 { left: 12fu; width: 132fu; font-size: 13fu }
+    [data-shape="wide"] .title-three .r0 { top: 38fu } [data-shape="wide"] .title-three .r1 { top: 65fu } [data-shape="wide"] .title-three .r2 { top: 92fu }
+  </style>
+  <svg viewBox="0 0 1000 1000"><g transform="translate(500 500) scale(1)"><circle r="420" fill="#fff1dc"/><g transform="scale({1 + 0.16*exp(-6*max(t - 0.2, 0))*sin(18*max(t - 0.2, 0))}) rotate({12*exp(-1.6*max(t - 0.0, 0))*cos(6*max(t - 0.0, 0))})"><thing name="clock" x="0" y="0" size="520" colors="#fff8ea #1b2a41 #e4572e #f2b632"/></g></g><g transform="translate(500 500) scale({ramp(t, 1.3, 1.7)})"><circle r="420" fill="#e2f4e4"/><g transform="scale({1 + 0.16*exp(-6*max(t - 1.6, 0))*sin(18*max(t - 1.6, 0))}) rotate({-12*exp(-1.6*max(t - 1.4, 0))*cos(6*max(t - 1.4, 0))})"><thing name="leaf" x="0" y="0" size="520" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g></g><g transform="translate(500 500) scale({ramp(t, 2.7, 3.1)})"><circle r="420" fill="#ffdcd0"/><g transform="scale({1 + 0.16*exp(-6*max(t - 3.0, 0))*sin(18*max(t - 3.0, 0))}) rotate({12*exp(-1.6*max(t - 2.8, 0))*cos(6*max(t - 2.8, 0))})"><thing name="heart" x="0" y="0" size="520" colors="#e4572e #a93b1c #ffd9c9 #ffffff"/></g></g></svg>
+    <h2 class="r0" style="animation: speak0 5.2s linear both">Ready in an hour</h2>
+    <h2 class="r1" style="animation: speak1 5.2s linear both">Nothing thrown away</h2>
+    <h2 class="r2" style="animation: speak2 5.2s linear both">Made by neighbours</h2>
+</scene>
+
+= shop-reviews | shop | what customers really said: the stars fill and three short quotes slide in. Only real quotes, names and scores go in
+<scene id="shop-reviews" class="shop-reviews" duration="4.6s" camera="1.04">
+  <style>
+    @keyframes from-right { from { transform: translateX(110vw) rotate(2deg) } to { transform: translateX(0px) rotate(1.5deg) } }
+    @keyframes from-far { from { transform: translateX(110vw) rotate(-3deg) } to { transform: translateX(0px) rotate(-1.5deg) } }
+    @keyframes drift-right { from { transform: translateX(0px) rotate(1.5deg) } to { transform: translateX(3fu) rotate(-1deg) } }
+    @keyframes drift-left { from { transform: translateX(0px) rotate(-1.5deg) } to { transform: translateX(-3fu) rotate(1deg) } }
+    .shop-reviews { padding: 0px; background: var(--ground, #ffe3a3); color: var(--ink, #1b2a41) }
+    .shop-reviews h1 { position: absolute; left: 7fu; top: 15fu; width: 86fu; height: 36fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.04em }
+    .shop-reviews svg { position: absolute; left: 6fu; top: 53fu; width: 64fu; height: 13fu; overflow: visible }
+    .shop-reviews .card { position: absolute; width: 80fu; height: 27fu; padding: 5fu 6fu; border-radius: 4fu; background: #ffffff; box-shadow: 0px 1.5fu 4fu rgba(27, 42, 65, 0.16) }
+    .shop-reviews p { margin: 0px; font-size: 7.4fu; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em }
+    .shop-reviews span { position: absolute; left: 6fu; bottom: 3.6fu; font-size: 4.8fu; font-weight: 700; color: #4d5a6e }
+    .shop-reviews .c0 { left: 6fu; top: 73fu } .shop-reviews .c1 { left: 14fu; top: 104fu } .shop-reviews .c2 { left: 6fu; top: 135fu }
+    [data-shape="square"] .shop-reviews h1 { left: 10fu; top: 10fu; width: 60fu; height: 30fu }
+    [data-shape="square"] .shop-reviews svg { left: 74fu; top: 19fu; width: 64fu }
+    [data-shape="square"] .shop-reviews .card { width: 104fu; height: 28.5fu; padding: 2.6fu 6fu } [data-shape="square"] .shop-reviews p { font-size: 9fu } [data-shape="square"] .shop-reviews span { font-size: 7.1fu; bottom: 2.2fu }
+    [data-shape="square"] .shop-reviews .c0 { left: 10fu; top: 50fu } [data-shape="square"] .shop-reviews .c1 { left: 38fu; top: 80fu } [data-shape="square"] .shop-reviews .c2 { left: 10fu; top: 110fu }
+    [data-shape="wide"] .shop-reviews h1 { left: 14fu; top: 38fu; width: 92fu; height: 46fu }
+    [data-shape="wide"] .shop-reviews svg { left: 14fu; top: 90fu; width: 80fu; height: 16fu }
+    [data-shape="wide"] .shop-reviews .card { width: 114fu; height: 33fu; padding: 4fu 6fu } [data-shape="wide"] .shop-reviews p { font-size: 10fu } [data-shape="wide"] .shop-reviews span { font-size: 7.1fu; bottom: 3fu }
+    [data-shape="wide"] .shop-reviews .c0 { left: 124fu; top: 18fu } [data-shape="wide"] .shop-reviews .c1 { left: 140fu; top: 58fu } [data-shape="wide"] .shop-reviews .c2 { left: 124fu; top: 98fu }
+  </style>
+  <h1 fit="1">4.9</h1>
+  <svg viewBox="40 0 560 120"><g transform="translate(100 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.00, 0.27)*(1 + 0.4*exp(-9*max(t - 0.27, 0))*sin(20*max(t - 0.27, 0)))}) rotate({-60*(1 - ramp(t, 0.00, 0.27))})"/></g><g transform="translate(210 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.15, 0.42)*(1 + 0.4*exp(-9*max(t - 0.42, 0))*sin(20*max(t - 0.42, 0)))}) rotate({-60*(1 - ramp(t, 0.15, 0.42))})"/></g><g transform="translate(320 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.30, 0.57)*(1 + 0.4*exp(-9*max(t - 0.57, 0))*sin(20*max(t - 0.57, 0)))}) rotate({-60*(1 - ramp(t, 0.30, 0.57))})"/></g><g transform="translate(430 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.45, 0.72)*(1 + 0.4*exp(-9*max(t - 0.72, 0))*sin(20*max(t - 0.72, 0)))}) rotate({-60*(1 - ramp(t, 0.45, 0.72))})"/></g><g transform="translate(540 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 2.60, 2.87)*(1 + 0.4*exp(-9*max(t - 2.87, 0))*sin(20*max(t - 2.87, 0)))}) rotate({-60*(1 - ramp(t, 2.60, 2.87))})"/></g></svg>
+  <div class="card c0" style="animation: drift-right 4s 0.00s ease-in-out both"><p>Their words here.</p><span>Real name</span></div>
+  <div class="card c1" style="animation: from-far 0.55s 0.70s soft both, drift-left 4s 1.25s ease-in-out both"><p>One short quote.</p><span>Real name</span></div>
+  <div class="card c2" style="animation: from-right 0.55s 1.30s soft both, drift-right 4s 1.85s ease-in-out both"><p>Never invent one.</p><span>Real name</span></div>
+</scene>

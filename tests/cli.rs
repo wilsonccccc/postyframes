@@ -332,7 +332,7 @@ fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
     let (code, text) = run(&["scene", "data-gauge"]);
     assert!(code == 0 && text.starts_with("<scene id=\"data-gauge\""), "{text}");
     let d = temp("shelf-kind");
-    for kind in ["title", "name bar", "callout", "data", "app", "change", "verb", "end"] {
+    for kind in ["title", "name bar", "callout", "data", "app", "change", "verb", "shop", "end"] {
         let f = d.join("all.html");
         let (code, text) = run(&["scene", "all", kind]);
         assert_eq!(code, 0, "{text}");
