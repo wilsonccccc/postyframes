@@ -117,6 +117,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     list.extend(crate::zones::problems(film, if asked.is_empty() { vec![] } else { crate::past::apps(Path::new(file)) }));
     list.extend(crate::wish::problems(film, wishes));
     let away = film.notes.iter().any(|p| p.code == "voice-away");
+    list.extend(crate::flicker::seen(film));
     if away {
         film::guessed(&mut list);
     }

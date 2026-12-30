@@ -83,6 +83,7 @@ mod over;
 mod physics;
 mod matter;
 mod past;
+mod flicker;
 mod grounds;
 mod plot;
 mod preview;

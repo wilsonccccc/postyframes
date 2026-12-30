@@ -95,7 +95,7 @@ fn small(px: &[u8], w: usize, h: usize) -> Vec<[u8; 3]> {
     out
 }
 
-fn drawn(film: &Film, times: &[f64]) -> Vec<Vec<[u8; 3]>> {
+pub fn drawn(film: &Film, times: &[f64]) -> Vec<Vec<[u8; 3]>> {
     let _small = Small::on();
     let last = film.end() - 0.5 / film.fps as f64;
     times.par_iter().map_init(|| Canvas::new(film), |c, t| small(&c.measured(film, t.min(last)), film.w as usize, film.h as usize)).collect()

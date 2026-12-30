@@ -8,7 +8,7 @@ const SHORT: f64 = 1.2;
 type Rgb = [f64; 3];
 
 fn rgb(hex: &str) -> Option<Rgb> {
-    let hex = hex.trim().trim_start_matches('#').get(..6)?;
+    let hex = hex.trim().trim_start_matches('#').get(..6).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
     let part = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok().map(|v| v as f64 / 255.0);
     Some([part(0)?, part(2)?, part(4)?])
 }
@@ -141,7 +141,10 @@ fn frames(text: &str, film: &Film, all: &[Line]) -> Option<String> {
     let mut shots: Vec<(f64, f64, f64)> = vec![];
     let mut starts: Vec<f64> = vec![];
     for (i, l) in all.iter().enumerate() {
-        let new: Vec<&(f64, Rect)> = cast.iter().filter(|c| if i == 0 { c.0 < 0.6 } else { c.0 >= l.from - 0.5 && c.0 < l.from + 1.2 }).collect();
+        let mut new: Vec<&(f64, Rect)> = cast.iter().filter(|c| if i == 0 { c.0 < 0.6 } else { c.0 >= l.from - 0.2 && c.0 < l.from + 1.2 }).collect();
+        if new.is_empty() {
+            new.extend(cast.get(i).filter(|c| c.0 < l.from));
+        }
         let first = new.iter().map(|c| c.0).fold(f64::MAX, f64::min);
         starts.push(if new.is_empty() { l.from } else { first.clamp(l.from, l.from + 1.2) });
         let late = |c: &(f64, Rect)| c.0 >= l.to - 0.3;
@@ -179,12 +182,12 @@ fn frames(text: &str, film: &Film, all: &[Line]) -> Option<String> {
     Some(format!("{}{open}{}", &text[..stage.1], &text[stage.1..]))
 }
 
-fn wrong(text: &str, path: &Path) -> Option<Vec<String>> {
+fn wrong(text: &str, path: &Path) -> Option<Vec<(String, f64)>> {
     let (film, bad) = film::read(text, path).ok()?;
     if bad.iter().any(|p| p.error && p.code != "broken") {
         return None;
     }
-    Some(crate::check::check(&film).into_iter().filter(|p| p.code != "broken").map(|p| p.code.to_string()).collect())
+    Some(crate::check::check(&film).into_iter().filter(|p| p.code != "broken").map(|p| (p.code.to_string(), p.time.map_or(0.0, |t| t.1 - t.0) + 0.3)).collect())
 }
 
 pub fn lay(text: String, path: &Path) -> (String, String) {
@@ -207,8 +210,8 @@ pub fn lay(text: String, path: &Path) -> (String, String) {
     for (make, words) in tries {
         let Some(new) = make(&text, &film, &all) else { continue };
         let Some(now) = wrong(&new, path) else { continue };
-        let count = |list: &[String], c: &String| list.iter().filter(|x| *x == c).count();
-        if now.iter().all(|c| count(&now, c) <= count(&had, c)) {
+        let long = |list: &[(String, f64)], c: &str| list.iter().filter(|x| x.0 == c).map(|x| x.1).sum::<f64>();
+        if now.iter().all(|c| had.iter().any(|h| h.0 == c.0) && long(&now, &c.0) <= long(&had, &c.0) + 0.4) {
             (text, had) = (new, now);
             said += words;
         }

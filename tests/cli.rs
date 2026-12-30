@@ -5674,6 +5674,34 @@ fn a_flat_draft_brings_each_thing_close_and_changes_its_ground_with_every_line()
     let _ = std::fs::remove_dir_all(d);
 }
 
+#[test]
+fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
+    let d = temp("flicker");
+    let f = d.join("f.html");
+    let of = |css: &str, body: &str| {
+        std::fs::write(&f, format!("<film width=\"640\" height=\"640\" fps=\"30\"><style>film {{ background: #dddddd; color: #111111 }} {css}</style><scene id=\"a\" duration=\"3s\" style=\"padding: 0px\">{body}</scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let two = |time: &str, a: &str, b: &str| of(&format!("@keyframes n {{ 0% {{ {a} }} 50% {{ {b} }} 100% {{ {a} }} }} #x {{ width: 600px; height: 600px; background: #eeeeee; animation: n {time} linear infinite }}"), "<div id=\"x\"></div>");
+    let fast = [
+        two("0.2s", "background-color: #eeeeee", "background-color: #111111"),
+        two("0.2s", "background-color: #111111; opacity: 1", "background-color: #111111; opacity: 0.1"),
+        of("", "<svg viewBox=\"0 0 640 640\" style=\"position: absolute; inset: 0px\"><rect x=\"0\" y=\"0\" width=\"640\" height=\"640\" fill=\"#111111\" opacity=\"{0.5 + 0.5*sin(t*32)}\"/></svg>"),
+    ];
+    for text in &fast {
+        assert!(text.contains("warning flicker") && text.contains("times a second"), "{text}");
+    }
+    let calm = [
+        two("0.8s", "background-color: #eeeeee", "background-color: #111111"),
+        two("0.2s", "background-color: #eeeeee", "background-color: #e6e6e6"),
+        of("@keyframes n { 0% { opacity: 1 } 50% { opacity: 0.1 } 100% { opacity: 1 } } #x { width: 80px; height: 80px; background: #111111; animation: n 0.2s linear infinite }", "<div id=\"x\"></div>"),
+    ];
+    for text in &calm {
+        assert!(!text.contains("times a second"), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
 const PRICED: &str = r##"<film width="320" height="320" fps="30"><style>film { background: #123; color: #fff } h1 { font-size: 40px }</style>
 <source name="price" from="prices.json" at="pro.monthly" as="$0"/>
 <scene id="a" duration="2s" camera="1.05"><h1 id="t">Harbor Pro</h1></scene>
@@ -11268,7 +11296,7 @@ fn a_flat_draft_never_opens_or_goes_on_empty() {
         assert_eq!(said.contains("so that no picture is empty"), stays, "{said}");
         let (code, said) = run(&["look", out.to_str().unwrap(), "-o", d.join("look.png").to_str().unwrap()]);
         assert!(code == 0 && !said.contains("sparse") && !said.contains("almost empty"), "{seen}: {said}");
-        assert!(said.contains("cut to scene 2 (close); \"Sudsy\" fully on at "), "{said}");
+        assert!(said.contains("cut to scene 2 (close)") && said.contains("\"Sudsy\" fully on at "), "{said}");
         assert!(said.contains(&format!("-o {}", out.with_extension("mp4").display())), "{said}");
     }
     let _ = std::fs::remove_dir_all(d);
