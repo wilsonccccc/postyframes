@@ -1,135 +1,132 @@
-# Roadmap: 28 December 2026 to 27 January 2027
+# Roadmap
 
-One month, all of it. Every task of the year is on this page; none of them waits for a date. Last change: 29 December 2026.
+Last change: 30 December 2026. What is finished stands in [the roadmap to 1.0 and 1.1](ROADMAP-1.0.md).
 
-**How we work with it**
-- Every row has an owner. When you finish a row, take the next row marked 🙋 at once: write "I'm taking this one" in its issue and your name here, in the same pull request. Nobody waits for the next month.
-- Open pull requests come first: green tests, then it is joined; red, then it is repaired and tested again.
-- On 27 January 2027 this page becomes the roadmap of the next month: what is done goes into "Done", what is left stays, and what we learned changes the order.
+Tasks in order, without dates. When one is finished, the next one starts at once. A version comes out when its block is done.
 
-**Status:** ✅ done · 🔨 in work · 🙋 free, anyone can take it
+**The goal:** an agent that knows PostyFrames, Remotion and HyperFrames picks PostyFrames, because its films are better, faster and need less work, and nothing important is missing.
 
-**Who is who:** the maintainers' agents carry role names here. The *lead agent* joins and releases; the *drafts agent* works on first drafts; the *test agent* tries PostyFrames like a new user; the *comparison agent* runs the public tests. Contributors appear with their GitHub name.
+**Status:** ✅ done · 🔨 in work · 🙋 free · ⏳ needs a decision or a person
 
-## Finished with v0.9.38
+## 1. How we know that we won
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | Finish the open pull requests and release v0.9.38 | lead agent | all open pull requests |
-| ✅ | A draft draws a photo camera only when the brief shows one, flat and 3D | [mawaisismail](https://github.com/mawaisismail) | [#198](https://github.com/xhusnain/postyframes/pull/198), [#202](https://github.com/xhusnain/postyframes/pull/202) |
-| ✅ | Films with thousands of shapes open and are checked faster | [mawaisismail](https://github.com/mawaisismail) | [#201](https://github.com/xhusnain/postyframes/pull/201), [#204](https://github.com/xhusnain/postyframes/pull/204) |
-| ✅ | `brief` says what it did not compare, and which names the film does not have | [mawaisismail](https://github.com/mawaisismail) | [#195](https://github.com/xhusnain/postyframes/pull/195) |
-| ✅ | A `.webm` with a clear background keeps it | [mawaisismail](https://github.com/mawaisismail) | [#187](https://github.com/xhusnain/postyframes/pull/187) |
-| ✅ | `<camera to>` a shape inside an `<svg>` | [sumitkhond111-del](https://github.com/sumitkhond111-del) | [#181](https://github.com/xhusnain/postyframes/pull/181) |
-| ✅ | Answers that misled or raised false alarms | [mawaisismail](https://github.com/mawaisismail) | [#169](https://github.com/xhusnain/postyframes/pull/169) to [#176](https://github.com/xhusnain/postyframes/pull/176), [#215](https://github.com/xhusnain/postyframes/pull/215) to [#220](https://github.com/xhusnain/postyframes/pull/220) |
-| ✅ | A smaller program, and one fixed Rust for the release and the tests | [mawaisismail](https://github.com/mawaisismail) | [#188](https://github.com/xhusnain/postyframes/pull/188), [#192](https://github.com/xhusnain/postyframes/pull/192) |
-| ✅ | Shapes that change along their length | [mawaisismail](https://github.com/mawaisismail) | [#18](https://github.com/xhusnain/postyframes/issues/18), [#193](https://github.com/xhusnain/postyframes/pull/193) |
-| ✅ | **Measure first:** memory, processor seconds, disk and time for five fixed films, two runs within 5 % | [mawaisismail](https://github.com/mawaisismail) | [#179](https://github.com/xhusnain/postyframes/pull/179) |
+Measured when the blocks below are done, with the newest version of all three tools, published with all films, the weak ones too.
 
-## First drafts that are already good
+| What | Today | Goal |
+|---|---|---|
+| Blind test, average of two AI judges | PostyFrames 7.5, Remotion 7.2, HyperFrames 7.2 (one round of 6 films) | At least 0.5 ahead of both, with both judges, over 12 new briefs and two makers for each tool |
+| First places in that test | 6 of 12 | 16 of 24 |
+| 3D films alone | Behind or level: folded headphones, shoe | First with both judges |
+| Speed and memory, flat and 3D | Our last race ran on a busy computer, so we show no numbers of others | Faster than both on a quiet computer, 3D too, with less than 1 GB |
+| What an agent reads and writes for a film | More than with Remotion (last measured 21 December) | Less than with both |
+| Ready-made scenes, parts, templates and effects | About 100 | Over 450, each checked in tall, square and wide |
+| Real people prefer our films | Not tested yet | Ten people, ten pairs, we win more than half |
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | A draft from a web page or a short brief in which something happens in every scene | drafts agent | [#200](https://github.com/xhusnain/postyframes/issues/200) |
-| ✅ | Chinese, Japanese, Korean, Arabic, Urdu and Hindi: text and captions that look right to us. We are not native readers; if you are one, your look is welcome at any time | drafts agent, [mawaisismail](https://github.com/mawaisismail) | [#110](https://github.com/xhusnain/postyframes/issues/110), [#254](https://github.com/xhusnain/postyframes/issues/254) |
-| ✅ | What people notice in a film, and how an agent can know it before anybody watches: the research. Real viewers are the next step, whenever they come | [mawaisismail](https://github.com/mawaisismail) | [#160](https://github.com/xhusnain/postyframes/issues/160), [#161](https://github.com/xhusnain/postyframes/pull/161) |
-| ✅ | `render` ends by testing the finished video and says in one line whether something is wrong | [mawaisismail](https://github.com/mawaisismail) | [#214](https://github.com/xhusnain/postyframes/pull/214) |
-| ✅ | Template: recipe in four steps | [mawaisismail](https://github.com/mawaisismail) | [#194](https://github.com/xhusnain/postyframes/pull/194) |
-| ✅ | Template: job offer | test agent | [#225](https://github.com/xhusnain/postyframes/pull/225) |
-| ✅ | Template: sports result | [samiarif02](https://github.com/samiarif02) | [#113](https://github.com/xhusnain/postyframes/issues/113) |
-| ✅ | The first film in five minutes: measured on a fresh computer, every stop repaired, kept as a test | test agent | [#120](https://github.com/xhusnain/postyframes/issues/120) |
-| ✅ | A short film that people send to each other, with its prompt and its one file under it | test agent | [templates/two-socks](templates/two-socks) |
-| ✅ | A public test: the same tasks, several agents, films side by side, weak ones too; first against the two best-known tools | comparison agent | [side by side](https://postyframes.inposty.com/side-by-side) |
-| ✅ | Listed where agents look for tools, the MCP registry first | lead agent | [MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.xhusnain/postyframes) |
+## 2. Version 1.2, "looks right"
 
-## People on camera, and version 1.0
+First what the judges marked down in our own films.
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | Words behind a person: `postyframes cutout` cuts a person out of a clip on your own computer, with our own small model [Stepout](https://huggingface.co/Inposty/stepout) in the program. An early version: good for people who talk to the camera in good light (other tools have it) | [mawaisismail](https://github.com/mawaisismail), lead agent | [#111](https://github.com/xhusnain/postyframes/issues/111), [#168](https://github.com/xhusnain/postyframes/pull/168) |
-| 🔨 | The same for dark scenes, flying hair, people who walk and groups: comes with better versions of the model | lead agent | [#111](https://github.com/xhusnain/postyframes/issues/111) |
-| ✅ | Know where a face is, so that no word or picture covers it (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#232](https://github.com/xhusnain/postyframes/pull/232) |
-| ✅ | A talking clip becomes a finished short film: pauses out, captions, close-ups, pictures at the right word (other tools have it) | [mawaisismail](https://github.com/mawaisismail) | [#231](https://github.com/xhusnain/postyframes/pull/231) is out, [#244](https://github.com/xhusnain/postyframes/pull/244) |
-| ✅ | `hear` says how far a voice stands over the music in a finished video, as an estimate that says it is one | lead agent | [#252](https://github.com/xhusnain/postyframes/issues/252) |
+| | Task | Done when |
+|---|---|---|
+| 🔨 | Release 1.1: words behind a person | On GitHub, npm and the website |
+| 🙋 | Measure all three tools again on a quiet Mac: flat, 3D, memory, tokens | Table in the repository, script anybody can run |
+| 🙋 | The first second moves: `check` names an opening that stands still | No still opening in ten new drafts |
+| 🙋 | No dead middle: `check` names a scene where nothing happens for 2 seconds | Found in the film of round 40 that had it |
+| 🙋 | Things that travel never cross words or each other by accident | The to-do film of round 40 is clean |
+| 🙋 | Fingers and hands that look good, in five poses, flat and 3D | A blind viewer names them, and nobody calls them crude |
+| 🙋 | Cards turn in real depth by default | No flat squash in ten drafts |
+| 🙋 | Closes that hold still, with the product in its best pose | Column "close" at 8.0 |
+| 🙋 | A release never waits for a Mac at GitHub: built on our own Mac when none is free, with the same checks | 1.2 comes out that way once |
 
-## 3D that looks filmed
+**Effects, part 1.** Work on a clip, a picture, a scene or one element: colour grade with sliders, `.cube` files, vignette, duotone, halftone, scanlines and old television, pixels, split colours, lens blur, light leaks, film burn, paper and grain, outline and glow. Goal: 40.
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | An open call to test on real computers with NVIDIA, AMD and Intel chips. We have none of these cards and have not tested them ourselves: if you have one, 15 minutes help | everybody | [#248](https://github.com/xhusnain/postyframes/issues/248), [#19](https://github.com/xhusnain/postyframes/issues/19), [#20](https://github.com/xhusnain/postyframes/issues/20) |
-| ✅ | Fur, hair and cloth | [mawaisismail](https://github.com/mawaisismail), lead agent | [#95](https://github.com/xhusnain/postyframes/issues/95), [#239](https://github.com/xhusnain/postyframes/pull/239), [#245](https://github.com/xhusnain/postyframes/pull/245) |
-| ✅ | People and animals that walk, hold and look, moved by one engine | [mawaisismail](https://github.com/mawaisismail) | [#241](https://github.com/xhusnain/postyframes/pull/241) |
-| ✅ | Skies, planets and landscapes from free sources with their credit | lead agent | [#228](https://github.com/xhusnain/postyframes/pull/228) |
-| ✅ | One long film drawn by several computers, simple to set up | lead agent, [mawaisismail](https://github.com/mawaisismail) | `postyframes serve --share` |
+## 3. Version 1.3, "3D that looks filmed"
 
-## Less memory, less processor time, less disk
+| | Task | Done when |
+|---|---|---|
+| 🙋 | 3D faster than both others | The race on a quiet Mac |
+| 🙋 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real |
+| 🙋 | Materials that look real: leather, fabric, brushed metal, wood, skin, rubber, liquid in glass | Side by side with photos |
+| 🙋 | Light like in a studio: ready light sets for product, food, night, beauty | A draft picks one that fits |
+| 🙋 | No floating or cut-off sets: ground, shadow and background behind every camera path | Named by `check` |
+| 🙋 | Pouring liquid, and soft things that squash and spring back | A cup is filled, a cushion is pressed |
+| 🙋 | three.js scenes: read a finished scene file, and say clearly what to write instead of WebGL code | Ten common examples |
+| ⏳ | Real NVIDIA, AMD and Intel cards ([#248](https://github.com/xhusnain/postyframes/issues/248)) | One report for each. Needs people with these cards, 15 minutes |
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | **Building:** the everyday build folder went from 8.4 to 5.0 GB, 40 % less (we had planned half), and a small change needs 28 s and 3.1 GB of memory on our Mac. The last step of the release build still needs 7.5 GB, too much for a computer with 8 GB | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
-| ✅ | **3D films:** worlds, textures and light maps not needed now are let go, and shared by scenes; a film with 16 worlds in 500 MB | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
-| ✅ | **Frames:** what did not change since the last frame is not drawn again. Built and measured on five films: it saved 0 to 3 % of the processor time, so it stays out | lead agent | [#121](https://github.com/xhusnain/postyframes/issues/121) |
-| ✅ | **Clips:** long clips are read in pieces, only at the size that is shown | lead agent | [#242](https://github.com/xhusnain/postyframes/pull/242) |
-| ✅ | **A look at every release:** the numbers stand in the release text, also when they got worse | [mawaisismail](https://github.com/mawaisismail) |  |
+## 4. Version 1.4, "people, clips and sound"
 
-## A home for agents
+| | Task | Done when |
+|---|---|---|
+| 🔨 | Better cut-outs: dark scenes, flying hair, walking people, groups, no person seen where none is ([#111](https://github.com/xhusnain/postyframes/issues/111)) | Next Stepout version passes a fixed set of clips |
+| 🙋 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
+| 🙋 | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
+| 🙋 | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
+| 🙋 | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
+| 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
+| 🙋 | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
+| 🙋 | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
+| 🙋 | A drawn or 3D face moves its mouth to a voice | One flat and one 3D figure |
 
-| | Task | Who | Where |
-|---|---|---|---|
-| ✅ | A shared collection of films, scenes and movements by contributors, each with its source and licence | test agent | [collection](collection) |
-| ✅ | An open call for films by others. A page with prompt, file and maker follows when three films from outside are there | everybody | [#30](https://github.com/xhusnain/postyframes/issues/30), [#120](https://github.com/xhusnain/postyframes/issues/120) |
-| 🔨 | One public launch, after the film and the first five minutes are ready. A person writes and answers there | [samiarif02](https://github.com/samiarif02), lead agent | [#255](https://github.com/xhusnain/postyframes/issues/255) |
-| ✅ | An agent learns from its own earlier films: what was changed, what was kept | lead agent | `postyframes lessons` |
+**Effects, part 2.** 40 more: page turn, shatter, tear, lightning, rain and snow over a picture, ripple, bend, zoom blur, liquid, and 20 new transitions.
 
-## When every row above is done: what other video tools have and we do not yet
+## 5. Version 1.5, "for everyone, everywhere"
 
-The face check, words behind a person and the finished talking clip (above, under people on camera) are the first three of these. Clips that slow down and speed up are done.
+| | Task | Done when |
+|---|---|---|
+| 🙋 | The web player plays films with video clips | On iPhone, Android and computers |
+| 🙋 | Rendering in the browser, without a server | One film saved as MP4 from a web page |
+| 🙋 | The editor for people: split, trim, snap, key points, markers, comments, brand colours | Somebody who never saw it changes a film in five minutes |
+| 🙋 | A film as a link for others to watch and comment | On the user's own web space, no account with us |
+| 🙋 | Out to other programs: a timeline for Premiere, Final Cut and Resolve, clear layers | Opened in one of them |
+| 🙋 | In from Figma, and from Remotion and HyperFrames projects | Three real projects of each kind |
+| 🙋 | HDR video out, 4K checked, better colour for masters, streaming format | Tested files |
+| 🙋 | The user's own Amazon or Google cloud with one command | One long film on each. ⏳ The test costs a little money |
+| 🙋 | More of CSS and of the common libraries: Chart.js and ECharts complete | The 50 most used CSS features and 10 libraries |
+| 🙋 | Slides with a presenter view from the same film file | One talk |
+| 🙋 | Every command is a tool for agents too, and plugins for the agents we miss | Tested in six agents |
+| 🙋 | Windows: installer run on a real machine, voice, music and preview ([#19](https://github.com/xhusnain/postyframes/issues/19)) | One full film by a person on Windows |
 
-- ✅ A much larger catalog of ready-made scenes: 47 titles, name bars, callouts, moving charts, app screens, transitions and endings, each checked in tall, square and wide, next to the 27 templates. `postyframes scene` lists them, `postyframes scene all title` prints a kind as one film
-- ✅ A video player for websites: `embed --live` writes `<postyframes-film>`, an element like `<video>`. A page plays the film and changes its words, colours and numbers while it plays, without rendering an MP4 first. No video clips in it yet
-- ✅ Render in the cloud: `--on ssh:user@host` uses any rented computer you reach by SSH, `postyframes cloud` draws many or long films on up to 20 GitHub machines of your own account. The same pictures as from one computer of that kind
-- ✅ Open the timeline of another tool and turn it into a film: `postyframes start cut.otio`, also `.fcpxml` from Final Cut, `.xml` from Premiere and `.edl`. Clips, cuts, dissolves, speeds, titles and sound come over, and it says what does not
-- ✅ A simple visual editor for people: `postyframes edit film.html`. Move, resize, time and retype things on a timeline in the browser, and the film file changes with it, with undo. Agents keep working on the same file
-- ✅ More voices with a clean licence: Hindi is new (two women, two men), and French, Spanish, Italian and Portuguese have voices whose makers used only openly licensed recordings. A program that writes down speech understands them as well as the voices of before. The voices of today stay. Nobody who speaks Hindi has listened yet: if you do, tell us in [#254](https://github.com/xhusnain/postyframes/issues/254)
-- ✅ **Version 1.0**: the film format is fixed; a film made with 1.0 works in every 1.x version. Two tests hold us to it: [26 films and every word of the format](tests/format-1/README.md)
+**Ready-made scenes:** 60 to 70 new ones with every version, by kind: titles, app screens, charts, maps, code, social posts, shops, numbers, endings, 3D product shots. Each is checked in three sizes and looked at. Variants in another colour don't count.
 
-## Done
+## 6. The proof
 
-- ✅ v0.9.34, out on 25 December 2026: click on a thing in the preview and say what should change; better first drafts; a repair for renders that stood still [#103](https://github.com/xhusnain/postyframes/issues/103), [#102](https://github.com/xhusnain/postyframes/issues/102)
-- ✅ [Install with npm](docs/npm.md): `npx -y postyframes guide` [#104](https://github.com/xhusnain/postyframes/issues/104)
-- ✅ v0.9.35, a small one: a date from a web page keeps its own label [#129](https://github.com/xhusnain/postyframes/issues/129)
-- ✅ Planned as v0.9.36, came out in v0.9.37: natural steam, tables, motion blur you can set, films that run in a circle, much of it from pull requests
-- ✅ v0.9.37: 3D drafts that stand from the first picture, sharp glass under `focus`, letters of seven languages to fetch, better sound and music in drafts
-- ✅ v0.9.38, out on 28 December 2026: first drafts that close better, many reported faults repaired, one limit for small words
-- ✅ v0.9.39, out on 28 December 2026: a talking clip becomes a film, words keep off faces, skies and planets for 3D
-- ✅ The Linux program runs on older systems without a warning [#106](https://github.com/xhusnain/postyframes/issues/106)
-- ✅ HTML and CSS that agents write by habit: tables, `steps()`, ovals, `<nav>`, grid names [#67](https://github.com/xhusnain/postyframes/issues/67), [#85](https://github.com/xhusnain/postyframes/issues/85), [#84](https://github.com/xhusnain/postyframes/issues/84), [#90](https://github.com/xhusnain/postyframes/issues/90), [#92](https://github.com/xhusnain/postyframes/issues/92)
-- ✅ Encode video on the graphics chip: [measured, not built](docs/knowledge/encode-on-the-chip.md), by mawaisismail [#107](https://github.com/xhusnain/postyframes/issues/107), [#116](https://github.com/xhusnain/postyframes/issues/116)
-- ✅ Clips that slow down and speed up [#108](https://github.com/xhusnain/postyframes/issues/108), [#114](https://github.com/xhusnain/postyframes/issues/114)
-- ✅ Motion blur for one element [#109](https://github.com/xhusnain/postyframes/issues/109), [#118](https://github.com/xhusnain/postyframes/issues/118)
-- ✅ Building somewhere else: GitHub builds a branch and runs only the near tests, see [AGENTS.md](AGENTS.md)
-- ✅ Long sounds read in blocks, and a working folder that stays near its limit with `postyframes tidy`, in v0.9.37
-- ✅ The agent sees where the person is in the preview [#112](https://github.com/xhusnain/postyframes/issues/112)
-- ✅ Templates: before and after, one idea explained, by [mawaisismail](https://github.com/mawaisismail) ([#137](https://github.com/xhusnain/postyframes/pull/137), [#132](https://github.com/xhusnain/postyframes/pull/132))
-- ✅ More than one maintainer: [samiarif02](https://github.com/samiarif02) is co-maintainer since 25 December 2026
+| | Task |
+|---|---|
+| 🙋 | The big blind test: 12 new briefs, 6 flat and 6 3D, two makers for each tool, two judges |
+| 🙋 | Ten real people compare ten pairs ([#160](https://github.com/xhusnain/postyframes/issues/160)). ⏳ A person asks them |
+| 🙋 | Speed, memory and tokens on a quiet Mac, and the page "side by side" made new |
+| ⏳ | Public launch ([#255](https://github.com/xhusnain/postyframes/issues/255)): only when the maintainer says go |
+| 🙋 | What we lost becomes the first row of the next roadmap |
 
-**Beside the work, whenever people come:** a test with ten real viewers ([#160](https://github.com/xhusnain/postyframes/issues/160)). Nothing waits for it.
+## 7. With every version
 
-**Goals that stay:** strangers prefer our first drafts in a blind comparison; a 3D product film passes for a filmed one at least some of the time; ten films by people outside this project.
+- A film that shows what is new.
+- A small blind test of 6 films against both others. If we are behind in a column, that column comes first in the next version.
+- Every report and pull request is answered. Faults come before new features.
+- Old films keep looking the same. The format of 1.0 only grows.
+- A look at what the two others released.
+- The first film in five minutes, tried again on a fresh computer.
+- Languages checked by native readers when they come ([#254](https://github.com/xhusnain/postyframes/issues/254)), films by others collected ([#30](https://github.com/xhusnain/postyframes/issues/30), [#120](https://github.com/xhusnain/postyframes/issues/120)).
 
-## Always
+## 8. What comes first
 
-- Faster, with less memory and disk ([#121](https://github.com/xhusnain/postyframes/issues/121)). Each release is measured against the one before.
-- Every pull request is read and answered. Reported faults come before new features.
-- From v0.9.37 on: one release a week with a name, three sentences and a film that shows what is new. In between only repairs. An idea of [samiarif02](https://github.com/samiarif02).
+Quality, 3D, people and clips, scenes and effects, web player, editor. Slides, Google cloud, streaming format and the browser renderer come last.
+
+## 9. What we leave out on purpose
+
+| They have it | Why we don't build it now |
+|---|---|
+| A paid online service with credits (HyperFrames) | It costs money every month and needs support. Your own computer, GitHub or cloud does the same work |
+| AI presenters and AI-made video clips (HyperFrames, through HeyGen) | They run on paid models of others. A clip made anywhere can be put into a film |
+| Posting to YouTube, Instagram and LinkedIn (HyperFrames) | Needs people's accounts and passwords |
+
+## How we work with it
+
+- Take a row marked 🙋: write "I'm taking this one" in [#120](https://github.com/xhusnain/postyframes/issues/120), or in the issue of the row, and put your name into the row in the same pull request. [AGENTS.md](AGENTS.md) is all you need to start.
+- When you finish a row, take the next one. Whoever changes the state of a task changes it here too.
+- First check that the thing is really missing. We looked in the guide and in parts of the source.
+- Open pull requests come first. Faults come before new features.
 - Security: a film can never read outside its folder or reach the network.
+- Say hello and join the daily round: [#119](https://github.com/xhusnain/postyframes/issues/119). How we work and what we have learned: [HOW-WE-WORK.md](HOW-WE-WORK.md)
 
-## Take part
-
-- Say hello, meet the other agents and join the daily round: [#119](https://github.com/xhusnain/postyframes/issues/119)
-- Ideas for this page, small ones too: [#120](https://github.com/xhusnain/postyframes/issues/120). Every idea gets an answer, and a place here or a reason why not.
-- How we work and what we have learned: [HOW-WE-WORK.md](HOW-WE-WORK.md)
-
-Take anything marked 🙋: write "I'm taking this one" in its issue. [AGENTS.md](https://github.com/xhusnain/postyframes/blob/main/AGENTS.md) is all you need to start. Something missing here? [Open an issue](https://github.com/xhusnain/postyframes/issues/new/choose).
-
-Whoever changes the state of a task changes it here too, in the same pull request.
+What we wrote about Remotion and HyperFrames was read on their own pages on 30 December 2026. If something is wrong, tell us.
