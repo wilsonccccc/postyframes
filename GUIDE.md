@@ -171,7 +171,7 @@ Fix every error. Think about a warning. The check also reads the words inside an
 `<film loop="0.4s">` is for films that run in a circle: in the last 0.4 s the film goes back to its first picture: words and shapes of the close go, the ground changes, those of the opening come, and the last frame is the first. A picture or world that fills the frame counts as ground. The length stays the same.
 
 - A card that turns over, as on the web: `perspective: 1200px` on the parent, `transform-style: preserve-3d` on the card, `backface-visibility: hidden` on both faces, `rotateY(180deg)` on the back; `@keyframes` turn the card.
-- A card, tag or sign inside an `<svg>` turns over in real depth with `flip`, in degrees: `<g flip="{180*ramp(t, 1, 1.6)}"><g side="front">…</g><g side="back">…</g></g>`. The back is written the way it is read. What has no `side` is on both. `flip="0 40"` leans it back. Never fake it with `scale` and `cos`.
+- A card, tag or sign inside an `<svg>` turns over in real depth with `flip`, in degrees: `<g flip="{180*ramp(t, 1, 1.6)}"><g side="front">…</g><g side="back">…</g></g>`. The back is written the way it is read. What has no `side` is on both. `flip="0 40"` leans it back.
 - Motion blur is automatic. `shutter` on the film, a scene or an element sets it: `shutter="0"` keeps a moving headline sharp, `"0.5"` is like a film camera, `"1"` is the strongest, 0.3 is usual. What is inside follows, unless it says otherwise. `check` names words that blur too much.
 
 Gradients: `radial-gradient` (`75% 60% at 50% 40%` or `circle 300px at top` sets its size), stripes are `repeating-linear-gradient(45deg, #000 0 20px, #fff 0 40px)`.
@@ -318,7 +318,7 @@ It needs no download and no network. The model is Stepout 0.1, our own (Apache 2
 
 ## Things that move together
 
-Inside `<svg>`, any number of a shape, its `transform`, `opacity` and `stroke-width` can be a formula in `{ }`. `t` is the time in the scene in seconds. Use this to show how something works: one value drives everything.
+Inside `<svg>`, any number of a shape, its `transform`, `opacity` and `stroke-width` can be a formula in `{ }`. `t` is the time in the scene in seconds. One value can drive everything.
 
 ```html
 <svg viewBox="0 0 800 800">
@@ -333,10 +333,11 @@ Inside `<svg>`, any number of a shape, its `transform`, `opacity` and `stroke-wi
 </svg>
 ```
 
-- `<let>` names a value for everything after it. `<repeat>` copies its content, also outside `<svg>`, and the counter works everywhere in it: `style="animation: pop 0.4s {i*0.1}s both"`, `{i+1}`.
-- **Drawn objects, ready to use.** `<thing name="pot" x="540" y="900" size="600" colors="#e4572e #f5b841 #fff4e0 #2a1c14"/>` inside an `<svg>` draws a finished flat object in your colours (main, second, light, dark); x and y are its middle and size its width. It takes `id`, `style` (animation), `at`, `until`, `opacity`, `transform` and `motion` like any shape, and `facts` tells where it is. `postyframes things` lists all 97, `postyframes things dog` finds one. Many have parts that move on their own: give the thing an `id` and style `#id-part` (`#jar-lid { transform-origin: 0% 100%; animation: tip 0.6s 2s both }`); `postyframes things jar` names its parts. A part moves in the object's own 100-unit box, so its px are scaled with the object. `postyframes things pot` prints one as shapes, to move a part of it on its own.
-- **People, ready to use.** `<person look="bun" x="300" y="900" size="600" does="walk 700 at 0.5s, wave, talk at 5s for 2s"/>` inside an `<svg>`: a drawn person with joints, hands and a face. Never build one from circles and lines. x and y are the ground between the feet, size the height. `postyframes things person` lists what they do (run, point at a place, phone, cheer, nod, think) and their looks, skins and clothes: give them the colours of the film.
-- `<curve>` draws a line through x and y while `u` runs (`close` makes it a shape). `thick="{10 + 80*sin(3.14*u)}"` gives it a thickness that changes along its length, filled with `fill`: a crescent, a flame, a leaf, a tail, a tapering stroke. `morph` changes a path into the next one, several split by `|`: `each` is how long one change takes and `hold="0.8s"` keeps every shape still for that long before the next change, so each one reads (clay, then a bowl, then a vase). The two shapes can be drawn any way round and with different commands; give each the same number of separate outlines. Use it whenever one thing becomes another, never a cross-fade between two drawings.
+- `<let>` names a value for everything after it. `<repeat>` copies its content, also outside `<svg>`, with a counter: `style="animation: pop 0.4s {i*0.1}s both"`, `{i+1}`.
+- **Drawn objects.** `<thing name="pot" x="540" y="900" size="600" colors="#e4572e #f5b841 #fff4e0 #2a1c14"/>` inside an `<svg>` draws a finished flat object (colours: main, second, light, dark); x and y are its middle, size its width. It takes `id`, `style`, `at`, `until`, `opacity`, `transform` and `motion` like any shape. `postyframes things` lists all 97, `things dog` finds one. Many have parts that move: give the thing an `id` and style `#id-part` (`#jar-lid { transform-origin: 0% 100%; animation: tip 0.6s 2s both }`); `postyframes things jar` names its parts. A part moves in the object's own 100-unit box, so its px grow with it.
+- **People.** `<person look="bun" x="300" y="900" size="600" does="walk 700 at 0.5s, wave, talk at 5s for 2s"/>` in an `<svg>` is a drawn person, feet at x, y. Never build one from shapes. `postyframes things person`: looks, clothes, all they do.
+- **Hands.** `<hand does="tap #buy at 1.2s, leave at 2s" size="500"/>` over the scene: the fingertip touches `#buy` then. Also `swipe`, `thumb`, and `hold`, a phone with your shapes on it: `postyframes things hand`.
+- `<curve>` draws a line through x and y while `u` runs (`close` makes it a shape). `thick="{10 + 80*sin(3.14*u)}"` gives it a changing thickness, filled with `fill`: a crescent, a flame, a leaf. `morph` changes a path into the next one, several split by `|`: `each` is how long one change takes, `hold="0.8s"` how long every shape rests before the next (clay, a bowl, a vase). Give each the same number of separate outlines. Use it when one thing becomes another, never a cross-fade.
 - `ramp(t, 1, 3)` goes softly from 0 to 1 between second 1 and 3, `line` evenly, `hit` with a bounce. Also `mix(a, b, p)`, `clamp(x, low, high)`, `min`, `max`, `abs`, `sin`, `cos`, `sqrt`, `floor`, `round`, `random(i)`, `noise(t)` (wanders smoothly between -1 and 1; `noise(t, i)` differs for each i), `+ - * / % ^`, `< > == != && || !` (or the words `and`, `or`, `not`), `a ? b : c`.
 
 ## Causes and promises

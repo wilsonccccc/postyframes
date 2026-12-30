@@ -171,6 +171,25 @@ fn spot(s: &Scene, i: usize, t: f64) -> Point {
     n.parents.iter().chain([&i]).fold(Affine::IDENTITY, |m, p| m * carried(&s.nodes[*p], t) * pose(&s.nodes[*p].look(t), &s.nodes[*p].moves, t, area(&s.nodes[*p], t)).at) * area(n, t).center()
 }
 
+pub fn node_rect(nodes: &[Node], i: usize, t: f64) -> Rect {
+    let n = &nodes[i];
+    n.parents.iter().chain([&i]).fold(Affine::IDENTITY, |m, p| m * carried(&nodes[*p], t) * pose(&nodes[*p].look(t), &nodes[*p].moves, t, area(&nodes[*p], t)).at).transform_rect_bbox(area(n, t))
+}
+
+pub fn piece_place(nodes: &[Node], node: usize, piece: usize, t: f64) -> Option<Affine> {
+    let n = &nodes[node];
+    let Kind::Drawing(d) = &n.kind else { return None };
+    let slots = d.slots(t - n.since);
+    let now = Now { t, u: 0.0, slots: &slots };
+    let base = n.parents.iter().chain([&node]).fold(Affine::IDENTITY, |m, p| m * carried(&nodes[*p], t) * pose(&nodes[*p].look(t), &nodes[*p].moves, t, area(&nodes[*p], t)).at) * d.place(area(n, t), &n.look(t));
+    let place = d.pieces[piece].groups.iter().fold(base, |m, g| {
+        let g = &d.groups[*g];
+        let at = g.live.as_ref().and_then(|l| l.at(&now).get("transform").and_then(|v| crate::vector::transform(v).ok())).unwrap_or(g.place);
+        m * at * pose(g.look(t), &g.moves, t, g.area).at
+    });
+    (place.determinant().abs() > 1e-9).then_some(place)
+}
+
 pub fn part_rect(nodes: &[Node], node_i: usize, a: usize, b: usize, t: f64) -> Option<Rect> {
     let n = &nodes[node_i];
     let m = n.parents.iter().chain([&node_i]).fold(Affine::IDENTITY, |m, p| {

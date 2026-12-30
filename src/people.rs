@@ -94,6 +94,7 @@ pub struct Person {
     trips: Vec<Trip>,
     acts: Vec<Act>,
     turns: Vec<(f64, f64)>,
+    pub deeds: Vec<(String, f64)>,
 }
 
 pub struct Part {
@@ -380,7 +381,7 @@ impl Person {
                     let own = Point::new((to.x - self.foot.x) / self.unit * side - self.spot(t) * side, (to.y - self.foot.y) / self.unit);
                     let from = hip + Vec2::new(0.37 * view, -1.8);
                     let v = own - from;
-                    arms[1] = blend(arms[1], Arm { up: v.x.atan2(v.y).to_degrees() - 2.0, bend: 4.0, hand: POINT }, k);
+                    arms[1] = blend(arms[1], Arm { up: v.x.atan2(v.y).to_degrees() - 5.0, bend: 10.0, hand: POINT }, k);
                     lean += 2.0 * calm;
                     head += 3.0 * calm;
                 }
@@ -740,15 +741,22 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
     let (mut trips, mut acts, mut turns): (Vec<Trip>, Vec<Act>, Vec<(f64, f64)>) = (vec![], vec![], vec![]);
     let (mut spot, mut free, mut open) = (0.0, 0.0_f64, None::<usize>);
     let does = get("does").unwrap_or("stand".into());
+    let mut deeds: Vec<(String, f64)> = vec![];
     for Said { deed, name, rest, late, long } in said(&does)? {
         let start = late.map(&mut *when).transpose()?.unwrap_or(free);
         let numbers = |n: usize, how: &str| {
-            let v: Vec<f64> = rest.iter().filter_map(|w| w.trim_end_matches("px").parse().ok()).collect();
+            let v: Vec<f64> = rest.iter().filter_map(|w| number(w, name).ok()).collect();
             if v.len() == n && rest.len() == n { Ok(v) } else { Err(format!("\"{deed}\" can't be read. {how}")) }
         };
         if !DEEDS.contains(&name) {
             let near = crate::known::closest(name, &DEEDS).map_or(String::new(), |k| format!(" Did you mean {k}?"));
             return Err(format!("does=\"{deed}\": a person can't {name}.{near} There are: {}. More than one goes with commas: does=\"walk 600 at 0.5s, wave at 3s\"", DEEDS.join(", ")));
+        }
+        if let Some((before, _)) = deeds.last().filter(|b| start < b.1 - 1e-6 && name != "nod") {
+            return Err(format!("\"{deed}\" starts at {start:.2}s, before \"{before}\" which is written before it. Write them in the order they happen"));
+        }
+        if name != "nod" {
+            deeds.push((deed.to_string(), start));
         }
         if matches!(name, "walk" | "run") {
             let to = (numbers(1, &format!("Write `{name} 600`: the x where they stop"))?[0] - foot.x) / unit;
@@ -761,6 +769,9 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
             }
             let (stride, beat, least) = if run { (4.0, 0.34, 0.2) } else { (2.6, 0.5, 0.29) };
             let mut steps = (far / stride).round().max(1.0);
+            if steps > 200.0 {
+                return Err(format!("\"{deed}\" is a way of more than 200 steps for somebody {size:.0} high. Check the x and the size"));
+            }
             if let Some(l) = long {
                 steps = steps.max((l / if run { 0.42 } else { 0.64 } - 1.0).round().min(60.0));
                 if l / (steps + 1.0) < least {
@@ -769,7 +780,11 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
                 }
             }
             let time = long.unwrap_or((steps + 1.0) * beat);
-            turns.push((start, (to - spot).signum()));
+            let way = (to - spot).signum();
+            if let Some(a) = open.map(|a| &mut acts[a]).filter(|a: &&mut Act| matches!(a.deed, Deed::Point(p) if ((p.x - foot.x) / unit - to) * way < 0.0)) {
+                a.end = a.end.min(start + RAMP);
+            }
+            turns.push((start, way));
             trips.push(Trip { start, time, from: spot, to, steps: steps as usize, run });
             (spot, free) = (to, start + time);
             continue;
@@ -778,7 +793,14 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
             "wave" => (Deed::Wave, Some(2.0)),
             "point" => {
                 let p = numbers(2, "Write `point 800 420`: the x and y they point at")?;
-                turns.push((start, if p[0] >= foot.x + spot * unit { 1.0 } else { -1.0 }));
+                if let Some(w) = trips.last().filter(|w: &&Trip| start < w.end()) {
+                    let now = foot.x + (w.from + w.side() * w.travelled(w.phase(long.map_or(w.end(), |l| w.end().min(start + l))))) * unit;
+                    if (p[0] - now) * w.side() < 0.0 {
+                        return Err(format!("\"{deed}\": they pass that place on their way and it lies behind them before they stop at {:.2}s. Point then, or at something further on", w.end()));
+                    }
+                } else {
+                    turns.push((start, if p[0] >= foot.x + spot * unit { 1.0 } else { -1.0 }));
+                }
                 (Deed::Point(Point::new(p[0], p[1])), None)
             }
             "phone" => (Deed::Phone, None),
@@ -814,9 +836,8 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
     }
     turns.dedup_by(|b, a| a.1 == b.1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    Ok(Person { id, foot, unit, look, short, apron: get("apron").is_some(), colors, trips, acts, turns })
+    Ok(Person { id, foot, unit, look, short, apron: get("apron").is_some(), colors, trips, acts, turns, deeds })
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -831,6 +852,19 @@ mod tests {
             _ => None,
         }, &mut |w| crate::style::seconds(w))
         .unwrap()
+    }
+
+    #[test]
+    fn who_walks_one_way_never_looks_the_other() {
+        for does in ["walk 1500 at 0s, point 1600 300 at 1s", "point 700 300, walk 1500 at 1s", "point 1500 200 at 0.5s, walk 600 at 2s", "point -300 200 at 0.5s, walk 900 at 2s", "walk 900 at 0.5s, stand, point 100 200"] {
+            let p = who(does);
+            for k in 0..900 {
+                let t = k as f64 / 60.0;
+                if let Some(w) = p.trips.iter().find(|w| t > w.start && t < w.end()) {
+                    assert_eq!(p.side(t), w.side(), "{does} at {t:.2}");
+                }
+            }
+        }
     }
 
     fn joints(p: &Person, t: f64) -> Vec<Point> {

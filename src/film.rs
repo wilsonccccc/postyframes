@@ -2328,7 +2328,7 @@ impl Loader<'_> {
             self.fail("attribute", place, m);
             None
         });
-        let mut out = Drawing { view, pieces: vec![], groups: vec![], shades: vec![], stagger: stagger.unwrap_or(0.0), lets: vec![], ids: vec![], named: vec![], parts: vec![], letters: vec![], photo: false, lives: vec![] };
+        let mut out = Drawing { view, pieces: vec![], groups: vec![], shades: vec![], stagger: stagger.unwrap_or(0.0), lets: vec![], ids: vec![], named: vec![], parts: vec![], letters: vec![], photo: false, lives: vec![], deeds: vec![] };
         self.names.clear();
         let mut root = style.clone();
         root.pen = style.pen;
@@ -2525,20 +2525,24 @@ impl Loader<'_> {
             }
             self.names = outer;
         } else if tag == "person" {
-            let said = self.said.clone();
-            let mut when = |w: &str| style::timed(w).or_else(|| sound::find(&said, w)).ok_or(if said.is_empty() { format!("\"{w}\" is not a time like 1.2s, and this scene has no <voice> that says it") } else { format!("\"{w}\" is not a time like 1.2s, and the voice in this scene never says it") });
-            match crate::people::read(&|k| own.get(k).cloned(), &mut when) {
+            match crate::people::read(&|k| own.get(k).cloned(), &mut |w| self.moment(w)) {
                 Ok(p) => {
+                    out.deeds.extend(p.deeds.iter().cloned());
                     let who = Arc::new(p);
                     if let Some(id) = own.get("id") {
                         out.ids.push((format!("#{id}"), out.pieces.len()));
                     }
-                    for (i, x) in who.parts(0.0).into_iter().enumerate() {
-                        let ink = |c: Option<Color>| c.map_or(Ink::None, Ink::Own);
-                        out.pieces.push(Piece { path: x.path, fill: ink(x.fill), stroke: ink(x.stroke), width: x.width, round: true, opacity: (x.opacity, x.opacity), groups: chain.clone(), level: None, live: Some(Box::new(vector::Alive::Person(who.clone(), i))), pen: None, word: None, dash: vec![], even: false, inks: None, slide: None, under: false });
-                    }
+                    parts(out, who.parts(0.0), &chain, &|i| Some(vector::Alive::Person(who.clone(), i)));
                 }
                 Err(m) => self.fail("svg", place, format!("<person>: {m}")),
+            }
+        } else if tag == "hand" {
+            match crate::hands::read(&|k| own.get(k).cloned(), &mut |w| self.moment(w), out.view) {
+                Ok(h) => {
+                    out.deeds.extend(h.stops.iter().map(|s| (s.deed.clone(), s.at)));
+                    self.hand(e, Arc::new(h), (&style, &a), &chain, out, place)
+                }
+                Err(m) => self.fail("svg", place, format!("<hand>: {m}")),
             }
         } else {
             let hard = own.get("data-pf-css").map_or("", String::as_str);
@@ -2640,6 +2644,97 @@ impl Loader<'_> {
             {
                 o.1 = style::Len::Px(y - area.y0);
             }
+        }
+    }
+
+    fn moment(&self, w: &str) -> Result<f64, String> {
+        style::timed(w).or_else(|| sound::find(&self.said, w)).ok_or(format!("\"{w}\" is not a time like 1.2s, and {}", if self.said.is_empty() { "this scene has no <voice> that says it" } else { "the voice in this scene never says it" }))
+    }
+
+    fn hand(&mut self, e: ElementRef, h: Arc<crate::hands::Hand>, (style, a): (&Style, &Attrs), chain: &[usize], out: &mut Drawing, place: &str) {
+        use crate::hands::Kind as Does;
+        if h.kind != Does::Hold && e.child_elements().next().is_some() {
+            self.fail("svg", place, "only a hand that holds a phone, does=\"hold at 1s\", has shapes inside: they are what the phone shows. Close this <hand> at once and write the shapes after it");
+        }
+        if h.kind == Does::Tap {
+            parts(out, h.tapping(0.0), chain, &|i| Some(vector::Alive::Hand(h.clone(), i)));
+            return;
+        }
+        let mut own = Style::root(self.w);
+        own.color = style.color;
+        let group = |name: &str, place: Affine, live: Option<Live>, clip: Option<vello_cpu::kurbo::BezPath>| Group { style: own.clone(), moves: vec![], place, area: Rect::ZERO, live, name: name.into(), clip, cuts: vec![], on: None, twin: None, looks: vec![], join: None, flip: None, side: None, mist: None };
+        let live = Live::read(&Attrs::from([("transform".to_string(), h.moves())]), &["transform"], &self.names).unwrap_or_else(|m| {
+            self.fail("formula", place, m);
+            None
+        });
+        let mut chain = chain.to_vec();
+        chain.push(out.groups.len());
+        out.groups.push(group("hand", Affine::IDENTITY, live, None));
+        if h.kind == Does::Thumb {
+            parts(out, h.thumb(), &chain, &|_| None);
+            return;
+        }
+        parts(out, h.behind(), &chain, &|_| None);
+        let mut inner = chain.clone();
+        inner.push(out.groups.len());
+        let (w, tall) = crate::hands::SCREEN;
+        out.groups.push(group("screen", h.screen(), None, Some(vello_cpu::kurbo::Shape::to_path(&vello_cpu::kurbo::RoundedRect::new(0.0, 0.0, w, tall, 42.0), 0.1))));
+        let names = self.names.clone();
+        for c in e.child_elements().filter(|c| !matches!(c.value().name(), "title" | "desc" | "style" | "defs" | "symbol" | "clippath" | "clipPath" | "moves") && c.value().name() != crate::marks::TAG) {
+            if c.value().name() == "let" {
+                self.known(c, out, place);
+                continue;
+            }
+            self.pieces(c, style, a, &inner, out, place);
+        }
+        self.names = names;
+        parts(out, h.before(), &chain, &|_| None);
+    }
+
+    fn aim(&mut self, scene: &str) {
+        let mut done: Vec<(usize, *const crate::hands::Hand, Arc<crate::hands::Hand>)> = vec![];
+        let mut bad: Vec<String> = vec![];
+        for (i, n) in self.nodes.iter().enumerate() {
+            let Kind::Drawing(d) = &n.kind else { continue };
+            for (k, x) in d.pieces.iter().enumerate() {
+                let Some(vector::Alive::Hand(h, 0)) = x.live.as_deref() else { continue };
+                let made = h.aimed(&mut |name, t| {
+                    let whole = self.named.iter().find(|n| n.0 == name).map(|n| crate::draw::node_rect(&self.nodes, n.1, t));
+                    let part = || self.nodes.iter().enumerate().find_map(|(i, n)| {
+                        let Kind::Drawing(d) = &n.kind else { return None };
+                        let p = d.parts.iter().find(|p| p.0 == name)?;
+                        Some(crate::draw::part_rect(&self.nodes, i, p.1, p.2, t).ok_or(format!("{name} has no size at {t:.2} s, so the finger can't touch it then")))
+                    });
+                    let r = whole.map(Ok).or_else(part).ok_or_else(|| {
+                        let known: Vec<&str> = self.named.iter().filter(|n| n.1 > 0 && n.0.starts_with('#')).map(|n| n.0.as_str()).chain(self.nodes.iter().filter_map(|n| if let Kind::Drawing(d) = &n.kind { Some(d.parts.iter().filter(|p| p.0.starts_with('#')).map(|p| p.0.as_str())) } else { None }).flatten()).collect();
+                        format!("\"{name}\" is not in this scene{}", if known.is_empty() { String::new() } else { format!(". There are: {}", known.join(", ")) })
+                    })??;
+                    Ok(crate::draw::piece_place(&self.nodes, i, k, t).ok_or("the drawing with the hand has no size")?.inverse() * r.center())
+                }, &|from, way| {
+                    let Some(m) = crate::draw::piece_place(&self.nodes, i, k, 0.0) else { return 0.0 };
+                    let (a, d) = (m * from, m * (from + way) - m * from);
+                    let out = |x: f64, d: f64, most: f64| if d > 1e-6 { (most - x) / d } else if d < -1e-6 { -x / d } else { f64::INFINITY };
+                    out(a.x, d.x, self.w).min(out(a.y, d.y, self.h)).max(0.0)
+                });
+                match made {
+                    Ok(h2) => done.push((i, Arc::as_ptr(h), Arc::new(h2))),
+                    Err(m) => bad.push(m),
+                }
+            }
+        }
+        for (i, old, new) in done {
+            let Kind::Drawing(d) = &mut self.nodes[i].kind else { continue };
+            for x in &mut d.pieces {
+                if let Some(vector::Alive::Hand(h, k)) = x.live.as_deref_mut()
+                    && Arc::as_ptr(h) == old
+                {
+                    *h = new.clone();
+                    x.path = new.path(0.0, *k);
+                }
+            }
+        }
+        for m in bad {
+            self.fail("svg", scene, format!("<hand>: {m}"));
         }
     }
 
@@ -5009,6 +5104,13 @@ pub fn read(src: &str, path: &Path) -> Result<(Film, Vec<Problem>), String> {
     Ok((film, wrong))
 }
 
+fn parts(out: &mut Drawing, all: Vec<crate::people::Part>, chain: &[usize], live: &dyn Fn(usize) -> Option<vector::Alive>) {
+    let ink = |c: Option<Color>| c.map_or(Ink::None, Ink::Own);
+    for (i, x) in all.into_iter().enumerate() {
+        out.pieces.push(Piece { path: x.path, fill: ink(x.fill), stroke: ink(x.stroke), width: x.width, round: true, opacity: (x.opacity, x.opacity), groups: chain.to_vec(), level: None, live: live(i).map(Box::new), pen: None, word: None, dash: vec![], even: false, inks: None, slide: None, under: false });
+    }
+}
+
 fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, String)>) -> Result<(Film, Vec<Problem>), String> {
     sound::KEPT.with_borrow_mut(|k| k.clear());
     let heard: formula::Heard = Default::default();
@@ -5369,6 +5471,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
             Ok(told) => l.told(scenes.len(), &name, told),
             Err(m) => l.fail("physics", &name, m),
         }
+        l.aim(&name);
         let (drift, mut looks) = l.camera(e, &name, dur);
         looks.extend(goes);
         looks.sort_by(|a, b| a.at.total_cmp(&b.at));

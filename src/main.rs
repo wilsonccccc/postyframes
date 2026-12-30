@@ -81,6 +81,7 @@ mod fetch;
 mod fonts;
 mod parts;
 mod people;
+mod hands;
 mod outline;
 mod over;
 mod physics;
@@ -1497,6 +1498,10 @@ fn run() -> Result<bool, String> {
             println!("<thing name=\"{name}\" x=\"540\" y=\"900\" size=\"600\" colors=\"#main #second #light #dark\"/> inside an <svg>. x and y are its middle, size its width and height.\nIt takes id, style (animation), at, until, opacity, transform and motion.{}\nTo change its drawing, paste its shapes instead (a 100 by 100 box; a line \"- name\" starts a part):\n{}", { let p = things::parts(body); if p.is_empty() { String::new() } else { format!("\nParts you can move on their own (give the thing an id, then style #id-part in CSS; they move in the object's 100-unit box): {}. Example: #jar-lid {{ transform-origin: 20% 50%; animation: tip 0.6s 2s both }}", p.join(", ")) } }, things::coloured(body, "#main #second #light #dark"));
             return Ok(true);
         }
+        if asked.iter().any(|w| ["hand", "hands", "finger", "fingers", "thumb"].contains(&w.to_lowercase().as_str())) {
+            println!("{}", hands::told());
+            return Ok(true);
+        }
         if asked.iter().any(|w| people::meant(w)) {
             println!("{}", people::told());
             return Ok(true);
@@ -1670,7 +1675,7 @@ fn run() -> Result<bool, String> {
             "svg": {"shapes": ["path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "curve", "text", "g", "use"], "defs": ["linearGradient", "radialGradient", "clipPath"], "formulas": "of t, seconds: r=\"{40 + 9*sin(t*3)}\"", "morph": "d=\"…\" morph=\"… | …\" each=\"1.5s\""},
             "mark": "point at words: schema mark",
             "world": "3D: <world light=\"day\"><set name=\"meadow\"/><thing name=\"tent\" id=\"tent\"/><shot on=\"tent\"/></world>. Read postyframes schema 3d first (tool: part 3d)", "script": "<script>emit(html)</script>; <draw js=\"f\"/> in <svg> draws f(t, frame); d3, gsap: guide js", "parts": parts::NAMES, "things": {"use": "<thing name=\"pot\" x y size=\"600\" colors=\"main second light dark\"/> in <svg>; x, y: middle", "count": things::all().len(), "find": "postyframes things <word>"},
-            "person": "<person x=\"300\" y=\"900\" size=\"600\" does=\"walk 700 at 1s, wave\"/> in <svg>: things person", "more: postyframes …": {"parts": "parts", "scenes": "scene", "examples": "style", "sound": "hear film.html", "rules": "guide", "source, languages": "guide data"}
+            "person": "<person>, <hand> in <svg>: things person", "more: postyframes …": {"parts": "parts", "scenes": "scene", "examples": "style", "sound": "hear film.html", "rules": "guide", "source, languages": "guide data"}
         });
         println!("{schema}");
         return Ok(true);

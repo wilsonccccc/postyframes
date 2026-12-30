@@ -73,6 +73,7 @@ mod moves;
 mod note;
 mod parts;
 mod people;
+mod hands;
 mod outline;
 mod over;
 mod physics;

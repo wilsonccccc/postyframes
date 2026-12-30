@@ -218,6 +218,11 @@ fn ground(film: &Film, o: Word, op: &Op, full: Rect) -> bool {
     stands && [(r.x0, r.y0), (r.x1, r.y0), (r.x0, r.y1), (r.x1, r.y1), (r.center().x, r.center().y)].iter().all(|c| holds(op, Point::new(c.0, c.1)))
 }
 
+fn touches(film: &Film, o: Word, t: f64) -> bool {
+    let (Kind::Drawing(d), Some(p)) = (&film.scenes[o.0].nodes[o.1].kind, o.2) else { return false };
+    matches!(d.pieces[p].live.as_deref(), Some(crate::vector::Alive::Hand(h, _)) if h.touches(t - film.scenes[o.0].start))
+}
+
 fn plate(film: &Film, word: Word, o: Word) -> bool {
     let (Kind::Drawing(d), Some(w), Some(p)) = (&film.scenes[o.0].nodes[o.1].kind, word.2, o.2) else { return false };
     (word.0, word.1) == (o.0, o.1) && d.pieces[p].live.is_none() && d.pieces[p].groups == d.pieces[w].groups
@@ -298,13 +303,15 @@ fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTree
         let ups = &film.scenes[word.0].nodes[word.1].parents;
         let near = near(&s.ops, &sizes, &own, r);
         let whose: Vec<Owner> = near.ops.iter().map(|(i, _)| if own.contains(i) { None } else { owners[*i] }).collect();
-        let thing = |k: usize| whose[k].filter(|o| !(near.ops[k].0 < own.start && ground(film, *o, &near.ops[k].1, full)) && o.1 != 0 && !(o.0 == word.0 && (ups.contains(&o.1) || word.2.is_none() && o.1 == word.1)) && !plate(film, word, *o) && !matches!(film.scenes[o.0].nodes[o.1].kind, Kind::Text(_)) && !matches!(*near.ops[k].1, Op::Draw(Shape2::Glyphs(_), ..)) && !(matches!(&film.scenes[o.0].nodes[o.1].kind, Kind::Drawing(d) if o.2.is_some_and(|p| d.pieces[p].word.is_some()))));
+        let taps = whose.iter().flatten().any(|o| touches(film, *o, t));
+        let thing = |k: usize| whose[k].filter(|o| !(taps && touches(film, *o, t)) && !(near.ops[k].0 < own.start && ground(film, *o, &near.ops[k].1, full)) && o.1 != 0 && !(o.0 == word.0 && (ups.contains(&o.1) || word.2.is_none() && o.1 == word.1)) && !plate(film, word, *o) && !matches!(film.scenes[o.0].nodes[o.1].kind, Kind::Text(_)) && !matches!(*near.ops[k].1, Op::Draw(Shape2::Glyphs(_), ..)) && !(matches!(&film.scenes[o.0].nodes[o.1].kind, Kind::Drawing(d) if o.2.is_some_and(|p| d.pieces[p].word.is_some()))));
         let clean = Sample { t, word, lost: 0.0, blind: near.unsure, front: 0.0, hidden: 0.0, line: 0.0, by: vec![] };
         if near.unsure || !(0..near.ops.len()).any(|k| thing(k).is_some()) {
             out.push(clean);
             continue;
         }
         let mut key = near.ops.iter().fold(0u64, |h, (_, o)| h.rotate_left(9) ^ o.look(true).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        key ^= u64::from(taps);
         key ^= r.x0.to_bits().rotate_left(3) ^ r.y0.to_bits().rotate_left(17) ^ r.x1.to_bits().rotate_left(31);
         if let Some(k) = last.get(&word).filter(|k| k.key == key) {
             out.push(Sample { t, ..k.sample.clone() });
@@ -425,6 +432,10 @@ fn drawn(film: &Film, r: &[&Sample]) -> bool {
     line < 0.5 && makers(r).first().is_some_and(|b| matches!(film.scenes[b.0.0].nodes[b.0.1].kind, Kind::Drawing(_)))
 }
 
+fn handed(film: &Film, r: &[&Sample]) -> bool {
+    makers(r).first().is_some_and(|b| matches!((&film.scenes[b.0.0].nodes[b.0.1].kind, b.0.2), (Kind::Drawing(d), Some(p)) if matches!(d.pieces[p].live.as_deref(), Some(crate::vector::Alive::Hand(..)))))
+}
+
 fn lands(film: &Film, r: &[&Sample]) -> Option<bool> {
     let w = r[0].word;
     let nodes = &film.scenes[w.0].nodes;
@@ -479,7 +490,7 @@ fn events(film: &Film, list: &[&Sample], pace: f64) -> Vec<Event> {
         let little = most < 0.045 && (most < 0.03 || long < 0.4 || whole);
         let joined = name_and_joined(film, &r);
         let settles = joined && b.t > gone - 0.1 && long >= 0.5 && b.lost > most * 0.8 && !swallowed;
-        let under = front && b.t > gone - 0.1 && long >= 0.5 && read < need && b.lost >= guessed(film, b.word) && b.lost > most * 0.8 && drawn(film, &r);
+        let under = front && b.t > gone - 0.1 && long >= 0.5 && b.lost > most * 0.8 && (read < need && b.lost >= guessed(film, b.word) && drawn(film, &r) || handed(film, &r));
         let lands = lands(film, &r).filter(|_| front);
         let rests = b.lost;
         if lands.is_some() && (rests < RESTS || long < 0.1) {

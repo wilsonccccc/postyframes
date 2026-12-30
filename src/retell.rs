@@ -53,7 +53,7 @@ fn best<'a>(d: &'a Track, frame: Rect) -> Option<&'a same::Spot> {
 
 pub fn things(s: &Story, src: &str) -> Vec<Thing> {
     let frame = Rect::new(0.0, 0.0, s.film.w as f64, s.film.h as f64);
-    let ready = |who: &str| s.tree.find(who).iter().any(|i| matches!(s.tree.tags[*i].name.as_str(), "thing" | "person") || s.tree.inside(*i).iter().chain(&s.tree.above(*i)).any(|k| matches!(s.tree.tags[*k].name.as_str(), "thing" | "model")));
+    let ready = |who: &str| s.tree.find(who).iter().any(|i| matches!(s.tree.tags[*i].name.as_str(), "thing" | "person" | "hand") || s.tree.inside(*i).iter().chain(&s.tree.above(*i)).any(|k| matches!(s.tree.tags[*k].name.as_str(), "thing" | "model")));
     let mut out: Vec<Thing> = vec![];
     let mut loose: Vec<(usize, Thing)> = vec![];
     let mut inner: Vec<String> = vec![];

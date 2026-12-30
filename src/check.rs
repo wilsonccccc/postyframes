@@ -1105,6 +1105,12 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
     }
     for (i, s) in film.scenes.iter().enumerate() {
         for n in &s.nodes {
+            if let Kind::Drawing(d) = &n.kind {
+                for (deed, _) in d.deeds.iter().filter(|x| x.1 >= film.reads(s)) {
+                    let text = format!("{}: \"{deed}\" is never seen, the scene ends at {:.1} s. Let it begin earlier, or give the scene more time", n.label, film.reads(s));
+                    out.push(Problem { error: false, code: "never-plays", text, place: s.id.clone(), time: None });
+                }
+            }
             for m in &n.moves {
                 let a = &m.anim;
                 let hidden = m.frames.0.first().is_some_and(|f| f.opacity == Some(0.0));

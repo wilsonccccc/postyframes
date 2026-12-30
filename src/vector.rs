@@ -135,6 +135,7 @@ pub enum Alive {
     Morph { shapes: Vec<BezPath>, start: f64, each: f64, hold: f64 },
     Text { still: BezPath, words: Option<Words>, at: Option<Live> },
     Person(std::sync::Arc<crate::people::Person>, usize),
+    Hand(std::sync::Arc<crate::hands::Hand>, usize),
     Net { spun: std::sync::Arc<crate::rules::Spun>, back: Affine },
 }
 
@@ -257,6 +258,7 @@ pub struct Drawing {
     pub letters: Vec<(usize, (u32, u32), Rect)>,
     pub photo: bool,
     pub lives: Vec<((f64, f64), std::ops::Range<usize>)>,
+    pub deeds: Vec<(String, f64)>,
 }
 
 #[cfg(test)]
@@ -354,6 +356,7 @@ impl Alive {
                 Ok(line(&left, true))
             }
             Alive::Person(who, part) => Ok(who.path(t, *part)),
+            Alive::Hand(hand, part) => Ok(hand.path(t, *part)),
             Alive::Net { spun, back } => Ok(*back * strung(&spun.at(t))),
             Alive::Text { still, words, at } => {
                 let n = Now { t, u: 0.0, slots };
@@ -486,7 +489,7 @@ pub fn shape(tag: &str, a: &Attrs) -> Result<BezPath, String> {
         }
         "line" => line(&[Point::new(n("x1")?, n("y1")?), Point::new(n("x2")?, n("y2")?)], false),
         "polyline" | "polygon" => line(&points(a.get("points").map_or("", String::as_str)), tag == "polygon"),
-        _ => return Err(format!("<{tag}> inside <svg> is not supported. Use path, circle, ellipse, rect, line, polyline, polygon, curve, text, person, g or use")),
+        _ => return Err(format!("<{tag}> inside <svg> is not supported. Use path, circle, ellipse, rect, line, polyline, polygon, curve, text, person, hand, g or use")),
     })
 }
 
