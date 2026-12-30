@@ -916,8 +916,11 @@ fn forged(c: V3, metal: f32) -> V3 {
     if top <= 0.0 {
         return c;
     }
-    let up = 1.0 + 0.35 * metal * (1.0 - c[0].min(c[1]).min(c[2]) / top);
-    c.map(|v| ((v + (top - v) * 0.3 * metal) * up).min(0.98))
+    let low = c[0].min(c[1]).min(c[2]);
+    let mid = c[0] + c[1] + c[2] - top - low;
+    let pale = metal * (0.3 - 0.2 * smooth(0.34, 0.5, mid / top));
+    let up = 1.0 + 0.35 * metal * (1.0 - low / top);
+    c.map(|v| ((v + (top - v) * pale) * up).min(0.98))
 }
 
 fn rich(c: V3) -> V3 {

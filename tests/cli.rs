@@ -16417,6 +16417,9 @@ fn metal_and_gloss_look_like_a_product_photo() {
     assert!(mean(0) > mean(1) * 1.15 && mean(1) > mean(2) * 1.05, "still copper: {} {} {}", mean(0), mean(1), mean(2));
     assert!(mean(2) > mean(0) * 0.45, "copper is not orange paint: red {} blue {}", mean(0), mean(2));
     assert!(copper.iter().filter(|p| p.iter().all(|c| *c > 205)).count() > 60, "its lamp is seen white");
+    let gold = ball(&shot("gold", "soft", r##"color="#c8963c" metal="1" shine="0.9""##));
+    let mean = |c: usize| gold.iter().map(|p| p[c] as f64).sum::<f64>() / gold.len() as f64;
+    assert!(mean(2) < mean(0) * 0.68 && mean(1) > mean(0) * 0.7, "gold stays yellow: {} {} {}", mean(0), mean(1), mean(2));
     let steel = ball(&shot("steel", "soft", r##"color="#c0c0c0" metal="1" shine="0.9""##));
     assert!(steel.iter().filter(|p| p[0].abs_diff(p[2]) < 30).count() > steel.len() * 9 / 10, "grey metal stays grey");
     let black = shot("black", "studio", r##"color="#16171a" shine="0.95""##);
