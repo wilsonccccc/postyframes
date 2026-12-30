@@ -5697,6 +5697,14 @@ fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
     for text in &fast {
         assert!(text.contains("warning flicker") && text.contains("times a second"), "{text}");
     }
+    let looks = |time: &str, body: &str, a: &str, b: &str| of(&format!("@keyframes n {{ 0% {{ filter: {a} }} 50% {{ filter: {b} }} 100% {{ filter: {a} }} }} #x {{ width: 640px; height: 640px; animation: n {time} linear infinite }}"), body);
+    let card = "<div id=\"x\" style=\"background: #f4f4f4\"></div>";
+    for (body, a, b) in [(card, "invert(0)", "invert(1)"), (photo, "brightness(1)", "brightness(0.2)"), (card, "exposure(0)", "exposure(-3)"), (photo, "threshold(0.2)", "threshold(1)")] {
+        let text = looks("0.2s", body, a, b);
+        assert!(text.contains("warning flicker"), "{a} {b}: {text}");
+        let text = looks("0.8s", body, a, b);
+        assert!(!text.contains("times a second"), "{a} {b}: {text}");
+    }
     let calm = [
         over("0.8s", "object-fit: cover", photo),
         over("0.2s", "background: linear-gradient(#a0a0a0, #949494)", plain),

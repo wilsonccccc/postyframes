@@ -518,6 +518,18 @@ pub fn tone(e: &Effect, c: Rgb) -> Rgb {
     mixed(c, out, e.mix as f32).map(|v| v.clamp(0.0, 1.0))
 }
 
+pub fn roughly(c: [f64; 3], list: &[Effect]) -> [f64; 3] {
+    list.iter().filter(|e| !e.idle()).fold(c.map(|v| v as f32), |c, e| {
+        let k = e.n.first().map_or(0.0, |v| *v as f32);
+        match e.spec().name {
+            "threshold" => flat(e.inks[(light(c) as f64 > e.n[0]) as usize]),
+            "glow" | "film-burn" | "light-leak" => mixed(c, [1.0; 3], (k * 0.6).clamp(0.0, 1.0)),
+            "vignette" => c.map(|v| v * (1.0 - 0.4 * k)),
+            _ => tone(e, c),
+        }
+    }).map(f64::from)
+}
+
 const SIDE: usize = 33;
 
 pub struct Table(Vec<[f32; 4]>);
