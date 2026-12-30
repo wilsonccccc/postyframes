@@ -5678,12 +5678,13 @@ fn a_flat_draft_brings_each_thing_close_and_changes_its_ground_with_every_line()
 fn a_draft_with_one_thing_opens_close_and_never_stands_still_at_the_start() {
     let d = temp("startopen");
     let (brief, f) = (d.join("brief.md"), d.join("f.html"));
-    for (thing, shape) in [("star", "Square (1080x1080)"), ("leaf", "Vertical (1080x1920)")] {
-        std::fs::write(&brief, format!("# One flat film\n\n## 1. Hollowmint (tea)\n- **Shape:** {shape}. **Length:** 10 seconds.\n- **On-screen words, in order:** \"Best cup\" / \"Every day\" / \"Hollowmint\"\n- **Mood:** Calm\n- **Colours:** Cream (#FFF1D6), brown (#7A3E2B), orange (#F2A93B)\n- **What should be seen:** A {thing} glows.\n")).unwrap();
+    for (thing, verb, shape) in [("star", "glows", "Square (1080x1080)"), ("leaf", "glows", "Vertical (1080x1920)"), ("kettle", "stands in the middle", "Square (1080x1080)"), ("bike", "stands still", "Wide (1920x1080)")] {
+        std::fs::write(&brief, format!("# One flat film\n\n## 1. Hollowmint (tea)\n- **Shape:** {shape}. **Length:** 10 seconds.\n- **On-screen words, in order:** \"Best cup\" / \"Every day\" / \"Hollowmint\"\n- **Mood:** Calm\n- **Colours:** Cream (#FFF1D6), brown (#7A3E2B), orange (#F2A93B)\n- **What should be seen:** A {thing} {verb}.\n")).unwrap();
         let _ = std::fs::remove_file(&f);
         let (code, said) = run(&["start", brief.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
         let film = std::fs::read_to_string(&f).unwrap();
         assert!(code == 0 && said.contains("grows from behind") && film.contains("id=\"ground0\""), "{said}\n{film}");
+        assert!(film.contains("animation: shrink 0.8s") || !film.contains("id=\"ground1\" cx") || thing != "star", "{film}");
         assert!(thing != "star" || said.contains("opens close on the drawing") && film.contains("near0"), "{said}\n{film}");
         let (code, text) = run(&["check", f.to_str().unwrap()]);
         assert!(code == 0 && text.contains(" 0 errors"), "{text}");
@@ -5693,11 +5694,34 @@ fn a_draft_with_one_thing_opens_close_and_never_stands_still_at_the_start() {
             image::open(&out).unwrap().to_rgb8()
         };
         let all: Vec<_> = ["0", "0.5", "1", "1.5"].map(seen).into_iter().collect();
+        let first = &all[0];
+        let object = |x: u32, y: u32| {
+            let p = first.get_pixel(x, y);
+            [[242, 169, 59], [42, 28, 20]].iter().any(|c: &[u8; 3]| (0..3).all(|i| p[i].abs_diff(c[i]) < 14))
+        };
+        let (wide, high) = first.dimensions();
+        let rows = (0..high).filter(|y| (0..wide).filter(|x| object(*x, *y)).count() > wide as usize / 100).count();
+        assert!(rows * 100 > high as usize * 25, "{thing}: only {rows} of {high} rows show it in the first picture");
+        assert_eq!(film.contains("animation: pulse") || film.contains("glow"), verb == "glows", "{film}");
         for w in all.windows(2) {
             let moved = w[0].pixels().zip(w[1].pixels()).filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 12)).count();
             assert!(moved * 100 > w[0].pixels().len() * 6, "{thing}: only {moved} of {}", w[0].pixels().len());
         }
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_close_up_shows_the_thing_that_the_line_names() {
+    let d = temp("startnames");
+    let (brief, f) = (d.join("brief.md"), d.join("f.html"));
+    std::fs::write(&brief, "# One flat film\n\n## 1. Drizzle (bakery)\n- **Shape:** Vertical (1080x1920). **Length:** 12 seconds.\n- **On-screen words, in order:** \"Today\" / \"Sunny\" / \"Cloudy\" / \"Any weather\" / \"Drizzle\"\n- **Mood:** Playful\n- **Colours:** Blue (#5AB4F5), purple (#3B2A4F), yellow (#FFD65A)\n- **What should be seen:** A sun slides in, then a cloud slides in, then a raindrop falls.\n").unwrap();
+    let (code, said) = run(&["start", brief.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
+    assert!(code == 0 && said.contains("Each line brings its own thing close"), "{said}");
+    let film = std::fs::read_to_string(&f).unwrap();
+    let start = |id: &str| film.lines().find(|l| l.contains(id)).and_then(|l| l.split("until=\"").nth(1)?.split('s').next()?.parse::<f64>().ok()).unwrap();
+    let ramp = |n: &str| film.split(&format!("{n}=\"ramp(t, ")).nth(1).and_then(|s| s.split(',').next()?.parse::<f64>().ok()).unwrap_or_else(|| panic!("{film}"));
+    assert!((ramp("near1") - start("\"words1\"")).abs() < 0.01 && (ramp("near2") - start("\"words2\"")).abs() < 1.21, "{film}");
     let _ = std::fs::remove_dir_all(d);
 }
 
