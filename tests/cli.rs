@@ -16500,6 +16500,61 @@ fn rows_go_from_one_list_to_the_other_and_never_cross() {
 }
 
 #[test]
+fn a_person_walks_with_planted_feet_and_stops_where_it_was_told() {
+    let d = temp("person");
+    let f = d.join("f.html");
+    let p = f.to_str().unwrap();
+    let film = |a: &str| std::fs::write(&f, format!(r##"<film width="800" height="600" fps="30"><scene id="s" duration="6s" style="padding: 0px; background: #ffffff"><svg viewBox="0 0 800 600" style="position: absolute; left: 0px; top: 0px; width: 800px; height: 600px"><person id="ana" y="560" size="400" shoes="#0000ff" legs="#808080" top="#808080" hair="#808080" {a}/></svg></scene></film>"##)).unwrap();
+    let shot = |t: f64| {
+        let out = d.join("o.png");
+        let (code, text) = run(&["still", p, "--at", &format!("{t:.4}"), "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(out).unwrap().to_rgb8()
+    };
+    let shoes = |i: &image::RgbImage| -> Vec<(u32, u32)> { i.enumerate_pixels().filter(|(_, _, c)| c.0[2] > 150 && c.0[0] < 70 && c.0[1] < 70).map(|(x, y, _)| (x, y)).collect() };
+    let drawn = |i: &image::RgbImage| -> Vec<u32> { i.enumerate_pixels().filter(|(_, _, c)| c.0.iter().any(|v| *v < 200)).map(|(x, _, _)| x).collect() };
+    let middle = |v: Vec<(u32, u32)>| (v.iter().map(|p| p.0).min().unwrap() + v.iter().map(|p| p.0).max().unwrap()) as f64 / 2.0;
+    film("x=\"150\" does=\"walk 600 at 0.5s\"");
+    let (_, text) = run(&["check", p]);
+    assert!(text.contains(" 0 errors") && !text.contains("no-effect"), "{text}");
+    let (first, last) = (middle(shoes(&shot(0.2))), middle(shoes(&shot(5.5))));
+    assert!((first - 161.0).abs() < 14.0 && (last - 611.0).abs() < 14.0, "from 150 to 600: {first} {last}");
+    for k in 0..24 {
+        let now = shot(0.6 + k as f64 * 0.1);
+        let low = shoes(&now).iter().map(|p| p.1).max().unwrap();
+        assert!((548..=566).contains(&low), "one foot is always on the ground, at step {k} the lowest is at {low}");
+    }
+    film("x=\"600\" does=\"run 200 at 0.2s, stand\"");
+    let toe = middle(shoes(&shot(0.0)));
+    assert!(toe < 600.0, "who runs to the left looks to the left: {toe}");
+    film("x=\"300\" does=\"point 700 250 at 0.5s\"");
+    let arm = drawn(&shot(2.0)).into_iter().max().unwrap();
+    assert!(arm > 395, "the arm goes to the right: {arm}");
+    for (a, want) in [
+        ("x=\"300\" does=\"dance\"", "a person can't dance"),
+        ("x=\"300\" does=\"wlak 600\"", "Did you mean walk"),
+        ("x=\"300\" does=\"walk 300\"", "stand there already"),
+        ("x=\"100\" does=\"walk 700 for 1s\"", "too fast to walk"),
+        ("x=\"100\" does=\"walk 600 at 1s, walk 200 at 1.5s\"", "still on their way until"),
+        ("x=\"100\" does=\"walk\"", "the x where they stop"),
+        ("x=\"100\" look=\"punk\"", "There are: short"),
+        ("x=\"100\" skin=\"9\"", "from 1, light, to 6, dark"),
+        ("x=\"{100 + 50*t}\"", "not with a formula"),
+        ("does=\"wave\"", "needs x and y"),
+        ("x=\"100\" does=\"wave at noon\"", "is not a time"),
+    ] {
+        film(a);
+        let (_, text) = run(&["check", p]);
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    std::fs::write(&f, "<film width=\"400\" height=\"400\" fps=\"30\"><scene duration=\"1s\"><person x=\"1\" y=\"1\"/></scene></film>").unwrap();
+    assert!(run(&["check", p]).1.contains("draws only inside an <svg>"));
+    let (code, text) = run(&["things", "person"]);
+    assert!(code == 0 && text.contains("walk") && text.contains("hijab"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn every_part_has_something_to_say_about_itself() {
     let names = ["transfer", "solid", "burst", "meter", "funnel", "dial", "share", "goal", "swarm", "bars", "levels", "ring", "trend", "crowd", "steps", "ticks", "reorder", "chat", "price", "stars", "week", "phone", "browser", "backdrop", "ending", "row"];
     let (_, told) = run(&["parts", "nope"]);

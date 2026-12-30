@@ -1,7 +1,7 @@
 use crate::{film::Problem, tree::{self, Tag, Tree}};
 
 const SOLID: [&str; 6] = ["mesh", "model", "particles", "flame", "group", "skin"];
-const FLAT: [&str; 11] = ["g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "curve", "use", "tspan"];
+const FLAT: [&str; 12] = ["person", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "curve", "use", "tspan"];
 
 pub fn above<'a>(tree: &'a Tree, mut i: usize) -> impl Iterator<Item = &'a Tag> {
     std::iter::from_fn(move || {

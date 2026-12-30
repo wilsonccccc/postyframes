@@ -72,6 +72,7 @@ mod skies;
 mod moves;
 mod note;
 mod parts;
+mod people;
 mod outline;
 mod over;
 mod physics;

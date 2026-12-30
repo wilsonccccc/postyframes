@@ -2524,6 +2524,22 @@ impl Loader<'_> {
                 self.pieces(c, &style, &a, &chain, out, place);
             }
             self.names = outer;
+        } else if tag == "person" {
+            let said = self.said.clone();
+            let mut when = |w: &str| style::timed(w).or_else(|| sound::find(&said, w)).ok_or(if said.is_empty() { format!("\"{w}\" is not a time like 1.2s, and this scene has no <voice> that says it") } else { format!("\"{w}\" is not a time like 1.2s, and the voice in this scene never says it") });
+            match crate::people::read(&|k| own.get(k).cloned(), &mut when) {
+                Ok(p) => {
+                    let who = Arc::new(p);
+                    if let Some(id) = own.get("id") {
+                        out.ids.push((format!("#{id}"), out.pieces.len()));
+                    }
+                    for (i, x) in who.parts(0.0).into_iter().enumerate() {
+                        let ink = |c: Option<Color>| c.map_or(Ink::None, Ink::Own);
+                        out.pieces.push(Piece { path: x.path, fill: ink(x.fill), stroke: ink(x.stroke), width: x.width, round: true, opacity: (x.opacity, x.opacity), groups: chain.clone(), level: None, live: Some(Box::new(vector::Alive::Person(who.clone(), i))), pen: None, word: None, dash: vec![], even: false, inks: None, slide: None, under: false });
+                    }
+                }
+                Err(m) => self.fail("svg", place, format!("<person>: {m}")),
+            }
         } else {
             let hard = own.get("data-pf-css").map_or("", String::as_str);
             let over = |l: &mut Self, k: &str| -> Vec<(f64, Ink)> {
