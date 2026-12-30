@@ -5221,7 +5221,9 @@ impl World {
                     let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
                     let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
                     let (one, two) = (fan(g, n, view, air.sun), fan(g, n, view, fill));
-                    base = base.map(|v| (v * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal)).clamp(0.0, 1.0));
+                    base = base.map(|v| v * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal));
+                    let top = base[0].max(base[1]).max(base[2]).max(1.0);
+                    base = base.map(|v| v / top);
                 }
             }
             let mist = th.emit.is_some() && uv[0] > 0.5;

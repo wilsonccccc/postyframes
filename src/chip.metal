@@ -820,7 +820,8 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
             g /= max(length(g), 1e-6f);
             float one = fan(g, n, view, float3(s.air.sun)), two = fan(g, n, view, float3(s.fill));
-            base = clamp(base * (0.48f + 0.85f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal), 0.0f, 1.0f);
+            base = base * (0.48f + 0.85f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal);
+            base /= max(max(base.x, max(base.y, base.z)), 1.0f);
         }
         if (th.flags & WOOD) {
             uint i = th.skin == 0 ? th.along : 2;
