@@ -510,7 +510,7 @@ pub fn neat(v: f64) -> String {
 const BEYOND: f64 = 30.0;
 
 thread_local! {
-    pub static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(60_000_000) };
+    pub static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(200_000_000) };
     pub static WORK: std::cell::RefCell<(usize, f64)> = const { std::cell::RefCell::new((0, 0.0)) };
 }
 

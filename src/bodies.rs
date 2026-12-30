@@ -841,6 +841,8 @@ pub fn run(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: b
 thread_local! {
     static SPENT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+    static ROOM: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+    static OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static CROWD: std::cell::Cell<usize> = const { std::cell::Cell::new(16) };
 }
 
@@ -858,15 +860,17 @@ fn spend(work: usize) {
 }
 
 pub fn within<T>(work: u64, job: impl FnOnce() -> T) -> Option<T> {
-    let most = MOST.get();
-    MOST.set(most.min(SPENT.get().saturating_add(work)));
-    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
-    MOST.set(most);
-    match made {
-        Ok(made) => Some(made),
-        Err(why) if why.is::<Endless>() && SPENT.get() <= most => None,
-        Err(why) => std::panic::resume_unwind(why),
+    let before = (ROOM.replace(SPENT.get().saturating_add(work)), OVER.replace(false));
+    let made = job();
+    ROOM.set(before.0);
+    (!OVER.replace(before.1)).then_some(made)
+}
+
+fn over_now() -> bool {
+    if SPENT.get() > ROOM.get() {
+        OVER.set(true);
     }
+    OVER.get()
 }
 
 pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: bool, rules: Option<Rules>) -> (Run, Told) {
@@ -961,6 +965,10 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
         if step + 1 == steps {
             break;
         }
+        if over_now() {
+            paths.iter_mut().for_each(|p| if let Some(l) = p.last().copied() { p.resize(steps, l) });
+            break;
+        }
         let live = |all: &[Body], i: usize| !all[i].asleep && im[i] > 0.0 && there[i];
         let driven = |all: &[Body], i: usize| all[i].drive.is_some() && there[i] && (dot(all[i].v, all[i].v) > 1e-12 || dot(all[i].w, all[i].w) > 1e-12);
         if mover.is_none() && !(0..real).any(|i| live(&all, i) || driven(&all, i)) {
@@ -1006,10 +1014,10 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
                     for &j in &free {
                         let (lo, hi, fast) = boxes[j];
                         let mid = rot(turn, sub(mul(add(lo, hi), 0.5), at));
-                        let far = (len(sub(hi, lo)) * 0.5 + quick + fast + all[i].size.min(all[j].size) * 0.03) * 1.0001;
+                        let far = len(sub(hi, lo)) * 0.5 * 1.0001 + (quick + fast + all[i].size.min(all[j].size) * 0.03) * 1.7321;
                         for (k, (c, r)) in round[i].iter().enumerate() {
                             let d = sub(*c, mid);
-                            if dot(d, d) <= (far + r * 1.0001).powi(2) && shown[i][k].lo[0] == f64::MAX {
+                            if dot(d, d) <= (far + r * 1.7321).powi(2) && shown[i][k].lo[0] == f64::MAX {
                                 shown[i][k] = show(&all[i].parts[k], at, all[i].q);
                                 lit[i].push(k);
                             }
@@ -1412,29 +1420,52 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
 mod tests {
     use super::*;
 
+    fn dice(seed: &mut u64) -> f64 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (*seed >> 33) as f64 / (1u64 << 31) as f64
+    }
+
+    fn block(mid: V, half: f64, flat: bool) -> Part {
+        if flat {
+            let ring: Vec<[f64; 2]> = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|c| [mid[0] + c[0] * half, mid[1] + c[1] * half]).to_vec();
+            return Hull::flat(&ring, 8).unwrap().into();
+        }
+        let corners: Vec<V> = (0..8).map(|k| [0, 1, 2].map(|a| mid[a] + if k >> a & 1 == 1 { half } else { -half })).collect();
+        Hull::new(&corners).unwrap().into()
+    }
+
     #[test]
     fn a_moving_thing_of_many_parts_pushes_the_same_when_only_the_near_parts_are_placed() {
-        let run = |crowd: usize| {
+        let run = |crowd: usize, seed: u64| {
             CROWD.set(crowd);
-            let block = |mid: V, half: f64| {
-                let corners: Vec<V> = (0..8).map(|k| [0, 1, 2].map(|a| mid[a] + if k >> a & 1 == 1 { half } else { -half })).collect();
-                Part::from(Hull::new(&corners).unwrap())
-            };
-            let wall: Vec<Part> = (0..400).map(|k| block([0.0, (k / 20) as f64 * 0.2 - 2.0, (k % 20) as f64 * 0.2 - 2.0], 0.1)).collect();
-            let mut mover = Body::new(wall, false, 1.0);
+            let (mut s, flat) = (seed * 7919 + 1, seed.is_multiple_of(2));
+            let across = if flat { 1 } else { 6 };
+            let wall: Vec<Part> = (0..24 * across).map(|k| block([0.0, (k / across) as f64 * 0.2 - 2.4, if flat { 0.0 } else { (k % across) as f64 * 0.2 - 0.6 }], 0.1, flat)).collect();
+            let (speed, spin, lean) = (0.004 + 0.02 * dice(&mut s), 0.02 * dice(&mut s) - 0.01, dice(&mut s) - 0.5);
+            let mut mover = Body::new(wall, flat, 1.0);
             mover.fixed = true;
-            mover.at = [-3.0, 2.0, 0.0];
-            mover.drive = Some((0..600).map(|k| ([-3.0 + k as f64 * 0.008, 2.0, 0.0], about([0.0, 1.0, 0.0], k as f64 * 0.001), true)).collect());
+            mover.at = [-2.0, 1.5, 0.0];
+            let axis = if flat { [0.0, 0.0, 1.0] } else { unit([dice(&mut s), dice(&mut s), 0.2 + dice(&mut s)]) };
+            mover.drive = Some((0..300).map(|k| ([-2.0 + k as f64 * speed, 1.5, 0.0], about(axis, lean + k as f64 * spin), true)).collect());
+            mover.q = about(axis, lean);
             let mut all = vec![mover];
             for i in 0..4 {
-                let mut b = Body::new(vec![if i % 2 == 0 { block([0.0; 3], 0.4) } else { Part::Ball([0.0; 3], 0.4) }], false, 1.0);
-                b.at = [-1.0 + i as f64 * 0.7, 0.5 + i as f64 * 0.9, 0.2 * i as f64];
+                let half = 0.15 + 0.3 * dice(&mut s);
+                let mut b = Body::new(vec![if dice(&mut s) < 0.7 { block([0.0; 3], half, flat) } else { Part::Ball([0.0; 3], half) }], flat, 1.0);
+                b.at = [-1.2 + i as f64 * 0.7, 0.5 + 2.0 * dice(&mut s), if flat { 0.0 } else { 0.8 * dice(&mut s) - 0.4 }];
+                b.q = if flat { about([0.0, 0.0, 1.0], dice(&mut s)) } else { about(unit([1.0, dice(&mut s), dice(&mut s)]), 2.0 * dice(&mut s)) };
                 all.push(b);
             }
-            super::run(all, &[Plane { n: [0.0, 1.0, 0.0], d: 0.0, only: None }], 9.81, 3.0, false).paths
+            let made = super::run(all, &[Plane { n: [0.0, 1.0, 0.0], d: 0.0, only: None }], 9.81, 1.0, flat);
+            let hits = made.touches.iter().filter(|t| t.a == 0 || t.b == 0).count();
+            (made.paths, hits)
         };
-        let (near, every) = (run(16), run(usize::MAX));
-        assert!(near[1].last().unwrap().0[0] > 0.0, "the wall pushes the first box along: {:?}", near[1].last());
-        assert_eq!(near, every);
+        let mut hits = 0;
+        for seed in 0..160 {
+            let (near, every) = (run(16, seed), run(usize::MAX, seed));
+            assert_eq!(near, every, "set-up {seed}");
+            hits += usize::from(near.1 > 0);
+        }
+        assert!(hits > 80, "the wall has to touch something in most of them: {hits}");
     }
 }
