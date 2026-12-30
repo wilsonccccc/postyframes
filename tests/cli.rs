@@ -4947,6 +4947,8 @@ fn the_guide_comes_in_chapters_and_loses_nothing() {
     let skill = include_str!("../skills/postyframes/SKILL.md");
     let (first, stage) = (run(&["guide"]).1, run(&["guide", "3d"]).1);
     assert!(first.contains("this part is enough to begin and for a good flat film") && first.contains("## Good films") && first.contains("motion=\"fall\"") && first.contains("# Film 1: Harbor") && !first.contains("## Scenes"), "{first}");
+    let early = &first[..first.find("```html").unwrap()];
+    assert!(early.contains("For each line of the brief draw one thing that happens") && early.contains("`postyframes scene`") && early.contains("`scene verb`") && first.contains("a draft with one still object is not a film"), "{early}");
     assert!(stage.contains("<shot on=") && stage.contains("clear=\"words\"") && stage.contains("postyframes things 3d") && stage.len() < 13_000 && solid.contains("## More about 3D worlds"), "{}", stage.len());
     assert!(whole("work").starts_with("## Every question you can ask"));
     assert!(["`postyframes try film.html '", "; #t color", "80px..120px", "`postyframes preview film.html`"].iter().all(|c| whole("work").contains(c) && !first.contains(c)) && whole("work").contains("`postyframes apply film.html 1`") && first.len() < 17_800, "{} {}", first.len(), whole("work"));
