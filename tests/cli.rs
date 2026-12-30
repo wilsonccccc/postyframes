@@ -2232,6 +2232,36 @@ fn an_empty_frame_at_a_scene_change_is_found() {
 }
 
 #[test]
+fn a_shape_of_absurd_size_is_an_answer_and_never_a_hang() {
+    let d = std::env::temp_dir().join(format!("pf-huge-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let f = d.join("huge.html");
+    let still = |shape: &str| {
+        std::fs::write(&f, format!(r##"<film width="200" height="200" fps="10"><scene duration="1s"><svg viewBox="0 0 200 200" style="position:absolute; inset:0px; width:200px; height:200px">{shape}</svg></scene></film>"##)).unwrap();
+        let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("still").arg(&f).args(["--at", "0.5", "-o"]).arg(d.join("huge.png")).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let start = std::time::Instant::now();
+        while run.try_wait().unwrap().is_none() {
+            if start.elapsed().as_secs() > 60 {
+                run.kill().unwrap();
+                panic!("{shape} hangs");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let out = run.wait_with_output().unwrap();
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).to_string())
+    };
+    for shape in [r#"<circle cx="9" cy="9" r="1e300"/>"#, r#"<ellipse cx="9" cy="9" rx="1e300" ry="3"/>"#, r#"<rect width="1e300" height="1e300" rx="1e299"/>"#] {
+        let (ok, told) = still(shape);
+        assert!(!ok && told.contains("far too large for a drawing"), "{shape}: {told}");
+    }
+    for shape in [r##"<path d="M0 100L1e12 100" stroke="#c33" stroke-width="9" stroke-dasharray="1 1"/>"##, r##"<circle cx="100" cy="100" r="80" fill="none" stroke="#c33" stroke-width="9" stroke-dasharray="20 10"/>"##] {
+        let (ok, told) = still(shape);
+        assert!(ok, "{shape}: {told}");
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+#[test]
 fn a_drawing_clips_and_dashes() {
     let d = temp("clip");
     let (f, png) = (d.join("f.html"), d.join("f.png"));

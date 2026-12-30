@@ -1260,8 +1260,8 @@ impl Walk<'_> {
                             let gaps: Vec<f64> = a.get("dash").map_or("", String::as_str).split([' ', ',']).filter_map(|v| v.parse::<f64>().ok()).filter(|v| *v >= 0.0).collect();
                             let sum: f64 = gaps.iter().sum();
                             let slide = a.get("slide").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-                            if sum <= 1e-6 { line } else { vello_cpu::kurbo::dash(line.iter(), slide.rem_euclid(sum), &gaps).collect() }
-                        } else if x.dash.is_empty() { line } else { vello_cpu::kurbo::dash(line.iter(), 0.0, &x.dash).collect() };
+                            if sum <= 1e-6 { line } else { crate::vector::dashed(line, slide.rem_euclid(sum), &gaps) }
+                        } else if x.dash.is_empty() { line } else { crate::vector::dashed(line, 0.0, &x.dash) };
                         let line = match &bend {
                             Some(b) => {
                                 let pen = if x.round { Stroke::new(width).with_caps(Cap::Round).with_join(Join::Round) } else { Stroke::new(width).with_caps(Cap::Butt) };
@@ -1540,8 +1540,8 @@ impl Walk<'_> {
             let w = s.border.0;
             let line = round(s, own.inflate(-w / 2.0, -w / 2.0), -w / 2.0);
             let line = match s.dashes {
-                1 => vello_cpu::kurbo::dash(line.iter(), 0.0, &[w * 3.0, w * 2.0]).collect(),
-                2 => vello_cpu::kurbo::dash(line.iter(), 0.0, &[0.01, w * 2.0]).collect(),
+                1 => crate::vector::dashed(line, 0.0, &[w * 3.0, w * 2.0]),
+                2 => crate::vector::dashed(line, 0.0, &[0.01, w * 2.0]),
                 _ => line,
             };
             self.shot.ops.push(Op::Draw(Shape2::Line(line, w, s.dashes == 2), Paint::Solid(s.border.1), m, a));

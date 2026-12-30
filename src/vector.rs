@@ -477,8 +477,39 @@ fn points(v: &str) -> Vec<Point> {
     n.as_chunks::<2>().0.iter().map(|p| Point::new(p[0], p[1])).collect()
 }
 
+const HUGE: f64 = 1e9;
+const DASHES: f64 = 200_000.0;
+
+pub fn dashed(line: BezPath, from: f64, gaps: &[f64]) -> BezPath {
+    let one: f64 = gaps.iter().sum();
+    let (mut long, mut at, mut start) = (0.0, Point::ZERO, Point::ZERO);
+    for e in line.elements() {
+        use vello_cpu::kurbo::PathEl::*;
+        let (steps, n) = match *e {
+            MoveTo(p) => {
+                (at, start) = (p, p);
+                continue;
+            }
+            LineTo(p) => ([p; 3], 1),
+            QuadTo(a, b) => ([a, b, b], 2),
+            CurveTo(a, b, c) => ([a, b, c], 3),
+            ClosePath => ([start; 3], 1),
+        };
+        for p in &steps[..n] {
+            long += at.distance(*p);
+            at = *p;
+        }
+    }
+    let many = long / one * gaps.len() as f64;
+    if one <= 1e-6 || many.is_nan() || many > DASHES { line } else { vello_cpu::kurbo::dash(line.iter(), from, gaps).collect() }
+}
+
 pub fn shape(tag: &str, a: &Attrs) -> Result<BezPath, String> {
-    let n = |k: &str| a.get(k).filter(|v| !v.is_empty()).map_or(Ok(0.0), |v| v.trim_end_matches("px").parse::<f64>().map_err(|_| format!("{k}=\"{v}\" is not a number")));
+    let n = |k: &str| a.get(k).filter(|v| !v.is_empty()).map_or(Ok(0.0), |v| match v.trim_end_matches("px").parse::<f64>() {
+        Ok(x) if x.abs() <= HUGE => Ok(x),
+        Ok(x) if !x.is_nan() => Err(format!("{k}=\"{v}\" is far too large for a drawing: the most is {HUGE}")),
+        _ => Err(format!("{k}=\"{v}\" is not a number")),
+    });
     Ok(match tag {
         "path" => BezPath::from_svg(a.get("d").map_or("", String::as_str)).map_err(|e| format!("the path can't be read: {e}"))?,
         "circle" => Circle::new((n("cx")?, n("cy")?), n("r")?).to_path(0.01),
