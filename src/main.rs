@@ -893,6 +893,7 @@ fn page(film: &Film, times: &[f64]) -> Result<(image::RgbaImage, f64), String> {
     let (mut fill, mut all) = (0.0, vec![]);
     for t in times {
         let px = render::over_grey(canvas.average(film, t.min(film.dur - 0.01), 1, 0.0));
+        alive::keep(found::mark(film, t.min(film.dur - 0.01)), &px, film);
         let full = image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).ok_or("the picture could not be made")?;
         let cells = busy(&full);
         let part = if check::pictured(film, &draw::shot(film, t.min(film.dur - 0.01)).facts) { 1.0 } else { cells[0] };

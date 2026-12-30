@@ -171,24 +171,68 @@ fn rests(all: &[f64], dur: f64) -> String {
 
 const LEAST: f64 = 0.03;
 const CLOSE: usize = 6;
-const SPAN: usize = 8;
+const SPAN: f64 = 2.0;
 
-fn pace(all: &[f64]) -> Option<(f64, usize, f64)> {
-    let body = &all[..all.len().saturating_sub(CLOSE)];
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let (at, least) = body.windows(SPAN).map(mean).enumerate().min_by(|a, b| a.1.total_cmp(&b.1))?;
-    Some((mean(body), at, least))
+const PAIRS: f64 = 30.0;
+
+static KEPT: std::sync::Mutex<Option<std::collections::HashMap<u64, Look>>> = std::sync::Mutex::new(None);
+
+fn kept() -> std::sync::MutexGuard<'static, Option<std::collections::HashMap<u64, Look>>> {
+    KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-pub fn paced(film: &Film) -> Option<(String, Option<crate::film::Problem>)> {
-    let (mean, at, least) = pace(&steps(&looks(film)))?;
-    let (from, to) = (at as f64 * STEP, (at + SPAN) as f64 * STEP);
+pub fn remember(on: bool) {
+    *kept() = on.then(Default::default);
+}
+
+pub fn keep(key: u64, px: &[u8], film: &Film) {
+    if kept().as_ref().is_some_and(|k| !k.contains_key(&key)) {
+        let look = small(px, film.w as usize, film.h as usize);
+        if let Some(k) = kept().as_mut() {
+            k.insert(key, look);
+        }
+    }
+}
+
+fn pace(all: &[(f64, f64)], end: f64) -> Option<(f64, f64, f64)> {
+    let body: Vec<(f64, f64)> = all.iter().copied().filter(|x| x.0 < end - CLOSE as f64 * STEP).collect();
+    let mean = |v: &[(f64, f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len().max(1) as f64;
+    let last = body.last()?.0 + STEP;
+    let (at, least) = body.iter().filter(|x| x.0 + SPAN <= last + 1e-6).map(|x| (x.0, mean(&body.iter().copied().filter(|y| y.0 >= x.0 && y.0 < x.0 + SPAN - 1e-6).collect::<Vec<_>>()))).min_by(|a, b| a.1.total_cmp(&b.1))?;
+    Some((mean(&body), at, least))
+}
+
+fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> Vec<(f64, f64)> {
+    let end = film.end();
+    let near = |t: f64| t.min(end - 0.5 / film.fps as f64);
+    let key = |t: f64| mark(film, near(t));
+    let every: Vec<f64> = (0..=(end / STEP + 0.02) as usize).map(|k| k as f64 * STEP).collect();
+    let ready = |t: f64| kept().as_ref().is_some_and(|k| k.contains_key(&key(t)));
+    let missing = every.iter().filter(|t| !ready(**t)).count();
+    let starts: Vec<f64> = if missing * 4 > every.len() {
+        let gap = (end / PAIRS / STEP).ceil().max(4.0) * STEP;
+        (0..).map(|k| k as f64 * gap).take_while(|t| t + STEP <= end + 0.02).collect()
+    } else {
+        every[..every.len().saturating_sub(1)].to_vec()
+    };
+    let mut times: Vec<f64> = starts.iter().flat_map(|t| [*t, t + STEP]).collect();
+    times.dedup();
+    let fresh: Vec<f64> = times.iter().copied().filter(|t| !ready(*t)).collect();
+    let made: std::collections::HashMap<u64, Look> = fresh.iter().map(|t| key(*t)).zip(drawn(film, &fresh)).collect();
+    let store = kept().take().unwrap_or_default();
+    let look = |t: f64| { let k = key(t); store.get(&k).or_else(|| made.get(&k)) };
+    starts.iter().filter_map(|t| Some((*t, apart(look(*t)?, look(t + STEP)?)))).collect()
+}
+
+pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Option<crate::film::Problem>)> {
+    let (mean, from, least) = pace(&sampled(film, mark), film.end())?;
+    let to = from + SPAN;
     let place = film.scenes.iter().rfind(|s| s.start <= from + 1e-6)?.id.clone();
-    let line = format!("Picture: {} of it changes in a quarter second, on average before the close; least from {from:.1} to {to:.1} s: {}. Of films for one brief, those that change more are rated higher", share(mean), share(least));
+    let line = format!("Picture: {} of it changes in a quarter second, on average without the last {:.1} s; least from {from:.1} to {to:.1} s: {}", share(mean), CLOSE as f64 * STEP, share(least));
     let bad = (mean < LEAST).then(|| crate::film::Problem {
         error: false,
         code: "calm",
-        text: format!("only {} of the picture changes in a quarter second, on average before the close, and least from {from:.1} to {to:.1} s. Films as still as this were rated clearly lower. Let the large things move, not only small ones: the camera comes closer, the drawing shows the subject at work, the ground changes from scene to scene", share(mean)),
+        text: format!("only {} of the picture changes in a quarter second, least from {from:.1} to {to:.1} s. 13 films as still as this were rated lower than others of the same brief. If it feels slow, let a large thing move, not only small ones: the camera comes closer, the drawing shows the subject at work, the ground changes from scene to scene", share(mean)),
         place,
         time: Some((from, to)),
     });
