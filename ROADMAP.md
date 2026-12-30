@@ -32,11 +32,11 @@ First what the judges marked down in our own films.
 | 🙋 | Measure all three tools again on a quiet Mac: flat, 3D, memory, tokens | Table in the repository, script anybody can run |
 | 🔨 | The first second moves: `check` names an opening that stands still | No still opening in ten new drafts |
 | ✅ | No dead middle: `check` says how much of the picture changes and names the calmest two seconds | It names the two seconds both judges named in the savings film of round 40 |
-| 🔨 | Things that travel never cross words or each other by accident | The to-do film of round 40 is clean |
+| ✅ | Things that travel never cross words or each other by accident | The to-do film of round 40, its list made again with `<transfer>`, is clean |
 | 🙋 | Fingers and hands that look good, in five poses, flat and 3D | A blind viewer names them, and nobody calls them crude |
-| 🙋 | Cards turn in real depth by default | No flat squash in ten drafts |
+| 🔨 | Cards turn in real depth: `flip` in drawings, and `check` names a flat squeeze | No flat squash in the next ten films |
 | 🙋 | Closes that hold still, with the product in its best pose | Column "close" at 8.0 |
-| 🙋 | A release never waits for a Mac at GitHub: built on our own Mac when none is free, with the same checks | 1.2 comes out that way once |
+| 🔨 | A release never waits for a Mac at GitHub: built on our own Mac when none is free, with the same checks | 1.2 comes out that way once |
 
 **Effects, part 1.** ✅ 44 are in, see `postyframes guide effects`. Work on a clip, a picture, a scene or one element: colour grade with sliders, `.cube` files, vignette, duotone, halftone, scanlines and old television, pixels, split colours, lens blur, light leaks, film burn, paper and grain, outline and glow. Goal: 40.
 
