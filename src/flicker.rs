@@ -58,24 +58,31 @@ fn quick(turns: &[(usize, f64)], second: usize) -> Vec<&[(usize, f64)]> {
     turns.windows(TURNS).filter(|w| w[TURNS - 1].0 - w[0].0 < second).collect()
 }
 
-type Known = Mutex<HashMap<u64, (f64, f64)>>;
+type Ink = [f64; 3];
+type Known = Mutex<HashMap<u64, (Ink, f64)>>;
 
-fn colour(c: &AlphaColor<Srgb>) -> (f64, f64) {
+const FOOTAGE: Ink = [0.584; 3];
+
+fn unline(v: f64) -> f64 {
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+fn colour(c: &AlphaColor<Srgb>) -> (Ink, f64) {
     let [r, g, b, a] = c.components.map(f64::from);
-    (light([r, g, b]), a)
+    ([r, g, b], a)
 }
 
-fn blend(all: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
-    let (sum, solid, n) = all.fold((0.0, 0.0, 0.0), |s, (v, a)| (s.0 + v * a, s.1 + a, s.2 + 1.0));
-    (sum / f64::max(solid, 1e-6), solid / f64::max(n, 1.0))
+fn blend(all: impl Iterator<Item = (Ink, f64)>) -> (Ink, f64) {
+    let (sum, solid, n) = all.fold(([0.0; 3], 0.0, 0.0), |s, (c, a)| (std::array::from_fn(|i| s.0[i] + line(c[i]) * a), s.1 + a, s.2 + 1.0));
+    (sum.map(|v| unline(v / f64::max(solid, 1e-6))), solid / f64::max(n, 1.0))
 }
 
-fn photo(pic: &crate::clip::Pic) -> (f64, f64) {
+fn photo(pic: &crate::clip::Pic) -> (Ink, f64) {
     let map = pic.get();
     let px = map.data_as_u8_slice().as_chunks::<4>().0;
     blend(px.iter().step_by((px.len() / 4096).max(1) | 1).map(|p| {
         let a = p[3] as f64;
-        if a < 1.0 { (0.0, 0.0) } else { (light([p[0], p[1], p[2]].map(|v| v as f64 / a)), a / 255.0) }
+        if a < 1.0 { ([0.0; 3], 0.0) } else { ([p[0], p[1], p[2]].map(|v| v as f64 / a), a / 255.0) }
     }))
 }
 
@@ -83,7 +90,7 @@ fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
     let shot = shot(film, t);
     let spots: Vec<Point> = (0..CELLS * CELLS).map(|i| Point::new(((i % CELLS) as f64 + 0.5) * film.w as f64 / CELLS as f64, ((i / CELLS) as f64 + 0.5) * film.h as f64 / CELLS as f64)).collect();
     let mut out = vec![0.0; spots.len()];
-    let mut open: Vec<(f64, Option<Vec<bool>>)> = vec![];
+    let mut open: Vec<(f64, Option<Vec<bool>>, Option<&[crate::effects::Effect]>)> = vec![];
     let holds = |p: &BezPath, at: &vello_cpu::kurbo::Affine| -> Vec<bool> {
         let around = p.bounding_box();
         let back = at.inverse();
@@ -94,12 +101,13 @@ fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
             Op::Pop => {
                 open.pop();
             }
-            Op::Layer(a) => open.push((*a as f64, None)),
-            Op::Blend(_, a, p, at) => open.push((*a as f64, Some(holds(p, at)))),
-            Op::Clip(p, at) => open.push((1.0, Some(holds(p, at)))),
+            Op::Layer(a) => open.push((*a as f64, None, None)),
+            Op::Look(list, ..) => open.push((1.0, None, Some(list.as_slice()))),
+            Op::Blend(_, a, p, at) => open.push((*a as f64, Some(holds(p, at)), None)),
+            Op::Clip(p, at) => open.push((1.0, Some(holds(p, at)), None)),
             Op::Draw(shape, paint, at, a) => {
                 let (Shape2::Path(p) | Shape2::Even(p) | Shape2::Image(_, _, p, _) | Shape2::Clip(_, _, _, p, _)) = shape else { continue };
-                let (v, own) = match (shape, paint) {
+                let (ink, own) = match (shape, paint) {
                     (Shape2::Image(pic, tag, ..), _) => {
                         let had = known.lock().ok().and_then(|k| k.get(tag).copied());
                         had.unwrap_or_else(|| {
@@ -110,7 +118,7 @@ fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
                             v
                         })
                     }
-                    (Shape2::Clip(..), _) | (_, Paint::Tiles(_)) => (0.3, 1.0),
+                    (Shape2::Clip(..), _) | (_, Paint::Tiles(_)) => (FOOTAGE, 1.0),
                     (_, Paint::Solid(c)) => colour(c),
                     (_, Paint::Shade(g, _)) => blend(g.stops.iter().map(|s| colour(&s.color.to_alpha_color::<Srgb>()))),
                 };
@@ -118,6 +126,7 @@ fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
                 if k < 0.02 {
                     continue;
                 }
+                let v = light(open.iter().rev().filter_map(|o| o.2).fold(ink, |c, list| crate::effects::roughly(c, list)));
                 for (i, _) in holds(p, at).iter().enumerate().filter(|x| *x.1) {
                     if open.iter().all(|o| o.1.as_ref().is_none_or(|m| m[i])) {
                         out[i] += (v - out[i]) * k;
@@ -125,7 +134,7 @@ fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
                 }
             }
             Op::Frost(..) => {}
-            _ => open.push((1.0, None)),
+            _ => open.push((1.0, None, None)),
         }
     }
     out
