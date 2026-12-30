@@ -1043,7 +1043,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
         let coat = if metal > 0.0 { all(s, 0.0) } else { (0.04 + 0.96 * off5) * (shine - 0.55) * 2.0 };
         let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
         let edge = (off5 * 0.7).max(0.55 * ramp(s, 0.9, 2.8, lit_by));
-        let coat_env = if air.zenith.is_some() { env } else { three!(c, env[c] + (env[c] - 1.9).max(0.0) * 7.0) };
+        let coat_env = if air.zenith.is_some() || air.pano.is_some() { env } else { three!(c, env[c] + (env[c] - 1.9).max(0.0) * 7.0) };
         let own = if th.liquid {
             let top = base[0].max(base[1]).max(base[2]).max(1e-4);
             let k = ramp(s, 0.9, 0.99, smooth_n[1]);

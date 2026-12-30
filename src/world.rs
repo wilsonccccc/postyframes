@@ -927,7 +927,7 @@ fn unroll(c: f32) -> f32 {
 
 fn forged(c: V3, metal: f32) -> V3 {
     let top = c[0].max(c[1]).max(c[2]);
-    if top <= 0.0 {
+    if top <= 0.0 || metal <= 0.0 {
         return c;
     }
     let low = c[0].min(c[1]).min(c[2]);
@@ -5325,7 +5325,7 @@ impl World {
                 let coat = if metal > 0.0 { 0.0 } else { (0.04 + 0.96 * (1.0 - facing).powi(5)) * (shine - 0.55) * 2.0 };
                 let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
                 let edge = ((1.0 - facing).powi(5) * 0.7).max(0.55 * smooth(0.9, 2.8, lit_by));
-                let coat_env = env.map(|v| if air.zenith.is_some() { v } else { v + (v - 1.9).max(0.0) * 7.0 });
+                let coat_env = env.map(|v| if !shown_lamp { v } else { v + (v - 1.9).max(0.0) * 7.0 });
                 [0, 1, 2].map(|c| {
                     let plain = base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]);
                     let tone = base[c] + (1.0 - base[c]) * edge;
