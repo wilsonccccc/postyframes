@@ -332,7 +332,7 @@ fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
     let (code, text) = run(&["scene", "data-gauge"]);
     assert!(code == 0 && text.starts_with("<scene id=\"data-gauge\""), "{text}");
     let d = temp("shelf-kind");
-    for kind in ["title", "name bar", "callout", "data", "app", "change", "end"] {
+    for kind in ["title", "name bar", "callout", "data", "app", "change", "verb", "shop", "end"] {
         let f = d.join("all.html");
         let (code, text) = run(&["scene", "all", kind]);
         assert_eq!(code, 0, "{text}");
@@ -342,6 +342,25 @@ fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
     }
     let (code, text) = run(&["scene", "submarine"]);
     assert!(code != 0 && text.contains("there is no scene called \"submarine\""), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_draft_names_the_scene_that_acts_out_a_line_only_when_the_picture_agrees() {
+    let d = temp("acts");
+    let brief = d.join("brief.md");
+    let said = |words: &str, seen: &str| {
+        std::fs::write(&brief, format!("# Boxwell Movers\n- **Shape:** Tall (1080x1920). **Length:** 12 seconds.\n- **On-screen words, in order:** {words} / \"Boxwell Movers\"\n- **Colours:** #C9975B, #2AA7A0, #1B2A41\n- **What is seen and moves:** {seen}\n")).unwrap();
+        let film = d.join("film.html");
+        let _ = std::fs::remove_file(&film);
+        let (code, text) = run(&["start", brief.to_str().unwrap(), "-o", film.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        text
+    };
+    let text = said("\"Pack\" / \"Load\"", "Cardboard boxes stack up beside a truck.");
+    assert!(text.contains("\"Pack\": verb-pack") && text.contains("\"Load\": verb-load"), "{text}");
+    let text = said("\"Let it pour\" / \"Holds in any wind\"", "An umbrella opens in the rain.");
+    assert!(!text.contains("verb-"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -19505,6 +19524,29 @@ fn an_effect_that_does_nothing_is_named() {
         assert_eq!(see("", own), "", "{own}");
         assert_eq!(see(own, ""), "", "{own}");
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn light_that_washes_words_out_is_named_and_an_outline_round_the_whole_picture_too() {
+    let d = temp("effect-light");
+    let f = d.join("f.html");
+    let see = |ground: &str, ink: &str, filter: &str| {
+        std::fs::write(&f, format!("<film width=\"1080\" height=\"1080\"><scene duration=\"2s\" style=\"background: {ground}; filter: {filter}\"><p style=\"font-size: 44px; font-weight: 700; color: {ink}\">A small line of words</p></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let washed = |text: &str| text.contains("hard to read on its background");
+    for filter in ["glow()", "glow(0.8)", "grade(film) glow()"] {
+        let text = see("#ffd23f", "#1b2a41", filter);
+        assert!(washed(&text), "{filter}: {text}");
+    }
+    for (ground, ink, filter) in [("#ffd23f", "#1b2a41", "none"), ("#ffd23f", "#1b2a41", "halation(0.2)"), ("#101820", "#ffffff", "glow()"), ("#ffd23f", "#1b2a41", "glow(0.1)"), ("#ffd23f", "#1b2a41", "halation()")] {
+        let text = see(ground, ink, filter);
+        assert!(!washed(&text), "{ground} {filter}: {text}");
+    }
+    assert!(see("#ffd23f", "#1b2a41", "outline(4px #ffffff)").contains("outline() on"));
+    std::fs::write(&f, "<film width=\"1080\" height=\"1080\"><scene duration=\"2s\" style=\"background: #ffd23f\"><h1 style=\"color: #1b2a41; filter: outline(4px #ffffff)\">Words</h1></scene></film>").unwrap();
+    assert!(!run(&["check", f.to_str().unwrap()]).1.contains("outline() on"));
     let _ = std::fs::remove_dir_all(d);
 }
 

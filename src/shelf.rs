@@ -7,13 +7,15 @@ pub struct Piece {
     pub code: &'static str,
 }
 
-pub const KINDS: [(&str, &str); 7] = [
+pub const KINDS: [(&str, &str); 9] = [
     ("title", "openings and headlines"),
     ("name bar", "over a clip of a person: names, places, spoken words"),
     ("callout", "point at a detail, set two numbers against each other"),
     ("data", "charts that move"),
     ("app", "phones, search fields, terminals, posts"),
     ("change", "from one scene to the next"),
+    ("verb", "the picture does what the line says: pack, drive, pour, open"),
+    ("shop", "a price, a day, a card, a bag, what customers say"),
     ("end", "the last picture"),
 ];
 
@@ -40,6 +42,8 @@ fn kind(word: &str) -> Option<&'static str> {
         "ending" | "outro" | "cta" | "close" => "end",
         "intro" | "opening" | "headline" => "title",
         "ui" | "screen" | "phone" => "app",
+        "action" | "doing" => "verb",
+        "offer" | "sale" | "price" | "discount" | "review" => "shop",
         x => x,
     };
     KINDS.iter().map(|k| k.0).find(|k| *k == w)
@@ -64,4 +68,35 @@ pub fn film(words: &str) -> Option<String> {
 
 pub fn list(pieces: &[Piece]) -> String {
     pieces.iter().map(|p| format!("  {:<16} {}\n", p.name, p.when)).collect()
+}
+
+const ACTS: [(&str, &[&str], &[&str]); 12] = [
+    ("verb-pack", &["pack", "packs", "packed", "packing", "wrapped"], &["box", "boxes", "parcel", "carton", "cartons"]),
+    ("verb-load", &["load", "loads", "loaded", "loading"], &["van", "truck", "lorry"]),
+    ("verb-drive", &["drive", "drives", "driving", "way", "delivery"], &["van", "truck", "lorry"]),
+    ("verb-unpack", &["unpack", "unpacks", "unpacked", "unpacking"], &["box", "boxes", "shelf", "shelves"]),
+    ("verb-deliver", &["door", "doorstep", "delivered", "delivers", "deliver", "delivery"], &["parcel", "parcels", "package", "packages", "box", "boxes", "doorstep", "doormat", "courier"]),
+    ("verb-clean", &["wash", "washed", "washes", "clean", "cleaned", "shine", "spotless"], &["foam", "soap", "suds", "bubbles", "sponge", "dirt", "grime", "mud", "dirty"]),
+    ("verb-open", &["open", "opens", "opening"], &["shop", "store", "shutter", "awning", "storefront", "cafe", "bakery"]),
+    ("verb-pour", &["pour", "poured", "pours", "brew", "brewed", "refill", "sip"], &["cup", "glass", "jug", "mug", "tumbler", "pitcher"]),
+    ("verb-book", &["book", "booked", "reserve", "slot"], &["calendar", "day", "date", "slot"]),
+    ("verb-bake", &["bake", "baked", "bakes", "baking"], &["oven", "loaf", "loaves", "bread", "bun", "buns", "dough", "rolls"]),
+    ("verb-light", &["light", "lights", "lit"], &["lamp", "lampshade", "bulb", "room"]),
+    ("verb-save", &["save", "saves", "saved", "savings", "saving"], &["coin", "coins", "jar", "piggy"]),
+];
+
+fn has(text: &str, words: &[&str]) -> bool {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| words.contains(&w))
+}
+
+pub fn acts(line: &str, seen: &str) -> Option<&'static str> {
+    ACTS.iter().find(|a| has(line, a.1) && has(seen, a.2)).map(|a| a.0)
+}
+
+pub fn acted(lines: &[String], seen: &str) -> String {
+    let found: Vec<String> = lines.iter().filter_map(|l| acts(l, seen).map(|n| format!("\"{l}\": {n}"))).collect();
+    if found.is_empty() {
+        return String::new();
+    }
+    format!("  Ready scenes that act a line out, where the drawing only stands there: {}. `postyframes scene {}` prints one: put it in a scene of its own, with your words and colours\n", found.join(", "), found[0].rsplit(' ').next().unwrap_or_default())
 }

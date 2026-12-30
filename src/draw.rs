@@ -1860,6 +1860,21 @@ impl Shot {
         })
     }
 
+    pub fn shone(&self, f: &Fact) -> bool {
+        let mut open: Vec<bool> = vec![];
+        for op in self.ops.iter().take(f.ops.1) {
+            match op {
+                Op::Pop => {
+                    open.pop();
+                }
+                Op::Draw(..) | Op::Frost(..) => {}
+                Op::Look(list, ..) => open.push(list.iter().any(|e| !e.idle() && ["glow", "halation"].contains(&e.spec().name))),
+                _ => open.push(false),
+            }
+        }
+        open.contains(&true)
+    }
+
     pub fn plain(&self) -> std::borrow::Cow<'_, [Op]> {
         if self.over.is_empty() {
             return std::borrow::Cow::Borrowed(&self.ops);

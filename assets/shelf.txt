@@ -668,3 +668,549 @@
   <div class="mark" decorative>?</div>
   <h1 split="words" stagger="0.07s" style="animation-delay: -0.2s">Why is it still so slow</h1>
 </scene>
+
+= verb-pack | verb | pack: things hop into an open box, the lid folds shut and tape runs across
+<scene id="verb-pack" class="verb-pack" duration="4s" camera="1.05">
+  <style>
+    .verb-pack { padding: 0px; background: var(--ground, #e3c29a); color: var(--ink, #1b2a41) }
+    .verb-pack .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-pack svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-pack h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-pack .floor, [data-shape="wide"] .verb-pack .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-pack svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-pack h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-pack svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-pack h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let give="0.05*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 0.05*exp(-9*max(t - 1.5, 0))*sin(24*max(t - 1.5, 0)) + 0.05*exp(-9*max(t - 2.1, 0))*sin(24*max(t - 2.1, 0))" lid="ramp(t, 2.2, 2.65)" other="ramp(t, 2.35, 2.8)" tape="ramp(t, 2.8, 3.15)" off="line(t, 3.5, 4.1)"/>
+    <g transform="translate({820*off} {-1100*off*(1.15 - off)}) rotate({24*off} 500 720)">
+    <path d="M300 500H700L740 548H260Z" fill="#7d5730"/>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
+      <g transform="rotate({-128 + 128*lid} 262 548)"><rect x="260" y="522" width="242" height="28" rx="5" fill="#cf995d"/></g>
+      <g transform="rotate({128 - 128*other} 738 548)"><rect x="498" y="522" width="242" height="28" rx="5" fill="#dca96d"/></g>
+    </g>
+    <let p1="clamp((t - 0.3) / 0.62, 0, 1)"/>
+    <g transform="translate({152 + 278*p1} {672 + 68*p1 - 1520*p1*(1 - p1)}) rotate({0 + -8*p1})"><thing name="plant" x="0" y="0" size="250" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g>
+    <let p2="clamp((t - 0.9) / 0.62, 0, 1)"/>
+    <g transform="translate({850 + -280*p2} {790 + -50*p2 - 1760*p2*(1 - p2)}) rotate({0 + 14*p2})"><thing name="lamp" x="0" y="0" size="250" colors="#f5b841 #e4572e #fff3d6 #1b2a41"/></g>
+    <let p3="clamp((t - 1.5) / 0.62, 0, 1)"/>
+    <g transform="translate({152 + 348*p3} {834 + -94*p3 - 1760*p3*(1 - p3)}) rotate({0 + 24*p3})"><rect x="-100" y="24" width="200" height="42" rx="7" fill="#e4572e"/><rect x="-88" y="-18" width="184" height="42" rx="7" fill="#2aa7a0"/><rect x="-96" y="-56" width="170" height="38" rx="7" fill="#1b2a41"/><path d="M-74 34V56M56 -8V14M44 -48V-26" stroke="#fff3d6" stroke-width="12"/></g>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
+      <rect x="260" y="546" width="480" height="354" rx="10" fill="#b98247"/>
+      <rect x="260" y="546" width="480" height="40" fill="#1b2a41" opacity="0.12"/>
+      <rect x="462" y="518" width="76" height="{150*tape}" fill="#fff3d6"/>
+      <rect x="300" y="790" width="120" height="70" rx="8" fill="#fff3d6"/><path d="M322 814H398M322 836H372" stroke="#1b2a41" stroke-width="9" stroke-linecap="round"/>
+    </g></g>
+  </svg>
+  <h1 fit="2">Pack</h1>
+</scene>
+
+= verb-load | verb | load: boxes hop into a van one by one, the van sinks under each and its shutter rolls down
+<scene id="verb-load" class="verb-load" duration="4s" camera="1.05">
+  <style>
+    .verb-load { padding: 0px; background: var(--ground, #a9d8d0); color: var(--ink, #1b2a41) }
+    .verb-load .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-load svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-load h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-load .floor, [data-shape="wide"] .verb-load .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-load svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-load h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-load svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-load h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let sink="14*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 14*exp(-9*max(t - 1.5, 0))*sin(24*max(t - 1.5, 0)) + 14*exp(-9*max(t - 2.1, 0))*sin(24*max(t - 2.1, 0))" shut="ramp(t, 2.3, 2.8)" go="max(t - 3.2, 0)" away="560*go*go"/>
+    <g transform="translate({away - 34} 0)">
+    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.2, 3.35)} 462 822)">
+      <path d="M330 330Q330 300 360 300H790V480H890Q912 480 924 500L968 590Q980 608 980 630V800H330Z" style="fill: var(--accent, #2aa7a0)"/>
+      <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
+      <path d="M330 396H756V736H330Z" fill="#1b2a41"/>
+    </g>
+    <let p1="clamp((t - 0.4) / 0.5, 0, 1)"/>
+    <g transform="translate({174 + 258*p1} {475 + 176*p1 - 120*p1*(1 - p1)}) rotate({0 + 0*p1})"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g>
+    <let p2="clamp((t - 0.95) / 0.55, 0, 1)"/>
+    <g transform="translate({174 + 444*p2} {645 + 6*p2 - 440*p2*(1 - p2)}) rotate({0 + 0*p2})"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g>
+    <let p3="clamp((t - 1.5) / 0.6, 0, 1)"/>
+    <g transform="translate({174 + 346*p3} {815 + -334*p3 - 240*p3*(1 - p3)}) rotate({0 + 0*p3})"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g>
+    <g transform="translate(0 {sink}) rotate({-1.6*line(t, 3.2, 3.35)} 462 822)"><rect x="330" y="396" width="426" height="{340*shut}" fill="#d5f0ec"/><repeat n="6" as="i"><rect x="330" y="{396 + 340*shut - 56*i - 8}" width="426" height="6" fill="#1b2a41" opacity="{0.25*line(340*shut, 56*i + 8, 56*i + 9)}"/></repeat></g>
+    <g transform="translate(462 822) rotate({0.735*away})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({0.735*away})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g>
+    </g>
+  </svg>
+  <h1 fit="2">Load</h1>
+</scene>
+
+= verb-drive | verb | drive: a van rolls past houses and trees, then brakes and dips its nose
+<scene id="verb-drive" class="verb-drive" duration="4s" camera="1.05">
+  <style>
+    .verb-drive { padding: 0px; background: var(--ground, #f6d58a); color: var(--ink, #1b2a41) }
+    .verb-drive .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-drive svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-drive h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-drive .floor, [data-shape="wide"] .verb-drive .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-drive svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-drive h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-drive svg { left: calc(50vw - 40fu); top: calc(100vh - 113fu); width: 110fu; height: 110fu }
+    [data-shape="wide"] .verb-drive h1 { left: 10fu; top: 10fu; width: 150fu; height: 42fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let q="clamp((t - 2.7) / 0.9, 0, 1)" gone="760*(min(t, 2.7) + 0.9*(q - q*q/2))" pace="1 - q" nose="2.4*ramp(t, 2.7, 3.1)*(1 - ramp(t, 3.45, 3.75))"/>
+    <repeat n="4" as="i"><g transform="translate({1520*i - 1500 - 0.72*gone} 0)"><rect x="0" y="432" width="300" height="430" fill="#e4572e"/><path d="M-24 432L150.0 302L324 432Z" fill="#1b2a41"/><rect x="52.000000000000014" y="492" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="184.0" y="492" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="52.000000000000014" y="602" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="184.0" y="602" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="112.0" y="732" width="76" height="130" rx="6" fill="#7d2c18"/><rect x="389" y="660" width="22" height="202" fill="#7d5730"/><ellipse cx="400" cy="600" rx="84" ry="124" fill="#3fa66b"/><rect x="500" y="342" width="270" height="520" fill="#fff3d6"/><path d="M476 342L635.0 212L794 342Z" fill="#d9643a"/><rect x="543.6" y="402" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="662.4" y="402" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="543.6" y="512" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="662.4" y="512" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="597.0" y="732" width="76" height="130" rx="6" fill="#2aa7a0"/><rect x="859" y="660" width="22" height="202" fill="#7d5730"/><ellipse cx="870" cy="600" rx="84" ry="124" fill="#3fa66b"/><rect x="970" y="472" width="340" height="390" fill="#d98c5f"/><path d="M946 472L1140.0 342L1334 472Z" fill="#7d3f27"/><rect x="1033.2" y="532" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="1182.8" y="532" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="1033.2" y="642" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="1182.8" y="642" width="64" height="74" rx="6" fill="#fff3d6"/><rect x="1102.0" y="732" width="76" height="130" rx="6" fill="#fff3d6"/><rect x="1409" y="660" width="22" height="202" fill="#7d5730"/><ellipse cx="1420" cy="600" rx="84" ry="124" fill="#3fa66b"/></g></repeat>
+    <repeat n="22" as="i"><rect x="{260*i - 1400 - gone}" y="925" width="130" height="14" rx="7" fill="#fff3d6"/></repeat>
+    <repeat n="4" as="i"><let a="t*1.6 + i/4 - floor(t*1.6 + i/4)"/><circle cx="{210 - 190*a}" cy="{800 - 46*a}" r="{(16 + 40*a)*pace}" fill="#fff3d6" opacity="{0.9 - 0.9*a}"/></repeat>
+    <g transform="translate({-66 - 620*(1 - ramp(t, -0.35, 0.7))} 90) scale(0.9)">
+      <g transform="translate(0 {5*pace*sin(t*19)}) rotate({nose} 850 822)">
+      <path d="M330 330Q330 300 360 300H790V480H890Q912 480 924 500L968 590Q980 608 980 630V800H330Z" style="fill: var(--accent, #2aa7a0)"/>
+      <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
+      <rect x="330" y="396" width="426" height="340" fill="#d5f0ec"/><repeat n="5" as="i"><rect x="330" y="{452 + 56*i}" width="426" height="6" fill="#1b2a41" opacity="0.25"/></repeat>
+      </g>
+      <g transform="translate(462 822) rotate({gone*0.735})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({gone*0.735})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g>
+    </g>
+  </svg>
+  <h1 fit="2">Drive</h1>
+</scene>
+
+= verb-unpack | verb | unpack: the box opens and things fly out to their places on a shelf, the empty box folds flat
+<scene id="verb-unpack" class="verb-unpack" duration="4.2s" camera="1.05">
+  <style>
+    .verb-unpack { padding: 0px; background: var(--ground, #f3e3c8); color: var(--ink, #1b2a41) }
+    .verb-unpack .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-unpack svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-unpack h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-unpack .floor, [data-shape="wide"] .verb-unpack .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-unpack svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-unpack h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-unpack svg { left: calc(100vw - 154fu); top: calc(100vh - 149.0fu); width: 150fu; height: 150fu }
+    [data-shape="wide"] .verb-unpack h1 { left: 10fu; top: 24fu; width: 90fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let tape="1 - ramp(t, 0.05, 0.35)" lid="ramp(t, 0.35, 0.8)" flat="ramp(t, 2.8, 3.25)" lit="ramp(t, 3.2, 3.5)"/>
+    <g transform="translate(-16 0)">
+    <defs><radialGradient id="verb-unpack-glow"><stop offset="0" stop-color="#f5b841" stop-opacity="0.75"/><stop offset="1" stop-color="#f5b841" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="835" cy="440" r="{300*lit}" fill="url(#verb-unpack-glow)"/>
+    <path d="M500 320V900M960 320V900" stroke="#7d5730" stroke-width="26"/><path d="M487 332H973M487 562H973M487 802H973" stroke="#b98247" stroke-width="28"/>
+    <rect x="760" y="668" width="40" height="120" fill="#e4572e"/><rect x="806" y="648" width="46" height="140" fill="#f5b841"/><rect x="858" y="676" width="36" height="112" fill="#1b2a41"/>
+    <g transform="translate(220 900) scale({1 + 0.12*flat} {1 - 0.88*flat}) translate(-220 -900)"><path d="M104 588H336L364 624H76Z" fill="#7d5730"/></g>
+    <let p1="clamp((t - 0.9) / 0.66, 0, 1)"/>
+    <g transform="translate({200 + 430*p1} {770 + -544*p1 - 1000*p1*(1 - p1)}) rotate({-10 + 10*p1})"><thing name="plant" x="0" y="0" size="240" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g>
+    <let p2="clamp((t - 1.4) / 0.66, 0, 1)"/>
+    <g transform="translate({225 + 610*p2} {770 + -315*p2 - 1320*p2*(1 - p2)}) rotate({20 + -20*p2})"><thing name="lamp" x="0" y="0" size="230" colors="#f5b841 #e4572e #fff3d6 #1b2a41"/></g>
+    <let p3="clamp((t - 1.9) / 0.7, 0, 1)"/>
+    <g transform="translate({220 + 402*p3} {790 + -68*p3 - 1680*p3*(1 - p3)}) rotate({-24 + 24*p3})"><rect x="-100" y="24" width="200" height="42" rx="7" fill="#e4572e"/><rect x="-88" y="-18" width="184" height="42" rx="7" fill="#2aa7a0"/><rect x="-96" y="-56" width="170" height="38" rx="7" fill="#1b2a41"/><path d="M-74 34V56M56 -8V14M44 -48V-26" stroke="#fff3d6" stroke-width="12"/></g>
+    <g transform="translate(220 900) scale({1 + 0.12*flat} {1 - 0.88*flat}) translate(-220 -900)">
+      <rect x="76" y="622" width="288" height="278" rx="10" fill="#b98247"/><rect x="76" y="622" width="288" height="34" fill="#1b2a41" opacity="0.12"/>
+      <g transform="rotate({-104*lid} 78 624)"><rect x="76" y="600" width="146" height="26" rx="5" fill="#cf995d"/></g>
+      <g transform="rotate({118*lid} 362 624)"><rect x="218" y="600" width="146" height="26" rx="5" fill="#dca96d"/></g>
+      <rect x="192" y="597" width="56" height="{110*tape}" fill="#fff3d6"/>
+      <rect x="104" y="810" width="96" height="58" rx="8" fill="#fff3d6"/>
+    </g></g>
+  </svg>
+  <h1 fit="2">Unpack</h1>
+</scene>
+
+= verb-deliver | verb | deliver: a van stops, the parcel flies to the doormat, the door opens and warm light falls out
+<scene id="verb-deliver" class="verb-deliver" duration="4s" camera="1.05">
+  <style>
+    .verb-deliver { padding: 0px; background: var(--ground, #a9d8d0); color: var(--ink, #1b2a41) }
+    .verb-deliver .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-deliver svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-deliver h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-deliver .floor, [data-shape="wide"] .verb-deliver .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-deliver svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-deliver h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-deliver svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-deliver h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <g transform="translate(500 900) scale(0.94) translate(-500 -900)">
+    <let come="1 - (1 - clamp(t/0.9, 0, 1))*(1 - clamp(t/0.9, 0, 1))" p="clamp((t - 1.1)/0.7, 0, 1)" door="ramp(t, 2.15, 2.65)" jolt="0.12*exp(-9*max(t - 1.8, 0))*sin(24*max(t - 1.8, 0))"/>
+    <path d="M500 300H980V862H500Z" fill="#fff3d6"/><path d="M450 312L740 90L1030 312Z" fill="#e4572e"/><circle cx="740" cy="222" r="42" fill="#1b2a41"/>
+    <rect x="540" y="430" width="120" height="150" rx="8" fill="#1b2a41"/><path d="M600 430V580M540 505H660" stroke="#fff3d6" stroke-width="10"/><rect x="528" y="580" width="144" height="20" rx="6" fill="#7d5730"/>
+    <rect x="706" y="470" width="216" height="392" rx="8" fill="#7d5730"/><rect x="724" y="488" width="180" height="374" fill="#f5b841"/>
+    <path d="M724 862H904L{904 + 90*door} 960H{724 - 200*door}Z" fill="#f5b841" opacity="{0.6*door}"/>
+    <g transform="translate(904 0) scale({1 - 0.8*door} 1) translate(-904 0)"><rect x="724" y="488" width="180" height="374" fill="#2aa7a0"/><rect x="752" y="520" width="124" height="120" rx="8" fill="#d5f0ec"/><circle cx="748" cy="690" r="13" fill="#fff3d6"/></g>
+    <rect x="690" y="862" width="250" height="20" rx="6" fill="#1b2a41"/>
+    <g transform="translate({-760 + 560*come} 348) scale(0.62)"><g transform="rotate({3*come*(1 - ramp(t, 0.8, 1.2))} 850 822)">
+      <path d="M330 330Q330 300 360 300H790V480H890Q912 480 924 500L968 590Q980 608 980 630V800H330Z" style="fill: var(--accent, #2aa7a0)"/>
+      <path d="M812 510H880Q892 510 898 520L934 600H812Z" fill="#e8fbf8"/><rect x="330" y="764" width="650" height="36" fill="#1b2a41" opacity="0.25"/><rect x="944" y="676" width="40" height="44" rx="14" fill="#fff3d6"/><rect x="826" y="640" width="54" height="14" rx="7" fill="#1b2a41" opacity="0.5"/>
+      <rect x="366" y="396" width="390" height="340" rx="6" fill="#d5f0ec"/></g>
+      <g transform="translate(462 822) rotate({760*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g><g transform="translate(850 822) rotate({760*come})"><circle r="78" fill="#1b2a41"/><circle r="38" fill="#fff3d6"/><path d="M0 -30V30M-30 0H30" stroke="#1b2a41" stroke-width="10"/></g></g>
+    <g transform="translate({170 + 610*p} {690 + 122*p - 1500*p*(1 - p)}) rotate({-14*sin(3.14159*p)}) scale({(0.3 + 0.55*min(p*4, 1))*(1 + jolt)} {(0.3 + 0.55*min(p*4, 1))*(1 - jolt)})" opacity="{line(t, 1.08, 1.12)}"><rect x="-85" y="-85" width="170" height="170" rx="8" fill="#b98247"/><rect x="-85" y="-85" width="170" height="26" rx="8" fill="#dca96d"/><rect x="-16" y="-85" width="32" height="70" fill="#fff3d6"/><rect x="-66" y="34" width="52" height="30" rx="5" fill="#fff3d6"/></g></g>
+  </svg>
+  <h1 fit="2">At your door</h1>
+</scene>
+
+= verb-clean | verb | clean: foam runs over a dull, dirty thing and leaves it bright, with sparkles
+<scene id="verb-clean" class="verb-clean" duration="4s" camera="1.05">
+  <style>
+    .verb-clean { padding: 0px; background: var(--ground, #bfe3ee); color: var(--ink, #1b2a41) }
+    .verb-clean .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-clean svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-clean h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-clean .floor, [data-shape="wide"] .verb-clean .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-clean svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-clean h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-clean svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-clean h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let x="1000*ramp(t, 0.5, 2.5) + 40"/>
+    <defs><clipPath id="verb-clean-new"><rect x="-400" y="0" width="{x + 400}" height="1000"/></clipPath><clipPath id="verb-clean-old"><rect x="{x}" y="0" width="1400" height="1000"/></clipPath></defs>
+    <g clip-path="url(#verb-clean-old)"><thing name="van" x="500" y="634" size="860" colors="#93a19c #847a70 #c9c7bd #4a4f58"/><ellipse cx="250" cy="640" rx="44" ry="30" fill="#7d5730" opacity="0.55"/><ellipse cx="340" cy="700" rx="30" ry="21" fill="#7d5730" opacity="0.55"/><ellipse cx="430" cy="560" rx="34" ry="23" fill="#7d5730" opacity="0.55"/><ellipse cx="560" cy="680" rx="52" ry="36" fill="#7d5730" opacity="0.55"/><ellipse cx="660" cy="600" rx="30" ry="21" fill="#7d5730" opacity="0.55"/><ellipse cx="760" cy="690" rx="40" ry="28" fill="#7d5730" opacity="0.55"/><ellipse cx="820" cy="630" rx="24" ry="16" fill="#7d5730" opacity="0.55"/><ellipse cx="190" cy="720" rx="26" ry="18" fill="#7d5730" opacity="0.55"/></g>
+    <g clip-path="url(#verb-clean-new)"><thing name="van" x="500" y="634" size="860" colors="#e4572e #f5b841 #fff3d6 #1b2a41"/></g>
+    <g opacity="{line(t, 0.4, 0.5)*(1 - ramp(t, 2.45, 2.8))}"><repeat n="16" as="i"><circle cx="{x + 58*sin(i*2.4 + t*5)}" cy="{905 - 36*i - 12*sin(t*7 + i)}" r="{34 + 22*random(i)}" fill="#ffffff"/></repeat></g>
+    <repeat n="9" as="i"><let u="t*0.42 + i*0.37 - floor(t*0.42 + i*0.37)"/><circle cx="{90 + 104*i + 22*sin(t*2 + i)}" cy="{860 - 760*u}" r="{14 + 16*random(i + 3)}" fill="#ffffff" opacity="{0.75*(1 - u)}"/></repeat>
+    <path transform="translate(250 470) scale({ramp(t, 2.5, 2.75)*(1 - 0.35*ramp(t, 2.85, 3.2))})" d="M0 -74Q10 -10 74 0Q10 10 0 74Q-10 10 -74 0Q-10 -10 0 -74Z" fill="#fff3d6"/><path transform="translate(640 370) scale({ramp(t, 2.7, 2.95)*(1 - 0.35*ramp(t, 3.0500000000000003, 3.4000000000000004))})" d="M0 -96Q13 -13 96 0Q13 13 0 96Q-13 13 -96 0Q-13 -13 0 -96Z" fill="#fff3d6"/><path transform="translate(850 530) scale({ramp(t, 2.9, 3.15)*(1 - 0.35*ramp(t, 3.25, 3.5999999999999996))})" d="M0 -58Q8 -8 58 0Q8 8 0 58Q-8 8 -58 0Q-8 -8 0 -58Z" fill="#fff3d6"/>
+  </svg>
+  <h1 fit="2">Made to shine</h1>
+</scene>
+
+= verb-open | verb | open: the light goes on, the shutter of a shop rolls up and the sign turns from Closed to Open
+<scene id="verb-open" class="verb-open" duration="4s" camera="1.05">
+  <style>
+    .verb-open { padding: 0px; background: var(--ground, #f6d58a); color: var(--ink, #1b2a41) }
+    .verb-open .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-open svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-open h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-open .floor, [data-shape="wide"] .verb-open .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-open svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-open h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-open svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-open h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <g transform="translate(500 900) scale(0.96) translate(-500 -900)">
+    <let up="ramp(t, 0.35, 1.5)" flip="ramp(t, 1.6, 2.1)" sway="5*exp(-2.2*max(t - 2.1, 0))*sin(9*max(t - 2.1, 0))"/>
+    <path d="M130 200H870V900H130Z" fill="#2aa7a0"/><rect x="110" y="180" width="780" height="50" rx="8" fill="#1b2a41"/>
+    <rect x="180" y="380" width="640" height="470" fill="#f5b841"/><rect x="180" y="380" width="640" height="470" fill="#fff3d6" opacity="0.45"/>
+    <path d="M200 620H560" stroke="#b98247" stroke-width="20"/><rect x="180" y="800" width="400" height="50" fill="#b98247"/>
+    <thing name="plant" x="270" y="530" size="190" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/><thing name="lamp" x="470" y="528" size="190" colors="#f5b841 #e4572e #fff3d6 #1b2a41"/><thing name="loaf" x="280" y="735" size="190" colors="#d98c5f #b98247 #fff3d6 #1b2a41"/><thing name="cup" x="475" y="722" size="170" colors="#2aa7a0 #e4572e #fff3d6 #1b2a41"/>
+    <rect x="600" y="400" width="200" height="450" fill="#1b2a41"/><rect x="622" y="424" width="156" height="300" rx="6" fill="#fff3d6"/><circle cx="634" cy="770" r="13" fill="#f5b841"/>
+    <rect x="180" y="380" width="640" height="{470 - 420*up}" fill="#93a5ab"/><repeat n="9" as="i"><rect x="180" y="{840 - 420*up - 50*i}" width="640" height="8" fill="#1b2a41" opacity="{0.3*line(470 - 420*up, 50*i + 10, 50*i + 14)}"/></repeat>
+    <path d="M150 330H250V420A50 50 0 0 1 150 420Z" fill="#e4572e"/><path d="M250 330H350V420A50 50 0 0 1 250 420Z" fill="#fff3d6"/><path d="M350 330H450V420A50 50 0 0 1 350 420Z" fill="#e4572e"/><path d="M450 330H550V420A50 50 0 0 1 450 420Z" fill="#fff3d6"/><path d="M550 330H650V420A50 50 0 0 1 550 420Z" fill="#e4572e"/><path d="M650 330H750V420A50 50 0 0 1 650 420Z" fill="#fff3d6"/><path d="M750 330H850V420A50 50 0 0 1 750 420Z" fill="#e4572e"/>
+    <g transform="translate(500 560) rotate({sway} 0 -150) scale({abs(cos(3.14159*flip))} 1)"><path d="M-70 -80L0 -150L70 -80" fill="none" stroke="#1b2a41" stroke-width="8"/><rect x="-170" y="-84" width="340" height="150" rx="18" fill="#1b2a41"/><text x="0" y="20" text-anchor="middle" font-size="84" font-weight="800" fill="#fff3d6" opacity="{1 - line(flip, 0.49, 0.5)}">Closed</text><text x="0" y="22" text-anchor="middle" font-size="96" font-weight="800" fill="#f5b841" opacity="{line(flip, 0.5, 0.51)}">Open</text></g></g>
+  </svg>
+  <h1 fit="2">Now open</h1>
+</scene>
+
+= verb-pour | verb | pour: a jug tips, the stream falls and the glass fills to the top
+<scene id="verb-pour" class="verb-pour" duration="4s" camera="1.05">
+  <style>
+    .verb-pour { padding: 0px; background: var(--ground, #f3e3c8); color: var(--ink, #1b2a41) }
+    .verb-pour .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-pour svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-pour h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-pour .floor, [data-shape="wide"] .verb-pour .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-pour svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-pour h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-pour svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-pour h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <g transform="translate(500 900) scale(0.82) translate(-500 -900)">
+    <let tip="ramp(t, 0.1, 0.7) - ramp(t, 2.7, 3.2)" from="line(t, 0.6, 0.85)" to="line(t, 2.65, 2.95)" full="ramp(t, 0.85, 2.85)" top="858 - 350*full"/>
+    <rect x="472" y="{128 + 700*to}" width="26" height="{max(0, min(top + 8, 128 + 760*from) - 128 - 700*to)}" rx="13" fill="#a4512b"/>
+    <defs><clipPath id="verb-pour-glass"><path d="M322 470H658L626 872H354Z"/></clipPath></defs>
+    <g clip-path="url(#verb-pour-glass)"><rect x="300" y="470" width="400" height="420" fill="#ffffff" opacity="0.55"/><path d="M280 {top + 9*sin(t*6)}Q390 {top - 20*sin(t*7)} 490 {top}T720 {top + 9*sin(t*6 + 2)}V900H280Z" fill="#a4512b"/><path d="M280 {top + 9*sin(t*6)}Q390 {top - 20*sin(t*7)} 490 {top}T720 {top + 9*sin(t*6 + 2)}V{top + 34}H280Z" fill="#d98c5f"/>
+    <g opacity="{ramp(t, 1.6, 2)}"><rect x="400" y="{top + 6 + 5*sin(t*4)}" width="92" height="92" rx="16" fill="#ffffff" opacity="0.6" transform="rotate(-12 446 600)"/><rect x="520" y="{top + 22 + 5*sin(t*4 + 1)}" width="86" height="86" rx="16" fill="#ffffff" opacity="0.5" transform="rotate(14 560 600)"/></g></g>
+    <path d="M314 462L346 884Q348 900 364 900H616Q632 900 634 884L666 462" fill="none" stroke="#1b2a41" stroke-width="16" stroke-linecap="round"/><path d="M372 540L392 800" stroke="#ffffff" stroke-width="16" stroke-linecap="round" opacity="0.7"/>
+    <g transform="translate({690 - 40*tip} {230 - 10*tip}) rotate({-62*tip} -110 -120)"><path d="M120 -70Q230 -70 230 30Q230 120 118 120" fill="none" stroke="#1b2a41" stroke-width="30"/><path d="M-160 -150L-110 -120H120L140 170Q142 200 112 200H-92Q-122 200 -120 170L-112 -90Z" fill="#2aa7a0"/><path d="M-116 40H132L138 110H-118Z" fill="#fff3d6"/></g></g>
+  </svg>
+  <h1 fit="2">Cold brew</h1>
+</scene>
+
+= verb-book | verb | book: a finger taps a day in a calendar, the day fills and a tick draws itself
+<scene id="verb-book" class="verb-book" duration="3.8s" camera="1.05">
+  <style>
+    .verb-book { padding: 0px; background: var(--ground, #f3c5b5); color: var(--ink, #1b2a41) }
+    .verb-book .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-book svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-book h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-book .floor, [data-shape="wide"] .verb-book .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-book svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-book h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-book svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-book h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <g transform="translate(500 900) scale(0.95) translate(-500 -900)">
+    <let near="ramp(t, 0.2, 1.05)" hit="ramp(t, 1.05, 1.2) - ramp(t, 1.25, 1.45)" on="ramp(t, 1.15, 1.45)" off="ramp(t, 1.75, 2.3)" big="ramp(t, 1.8, 2.4)"/>
+    <rect x="150" y="190" width="700" height="710" rx="40" fill="#fff3d6"/><path d="M150 330V230Q150 190 190 190H810Q850 190 850 230V330Z" fill="#e4572e"/>
+    <path d="M300 150V240M700 150V240" stroke="#1b2a41" stroke-width="30" stroke-linecap="round"/>
+    <repeat n="20" as="i"><let c="i - 5*floor(i/5)" r="floor(i/5)"/><rect x="{200 + 124*c}" y="{376 + 124*r}" width="100" height="100" rx="20" fill="#1b2a41" opacity="{0.1 + 0.05*sin(t*3 - c - r)}"/></repeat>
+    <circle cx="{622 - 122*big}" cy="{674 - 54*big}" r="{66*on + 154*big}" fill="#2aa7a0"/>
+    <g transform="translate({622 - 122*big} {674 - 54*big}) scale({0.4 + 0.75*big})"><path d="M-78 6L-22 62L84 -56" fill="none" stroke="#fff3d6" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" style="animation: draw 0.4s 1.45s both"/></g>
+    <g transform="translate({860 - 220*near + 300*off} {1010 - 312*near + 320*off}) rotate(-18) scale({1.05 - 0.12*hit})"><path d="M-34 6Q-34 -30 0 -30Q34 -30 34 6V120Q120 126 160 160Q184 184 178 240L160 400H-60L-110 250Q-130 200 -96 190Q-66 184 -34 216Z" fill="#c98a5e"/><path d="M-20 0Q-20 -18 0 -18Q20 -18 20 0V22H-20Z" fill="#f0c9a8"/></g></g>
+  </svg>
+  <h1 fit="2">Book a slot</h1>
+</scene>
+
+= verb-bake | verb | bake: buns rise and brown behind the glass of a glowing oven, steam comes when they are done
+<scene id="verb-bake" class="verb-bake" duration="4s" camera="1.05">
+  <style>
+    .verb-bake { padding: 0px; background: var(--ground, #e3c29a); color: var(--ink, #1b2a41) }
+    .verb-bake .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-bake svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-bake h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-bake .floor, [data-shape="wide"] .verb-bake .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-bake svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-bake h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-bake svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-bake h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let rise="ramp(t, 0.2, 2.7)" done="ramp(t, 2.8, 3.1)" ring="9*exp(-9*max(t - 2.8, 0))*sin(24*max(t - 2.8, 0))"/>
+    <rect x="150" y="300" width="700" height="600" rx="34" fill="#2aa7a0"/><rect x="150" y="300" width="700" height="130" rx="34" fill="#1b2a41"/><rect x="150" y="390" width="700" height="40" fill="#1b2a41"/>
+    <g transform="translate(270 366) rotate({-120 + 240*rise})"><circle r="40" fill="#fff3d6"/><rect x="-6" y="-38" width="12" height="36" rx="5" fill="#e4572e"/></g><circle cx="400" cy="366" r="30" fill="#fff3d6"/>
+    <rect x="560" y="334" width="230" height="64" rx="12" fill="#f5b841" opacity="{0.35 + 0.65*max(done*line(sin(t*22), -0.1, 0.1), 0)}"/><rect x="560" y="334" width="{230*rise}" height="64" rx="12" fill="#f5b841"/>
+    <rect x="215" y="500" width="570" height="320" rx="26" fill="#1b2a41"/><rect x="240" y="524" width="520" height="272" rx="14" fill="#7d2c18"/><rect x="240" y="524" width="520" height="272" rx="14" fill="#f5b841" opacity="{0.5 + 0.1*sin(t*4) + 0.3*rise}"/>
+    <g transform="translate(340 752) scale({0.62 + 0.38*rise} {0.45 + 0.55*rise + 0.02*sin(t*5 + 0)})"><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#fff3d6"/><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#a4512b" opacity="{rise}"/><path d="M-40 -62L-18 -92M4 -66L26 -96" stroke="#fff3d6" stroke-width="11" stroke-linecap="round" opacity="{0.3 + 0.7*rise}"/></g><g transform="translate(500 752) scale({0.62 + 0.38*rise} {0.45 + 0.55*rise + 0.02*sin(t*5 + 1)})"><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#fff3d6"/><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#a4512b" opacity="{rise}"/><path d="M-40 -62L-18 -92M4 -66L26 -96" stroke="#fff3d6" stroke-width="11" stroke-linecap="round" opacity="{0.3 + 0.7*rise}"/></g><g transform="translate(660 752) scale({0.62 + 0.38*rise} {0.45 + 0.55*rise + 0.02*sin(t*5 + 2)})"><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#fff3d6"/><path d="M-84 0Q-84 -124 0 -124Q84 -124 84 0Z" fill="#a4512b" opacity="{rise}"/><path d="M-40 -62L-18 -92M4 -66L26 -96" stroke="#fff3d6" stroke-width="11" stroke-linecap="round" opacity="{0.3 + 0.7*rise}"/></g><rect x="252" y="750" width="496" height="18" rx="8" fill="#1b2a41"/>
+    <path d="M280 780L400 530M340 790L460 540" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.18"/><rect x="250" y="455" width="500" height="24" rx="12" fill="#fff3d6"/>
+    <repeat n="3" as="i"><path d="M{350 + 150*i} {276 - 14*sin(t*3 + i)}q-26 -30 0 -60t0 -60" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" opacity="{0.85*done}"/></repeat>
+  </svg>
+  <h1 fit="2">Baked at five</h1>
+</scene>
+
+= verb-light | verb | light: a dark room, the cord is pulled, the lamp comes on and the colours appear
+<scene id="verb-light" class="verb-light" duration="3.8s" camera="1.05">
+  <style>
+    .verb-light { padding: 0px; background: var(--ground, #22304d); color: var(--ink, #fff3d6) }
+    .verb-light .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-light svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-light h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-light .floor, [data-shape="wide"] .verb-light .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-light svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-light h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-light svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-light h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let pull="ramp(t, 0.55, 0.75) - ramp(t, 0.8, 1.05)" on="line(t, 0.82, 0.9)" wide="ramp(t, 0.82, 1.5)" sway="3*sin(t*2.2)*exp(-0.5*t)"/>
+    <defs><linearGradient id="verb-light-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b841" stop-opacity="0.75"/><stop offset="1" stop-color="#f5b841" stop-opacity="0.12"/></linearGradient></defs>
+    <path d="M{704 - 10*wide} 330H{896 + 10*wide}L{860 + 260*wide} 900H{740 - 620*wide}Z" fill="url(#verb-light-cone)" opacity="{on}"/>
+    <g opacity="{1 - on}"><thing name="sofa" x="390" y="690" size="560" colors="#34456a #2c3b5c #3d4f77 #1a2540"/></g>
+    <g opacity="{on}"><thing name="sofa" x="390" y="690" size="560" colors="#e4572e #b8401d #fff3d6 #1b2a41"/></g>
+    <path d="M800 320V886" stroke="#fff3d6" stroke-width="18"/><rect x="700" y="872" width="200" height="28" rx="14" fill="#fff3d6"/>
+    <ellipse cx="800" cy="332" rx="112" ry="24" fill="#4a5c86"/><ellipse cx="800" cy="332" rx="112" ry="24" fill="#fff3d6" opacity="{on}"/><path d="M742 130H858L930 330H670Z" fill="#2aa7a0"/>
+    <g transform="rotate({sway} 880 330)"><path d="M880 326V{440 + 50*pull}" stroke="#fff3d6" stroke-width="7"/><circle cx="880" cy="{452 + 50*pull}" r="16" fill="#e4572e"/></g>
+  </svg>
+  <h1 fit="2">Lights on</h1>
+</scene>
+
+= verb-save | verb | save: coins drop into a jar one after another until it is full, then the lid goes on
+<scene id="verb-save" class="verb-save" duration="4s" camera="1.05">
+  <style>
+    .verb-save { padding: 0px; background: var(--ground, #bfe3c9); color: var(--ink, #1b2a41) }
+    .verb-save .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .verb-save svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .verb-save h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .verb-save .floor, [data-shape="wide"] .verb-save .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .verb-save svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .verb-save h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .verb-save svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .verb-save h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let lid="ramp(t, 3.05, 3.4)" hop="0.05*exp(-9*max(t - 3.4, 0))*sin(24*max(t - 3.4, 0))"/>
+    <rect x="290" y="480" width="420" height="420" rx="70" fill="#ffffff" opacity="0.5"/><rect x="340" y="410" width="320" height="90" fill="#ffffff" opacity="0.5"/>
+<g transform="translate({500 + -130*line(t, 0.15, 0.55)} {842 - 512*(1 - line(t, 0.15, 0.55))*(1 - line(t, 0.15, 0.55))})" opacity="{line(t, 0.12, 0.15)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 0*line(t, 0.35, 0.75)} {842 - 512*(1 - line(t, 0.35, 0.75))*(1 - line(t, 0.35, 0.75))})" opacity="{line(t, 0.32, 0.35)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 130*line(t, 0.55, 0.95)} {842 - 512*(1 - line(t, 0.55, 0.95))*(1 - line(t, 0.55, 0.95))})" opacity="{line(t, 0.52, 0.55)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + -65*line(t, 0.75, 1.15)} {790 - 460*(1 - line(t, 0.75, 1.15))*(1 - line(t, 0.75, 1.15))})" opacity="{line(t, 0.72, 0.75)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 65*line(t, 0.95, 1.35)} {790 - 460*(1 - line(t, 0.95, 1.35))*(1 - line(t, 0.95, 1.35))})" opacity="{line(t, 0.92, 0.95)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + -130*line(t, 1.15, 1.55)} {738 - 408*(1 - line(t, 1.15, 1.55))*(1 - line(t, 1.15, 1.55))})" opacity="{line(t, 1.12, 1.15)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 0*line(t, 1.35, 1.75)} {738 - 408*(1 - line(t, 1.35, 1.75))*(1 - line(t, 1.35, 1.75))})" opacity="{line(t, 1.32, 1.35)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 130*line(t, 1.55, 1.95)} {738 - 408*(1 - line(t, 1.55, 1.95))*(1 - line(t, 1.55, 1.95))})" opacity="{line(t, 1.52, 1.55)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + -65*line(t, 1.75, 2.15)} {686 - 356*(1 - line(t, 1.75, 2.15))*(1 - line(t, 1.75, 2.15))})" opacity="{line(t, 1.72, 1.75)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 65*line(t, 1.95, 2.35)} {686 - 356*(1 - line(t, 1.95, 2.35))*(1 - line(t, 1.95, 2.35))})" opacity="{line(t, 1.92, 1.95)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 0*line(t, 2.15, 2.55)} {634 - 304*(1 - line(t, 2.15, 2.55))*(1 - line(t, 2.15, 2.55))})" opacity="{line(t, 2.12, 2.15)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + -100*line(t, 2.35, 2.75)} {600 - 270*(1 - line(t, 2.35, 2.75))*(1 - line(t, 2.35, 2.75))})" opacity="{line(t, 2.32, 2.35)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g><g transform="translate({500 + 100*line(t, 2.55, 2.95)} {600 - 270*(1 - line(t, 2.55, 2.95))*(1 - line(t, 2.55, 2.95))})" opacity="{line(t, 2.52, 2.55)}"><ellipse rx="66" ry="29" cy="9" fill="#c98a1e"/><ellipse rx="66" ry="29" fill="#f5b841"/><ellipse rx="42" ry="16" fill="none" stroke="#c98a1e" stroke-width="6"/></g>
+    <path d="M340 410V470Q290 490 290 560V830Q290 900 360 900H640Q710 900 710 830V560Q710 490 660 470V410" fill="none" stroke="#1b2a41" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><path d="M336 580V780" stroke="#ffffff" stroke-width="20" stroke-linecap="round" opacity="0.8"/>
+    <g transform="translate(500 {380 - 700*(1 - lid)}) scale({1 + hop} {1 - hop})" opacity="{line(t, 3.0, 3.05)}"><rect x="-190" y="-40" width="380" height="76" rx="18" fill="#e4572e"/><rect x="-190" y="6" width="380" height="14" fill="#1b2a41" opacity="0.2"/></g>
+  </svg>
+  <h1 fit="2">Save a third</h1>
+</scene>
+
+= shop-sale | shop | a price falls: the tag swings on its string, the old price is struck out, the tag turns and shows the new one
+<scene id="shop-sale" class="shop-sale" duration="4s" camera="1.05">
+  <style>
+    .shop-sale { padding: 0px; background: var(--ground, #f2b632); color: var(--ink, #1b2a41) }
+    .shop-sale .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-sale svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-sale h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-sale .floor, [data-shape="wide"] .shop-sale .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-sale svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-sale h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-sale svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-sale h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let swing="16*exp(-0.9*t)*cos(5.2*t) + 9*exp(-2.4*max(t - 1.75, 0))*sin(9*max(t - 1.75, 0))" cut="ramp(t, 0.9, 1.2)" turn="ramp(t, 1.45, 1.85)" face="abs(cos(3.14159*turn))" new="line(turn, 0.49, 0.51)" burst="ramp(t, 1.8, 2.3)"/>
+    <g transform="translate(500 600) scale({0.7 + 0.45*burst})" opacity="{line(t, 1.8, 1.9)*(1 - line(t, 2.5, 3))}"><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(15)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(45)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(75)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(105)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(135)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(165)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(195)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(225)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(255)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(285)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(315)"/><path d="M0 -300V-372" stroke="#fff3d6" stroke-width="20" stroke-linecap="round" transform="rotate(345)"/></g>
+    <g transform="rotate({swing} 500 120)">
+      <path d="M500 120V330" stroke="#1b2a41" stroke-width="10"/>
+      <g transform="translate(500 0) scale({max(face, 0.02)} 1) translate(-500 0)">
+        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" fill="#fffaf0"/>
+        <path d="M420 270H580L730 420V850Q730 880 700 880H300Q270 880 270 850V420Z" opacity="{new}" style="fill: var(--accent, #e4572e)"/>
+        <circle cx="500" cy="345" r="26" fill="#f2b632"/>
+        <g opacity="{1 - new}"><text x="500" y="680" font-size="170" font-weight="800" text-anchor="middle" fill="#1b2a41" >$80</text><path d="M330 700L{330 + 340*cut} {700 - 120*cut}" stroke="#d92f2f" stroke-width="26" stroke-linecap="round" opacity="{line(cut, 0, 0.05)}"/></g>
+        <g opacity="{new}"><text x="500" y="524" font-size="84" font-weight="700" text-anchor="middle" fill="#ffffff" >now</text><text x="500" y="730" font-size="214" font-weight="800" text-anchor="middle" fill="#ffffff" >$49</text></g>
+      </g>
+      <circle cx="500" cy="120" r="16" fill="#1b2a41"/>
+    </g>
+  </svg>
+  <h1 fit="2">This week only</h1>
+</scene>
+
+= shop-date | shop | a day that matters: pages tear off a calendar until the right day, and a pen draws a ring round it
+<scene id="shop-date" class="shop-date" duration="4s" camera="1.05">
+  <style>
+    .shop-date { padding: 0px; background: var(--ground, #a9d3ee); color: var(--ink, #1b2a41) }
+    .shop-date .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-date svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-date h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-date .floor, [data-shape="wide"] .shop-date .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-date svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-date h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-date svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-date h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let land="exp(-7*max(t - 1.6, 0))*sin(20*max(t - 1.6, 0))"/>
+    <g transform="rotate({1.6*land} 500 900)">
+    <rect x="232" y="330" width="560" height="540" rx="16" fill="#1b2a41" opacity="0.22"/>
+    <let f3="0"/><g transform="translate({-150*f3} {1000*f3*f3}) rotate({24*f3} 500 330)" opacity="{1 - line(f3, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f3*1.6, 1))}Q640 {850 - 10*f3} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 1.37, 1.45)}">14</text></g>
+    <let f2="ramp(t, 1.15, 1.65)"/><g transform="translate({150*f2} {1000*f2*f2}) rotate({-24*f2} 500 330)" opacity="{1 - line(f2, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f2*1.6, 1))}Q640 {850 - 10*f2} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 0.97, 1.05)}">13</text></g>
+    <let f1="ramp(t, 0.75, 1.25)"/><g transform="translate({-150*f1} {1000*f1*f1}) rotate({24*f1} 500 330)" opacity="{1 - line(f1, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f1*1.6, 1))}Q640 {850 - 10*f1} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" opacity="{line(t, 0.57, 0.65)}">12</text></g>
+    <let f0="ramp(t, 0.35, 0.85)"/><g transform="translate({150*f0} {1000*f0*f0}) rotate({-24*f0} 500 330)" opacity="{1 - line(f0, 0.9, 1)}">
+      <path d="M220 330H780V{850 - 130*sin(3.14159*min(f0*1.6, 1))}Q640 {850 - 10*f0} 220 850Z" fill="#fffaf0"/><path d="M220 846H780" stroke="#1b2a41" stroke-width="8" opacity="0.14"/>
+      <text x="500" y="730" font-size="330" font-weight="800" text-anchor="middle" fill="#1b2a41" >11</text></g>
+    <rect x="220" y="196" width="560" height="146" rx="18" style="fill: var(--accent, #e4572e)"/><rect x="220" y="300" width="560" height="42" style="fill: var(--accent, #e4572e)"/>
+    <text x="500" y="300" font-size="92" font-weight="800" text-anchor="middle" fill="#ffffff" >March</text>
+    <rect x="316" y="150" width="34" height="96" rx="17" fill="#1b2a41"/><rect x="650" y="150" width="34" height="96" rx="17" fill="#1b2a41"/>
+    <path d="M330 480Q560 380 706 520Q790 660 640 770Q450 850 320 740Q220 600 372 470Q470 400 600 424" fill="none" stroke="#e4572e" stroke-width="20" stroke-linecap="round" style="animation: draw 0.7s 1.75s ease-in-out both"/>
+    </g>
+  </svg>
+  <h1 fit="2">Doors open at nine</h1>
+</scene>
+
+= shop-stamp | shop | a loyalty card: the stamp comes down faster and faster, and the last field is the present
+<scene id="shop-stamp" class="shop-stamp" duration="4s" camera="1.05">
+  <style>
+    .shop-stamp { padding: 0px; background: var(--ground, #f7d9c4); color: var(--ink, #1b2a41) }
+    .shop-stamp .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-stamp svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-stamp h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-stamp .floor, [data-shape="wide"] .shop-stamp .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-stamp svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-stamp h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-stamp svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-stamp h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let down="min(exp(-pow((t - 0.45)/0.09, 2)) + exp(-pow((t - 1.0)/0.09, 2)) + exp(-pow((t - 1.45)/0.09, 2)) + exp(-pow((t - 1.8)/0.05, 2)) + exp(-pow((t - 2.05)/0.05, 2)) + exp(-pow((t - 2.25)/0.05, 2)) + exp(-pow((t - 2.42)/0.05, 2)) + exp(-pow((t - 2.58)/0.05, 2)), 1)" x="218 + 188*ramp(t, 0.51, 0.96) + 188*ramp(t, 1.06, 1.41) + 188*ramp(t, 1.51, 1.76) + -564*ramp(t, 1.86, 2.01) + 188*ramp(t, 2.11, 2.21) + 188*ramp(t, 2.31, 2.38) + 188*ramp(t, 2.48, 2.54)" y="548 + 196*ramp(t, 1.86, 2.01)" away="ramp(t, 2.75, 3.2)" glad="0.05*exp(-5*max(t - 2.58, 0))*sin(18*max(t - 2.58, 0))"/>
+    <g transform="translate(500 650) rotate(-3) scale({1 + glad}) translate(-500 -650)">
+      <rect x="92" y="392" width="816" height="484" rx="36" fill="#1b2a41" opacity="0.18" transform="translate(10 16)"/><rect x="92" y="392" width="816" height="484" rx="36" fill="#fff8ea"/>
+      <circle cx="218" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="406" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="594" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="782" cy="548" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="218" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="406" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="594" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><circle cx="782" cy="744" r="72" fill="none" stroke="#1b2a41" stroke-width="6" stroke-dasharray="14 14" opacity="0.35"/><g transform="translate(218 548) rotate(-9) scale({1 + 0.5*exp(-14*max(t - 0.45, 0))})" opacity="{line(t, 0.45, 0.45+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(406 548) rotate(6) scale({1 + 0.5*exp(-14*max(t - 1.0, 0))})" opacity="{line(t, 1.0, 1.0+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(594 548) rotate(-4) scale({1 + 0.5*exp(-14*max(t - 1.45, 0))})" opacity="{line(t, 1.45, 1.45+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(782 548) rotate(10) scale({1 + 0.5*exp(-14*max(t - 1.8, 0))})" opacity="{line(t, 1.8, 1.8+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(218 744) rotate(-7) scale({1 + 0.5*exp(-14*max(t - 2.05, 0))})" opacity="{line(t, 2.05, 2.05+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(406 744) rotate(5) scale({1 + 0.5*exp(-14*max(t - 2.25, 0))})" opacity="{line(t, 2.25, 2.25+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(594 744) rotate(-10) scale({1 + 0.5*exp(-14*max(t - 2.42, 0))})" opacity="{line(t, 2.42, 2.42+0.02)}"><circle r="72" style="fill: var(--accent, #e4572e)"/><path d="M-38 -26H26V12Q26 38 0 38H-12Q-38 38 -38 12Z" fill="#fff8ea"/><path d="M26 -14H34Q50 -14 50 2T34 18H26" fill="none" stroke="#fff8ea" stroke-width="10"/></g><g transform="translate(782 744) rotate(0) scale({1 + 0.5*exp(-14*max(t - 2.58, 0))})" opacity="{line(t, 2.58, 2.58+0.02)}"><circle r="72" fill="#f2b632"/><rect x="-40" y="-14" width="80" height="54" rx="6" fill="#fff8ea"/><rect x="-46" y="-32" width="92" height="22" rx="6" fill="#fff8ea"/><path d="M0 -32V40" stroke="#e4572e" stroke-width="14"/><path d="M0 -34Q-34 -66 -30 -40T0 -34Q34 -66 30 -40T0 -34" fill="none" stroke="#fff8ea" stroke-width="9"/></g>
+    </g>
+    <g transform="translate({x + 500*away} {y - 24 - 130*(1 - down) - 300*away}) rotate({12*(1 - down) + 30*away})">
+      <rect x="-66" y="-30" width="132" height="34" rx="10" fill="#1b2a41"/><path d="M-26 -30L-18 -120H18L26 -30Z" fill="#b5723c"/><circle cy="-146" r="46" fill="#cf8a50"/><circle cx="-14" cy="-160" r="12" fill="#ffffff" opacity="0.4"/>
+    </g>
+  </svg>
+  <h1 fit="2">The eighth one is free</h1>
+</scene>
+
+= shop-bundle | shop | several things for one price: they hop into a shopping bag one by one and the price tag swings out
+<scene id="shop-bundle" class="shop-bundle" duration="4s" camera="1.05">
+  <style>
+    .shop-bundle { padding: 0px; background: var(--ground, #bfe3cf); color: var(--ink, #1b2a41) }
+    .shop-bundle .floor { position: absolute; left: 0px; width: 100vw; top: calc(100vh - 32fu); height: 32fu; background: var(--ink, #1b2a41); opacity: 0.16 }
+    .shop-bundle svg { position: absolute; left: calc(50vw - 52fu); top: calc(100vh - 121.6fu); width: 104fu; height: 104fu; overflow: visible }
+    .shop-bundle h1 { position: absolute; left: 7fu; top: 17fu; width: 86fu; height: 46fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    [data-shape="square"] .shop-bundle .floor, [data-shape="wide"] .shop-bundle .floor { top: calc(100vh - 18fu); height: 18fu }
+    [data-shape="square"] .shop-bundle svg { left: calc(50vw - 54fu); top: calc(100vh - 111fu); width: 108fu; height: 108fu }
+    [data-shape="square"] .shop-bundle h1 { left: 10fu; top: 7fu; width: 128fu; height: 30fu }
+    [data-shape="wide"] .shop-bundle svg { left: calc(100vw - 139fu); top: calc(100vh - 135.5fu); width: 135fu; height: 135fu }
+    [data-shape="wide"] .shop-bundle h1 { left: 10fu; top: 24fu; width: 105fu; height: 56fu }
+  </style>
+  <div class="floor" decorative></div>
+  <svg viewBox="0 0 1000 1000">
+    <let give="0.05*exp(-9*max(t - 0.9, 0))*sin(24*max(t - 0.9, 0)) + 0.05*exp(-9*max(t - 1.45, 0))*sin(24*max(t - 1.45, 0)) + 0.05*exp(-9*max(t - 2.0, 0))*sin(24*max(t - 2.0, 0))" tag="ramp(t, 2.2, 2.55)" swing="18*exp(-2.2*max(t - 2.3, 0))*cos(8*max(t - 2.3, 0))"/>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)"><path d="M400 560Q400 390 500 390T600 560" fill="none" stroke="#8a5a2c" stroke-width="20"/><path d="M280 540H720L700 580H300Z" fill="#8a5a2c"/></g>
+    <let p1="clamp((t - 0.35) / 0.55, 0, 1)"/>
+    <g transform="translate({112 + 318*p1} {826 + -176*p1 - 1680*p1*(1 - p1)}) rotate({0 + -20*p1})"><thing name="loaf" x="0" y="0" size="200" colors="#d99544 #a9652a #f7d9a0 #7a4420"/></g>
+    <let p2="clamp((t - 0.9) / 0.55, 0, 1)"/>
+    <g transform="translate({872 + -292*p2} {770 + -120*p2 - 1680*p2*(1 - p2)}) rotate({0 + 20*p2})"><thing name="bottle" x="0" y="0" size="260" colors="#3fa66b #2f7d52 #e4f6ea #1b2a41"/></g>
+    <let p3="clamp((t - 1.45) / 0.55, 0, 1)"/>
+    <g transform="translate({112 + 393*p3} {814 + -174*p3 - 1680*p3*(1 - p3)}) rotate({0 + 0*p3})"><g transform="translate({-1300*(1 - ramp(t, 0.6, 1.35))} 0) rotate({-720*(1 - ramp(t, 0.6, 1.35))})"><thing name="apple" x="0" y="0" size="176" colors="#e4572e #a93b1c #ffd9c9 #3f7d4e"/></g></g>
+    <g transform="translate(500 900) scale({1 + give} {1 - give}) translate(-500 -900)">
+      <path d="M270 556H730L756 900H244Z" fill="#cf995d"/><path d="M640 556H730L756 900H664Z" fill="#1b2a41" opacity="0.1"/>
+      <path d="M385 600Q385 760 500 760T615 600" fill="none" stroke="#8a5a2c" stroke-width="20" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(690 590) rotate({swing}) scale({tag})"><path d="M0 0V70" stroke="#1b2a41" stroke-width="8"/><path d="M-40 60H40L130 130V300Q130 320 110 320H-110Q-130 320 -130 300V130Z" style="fill: var(--accent, #e4572e)"/><circle cy="102" r="14" fill="#fff3d6"/><text x="0" y="258" font-size="120" font-weight="800" text-anchor="middle" fill="#ffffff" >$29</text></g>
+  </svg>
+  <h1 fit="2">All three for one price</h1>
+</scene>
+
+= title-three | title | three reasons: one line after another lights up, and the drawing changes with each
+<scene id="title-three" class="title-three" duration="5.2s" camera="1.04">
+  <style>
+    @keyframes speak0 { 0.0% { opacity: 1 } 25.0% { opacity: 1 } 29.8% { opacity: 0.66 } 80.8% { opacity: 0.66 } 86.5% { opacity: 1 } 100.0% { opacity: 1 } }
+    @keyframes speak1 { 0.0% { opacity: 0.66 } 26.0% { opacity: 0.66 } 29.8% { opacity: 1 } 51.9% { opacity: 1 } 56.7% { opacity: 0.66 } 80.8% { opacity: 0.66 } 86.5% { opacity: 1 } 100.0% { opacity: 1 } }
+    @keyframes speak2 { 0.0% { opacity: 0.66 } 52.9% { opacity: 0.66 } 56.7% { opacity: 1 } 100.0% { opacity: 1 } }
+    .title-three { padding: 0px; background: var(--ground, #ffd9a8); color: var(--ink, #1b2a41) }
+    .title-three svg { position: absolute; left: calc(50vw - 47fu); top: 66fu; width: 94fu; height: 94fu; overflow: visible }
+    .title-three h2 { position: absolute; left: 7fu; width: 88fu; margin: 0px; font-size: 8.4fu; font-weight: 800; line-height: 1; letter-spacing: -0.03em }
+    .title-three .r0 { top: 20fu } .title-three .r1 { top: 34fu } .title-three .r2 { top: 48fu }
+    [data-shape="square"] .title-three svg { left: calc(50vw - 50fu); top: 47fu; width: 100fu; height: 100fu }
+    [data-shape="square"] .title-three h2 { left: 10fu; width: 130fu; font-size: 12.5fu }
+    [data-shape="square"] .title-three .r0 { top: 8fu } [data-shape="square"] .title-three .r1 { top: 22.5fu } [data-shape="square"] .title-three .r2 { top: 37fu }
+    [data-shape="wide"] .title-three svg { left: calc(100vw - 122fu); top: 18fu; width: 112fu; height: 112fu }
+    [data-shape="wide"] .title-three h2 { left: 12fu; width: 132fu; font-size: 13fu }
+    [data-shape="wide"] .title-three .r0 { top: 38fu } [data-shape="wide"] .title-three .r1 { top: 65fu } [data-shape="wide"] .title-three .r2 { top: 92fu }
+  </style>
+  <svg viewBox="0 0 1000 1000"><g transform="translate(500 500) scale(1)"><circle r="420" fill="#fff1dc"/><g transform="scale({1 + 0.16*exp(-6*max(t - 0.2, 0))*sin(18*max(t - 0.2, 0))}) rotate({12*exp(-1.6*max(t - 0.0, 0))*cos(6*max(t - 0.0, 0))})"><thing name="clock" x="0" y="0" size="520" colors="#fff8ea #1b2a41 #e4572e #f2b632"/></g></g><g transform="translate(500 500) scale({ramp(t, 1.3, 1.7)})"><circle r="420" fill="#e2f4e4"/><g transform="scale({1 + 0.16*exp(-6*max(t - 1.6, 0))*sin(18*max(t - 1.6, 0))}) rotate({-12*exp(-1.6*max(t - 1.4, 0))*cos(6*max(t - 1.4, 0))})"><thing name="leaf" x="0" y="0" size="520" colors="#3fa66b #2f7d52 #bfe8c9 #d9643a"/></g></g><g transform="translate(500 500) scale({ramp(t, 2.7, 3.1)})"><circle r="420" fill="#ffdcd0"/><g transform="scale({1 + 0.16*exp(-6*max(t - 3.0, 0))*sin(18*max(t - 3.0, 0))}) rotate({12*exp(-1.6*max(t - 2.8, 0))*cos(6*max(t - 2.8, 0))})"><thing name="heart" x="0" y="0" size="520" colors="#e4572e #a93b1c #ffd9c9 #ffffff"/></g></g></svg>
+    <h2 class="r0" style="animation: speak0 5.2s linear both">Ready in an hour</h2>
+    <h2 class="r1" style="animation: speak1 5.2s linear both">Nothing thrown away</h2>
+    <h2 class="r2" style="animation: speak2 5.2s linear both">Made by neighbours</h2>
+</scene>
+
+= shop-reviews | shop | what customers really said: the stars fill and three short quotes slide in. Only real quotes, names and scores go in
+<scene id="shop-reviews" class="shop-reviews" duration="4.6s" camera="1.04">
+  <style>
+    @keyframes from-right { from { transform: translateX(110vw) rotate(2deg) } to { transform: translateX(0px) rotate(1.5deg) } }
+    @keyframes from-far { from { transform: translateX(110vw) rotate(-3deg) } to { transform: translateX(0px) rotate(-1.5deg) } }
+    @keyframes drift-right { from { transform: translateX(0px) rotate(1.5deg) } to { transform: translateX(3fu) rotate(-1deg) } }
+    @keyframes drift-left { from { transform: translateX(0px) rotate(-1.5deg) } to { transform: translateX(-3fu) rotate(1deg) } }
+    .shop-reviews { padding: 0px; background: var(--ground, #ffe3a3); color: var(--ink, #1b2a41) }
+    .shop-reviews h1 { position: absolute; left: 7fu; top: 15fu; width: 86fu; height: 36fu; margin: 0px; font-weight: 800; line-height: 1; letter-spacing: -0.04em }
+    .shop-reviews svg { position: absolute; left: 6fu; top: 53fu; width: 64fu; height: 13fu; overflow: visible }
+    .shop-reviews .card { position: absolute; width: 80fu; height: 27fu; padding: 5fu 6fu; border-radius: 4fu; background: #ffffff; box-shadow: 0px 1.5fu 4fu rgba(27, 42, 65, 0.16) }
+    .shop-reviews p { margin: 0px; font-size: 7.4fu; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em }
+    .shop-reviews span { position: absolute; left: 6fu; bottom: 3.6fu; font-size: 4.8fu; font-weight: 700; color: #4d5a6e }
+    .shop-reviews .c0 { left: 6fu; top: 73fu } .shop-reviews .c1 { left: 14fu; top: 104fu } .shop-reviews .c2 { left: 6fu; top: 135fu }
+    [data-shape="square"] .shop-reviews h1 { left: 10fu; top: 10fu; width: 60fu; height: 30fu }
+    [data-shape="square"] .shop-reviews svg { left: 74fu; top: 19fu; width: 64fu }
+    [data-shape="square"] .shop-reviews .card { width: 104fu; height: 28.5fu; padding: 2.6fu 6fu } [data-shape="square"] .shop-reviews p { font-size: 9fu } [data-shape="square"] .shop-reviews span { font-size: 7.1fu; bottom: 2.2fu }
+    [data-shape="square"] .shop-reviews .c0 { left: 10fu; top: 50fu } [data-shape="square"] .shop-reviews .c1 { left: 38fu; top: 80fu } [data-shape="square"] .shop-reviews .c2 { left: 10fu; top: 110fu }
+    [data-shape="wide"] .shop-reviews h1 { left: 14fu; top: 38fu; width: 92fu; height: 46fu }
+    [data-shape="wide"] .shop-reviews svg { left: 14fu; top: 90fu; width: 80fu; height: 16fu }
+    [data-shape="wide"] .shop-reviews .card { width: 114fu; height: 33fu; padding: 4fu 6fu } [data-shape="wide"] .shop-reviews p { font-size: 10fu } [data-shape="wide"] .shop-reviews span { font-size: 7.1fu; bottom: 3fu }
+    [data-shape="wide"] .shop-reviews .c0 { left: 124fu; top: 18fu } [data-shape="wide"] .shop-reviews .c1 { left: 140fu; top: 58fu } [data-shape="wide"] .shop-reviews .c2 { left: 124fu; top: 98fu }
+  </style>
+  <h1 fit="1">4.9</h1>
+  <svg viewBox="40 0 560 120"><g transform="translate(100 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.00, 0.27)*(1 + 0.4*exp(-9*max(t - 0.27, 0))*sin(20*max(t - 0.27, 0)))}) rotate({-60*(1 - ramp(t, 0.00, 0.27))})"/></g><g transform="translate(210 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.15, 0.42)*(1 + 0.4*exp(-9*max(t - 0.42, 0))*sin(20*max(t - 0.42, 0)))}) rotate({-60*(1 - ramp(t, 0.15, 0.42))})"/></g><g transform="translate(320 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.30, 0.57)*(1 + 0.4*exp(-9*max(t - 0.57, 0))*sin(20*max(t - 0.57, 0)))}) rotate({-60*(1 - ramp(t, 0.30, 0.57))})"/></g><g transform="translate(430 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 0.45, 0.72)*(1 + 0.4*exp(-9*max(t - 0.72, 0))*sin(20*max(t - 0.72, 0)))}) rotate({-60*(1 - ramp(t, 0.45, 0.72))})"/></g><g transform="translate(540 60)"><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#1b2a41" opacity="0.16"/><path d="M0 -50L15 -17L50 -13L24 11L31 46L0 28L-31 46L-24 11L-50 -13L-15 -17Z" fill="#f2a01e" transform="scale({ramp(t, 2.60, 2.87)*(1 + 0.4*exp(-9*max(t - 2.87, 0))*sin(20*max(t - 2.87, 0)))}) rotate({-60*(1 - ramp(t, 2.60, 2.87))})"/></g></svg>
+  <div class="card c0" style="animation: drift-right 4s 0.00s ease-in-out both"><p>Their words here.</p><span>Real name</span></div>
+  <div class="card c1" style="animation: from-far 0.55s 0.70s soft both, drift-left 4s 1.25s ease-in-out both"><p>One short quote.</p><span>Real name</span></div>
+  <div class="card c2" style="animation: from-right 0.55s 1.30s soft both, drift-right 4s 1.85s ease-in-out both"><p>Never invent one.</p><span>Real name</span></div>
+</scene>
