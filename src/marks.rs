@@ -62,7 +62,7 @@ pub struct Mark {
     pub hand: bool,
     pub label: Option<Tag>,
     round: f64,
-    said: bool,
+    pub said: bool,
     room: Option<f64>,
     given: Option<Color>,
     accent: Option<Color>,

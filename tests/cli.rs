@@ -828,10 +828,10 @@ fn every_caption_look_stays_with_the_words_in_six_languages() {
             let key = if look == "punch" { format!(" key=\"{key}\"") } else { String::new() };
             std::fs::write(&f, format!(r##"<film width="1080" height="1920" fps="30" lang="{lang}"><style>film {{ background: #7a8a5c }}</style><scene duration="4s" camera="1.06"><captions look="{look}" words="w.json"{key}/></scene></film>"##)).unwrap();
             let (_, text) = run(&["check", p]);
-            assert!(text.contains(" 0 errors") && !text.contains("warning contrast"), "{lang} {look}: {text}");
+            assert!(text.contains(" 0 errors") && !text.contains("warning contrast") && !text.contains("warning mark"), "{lang} {look}: {text}");
             for (i, w) in said.iter().enumerate().filter(|(_, w)| w.chars().count() > 1) {
                 let (_, now) = run(&["facts", p, "--at", &format!("{:.2}", 0.42 + i as f64 * 0.5)]);
-                assert!(now.to_lowercase().contains(&w.to_lowercase()), "{lang} {look}: {w} is said now: {now}");
+                assert!(now.to_lowercase().contains(&w.to_lowercase()) && !now.contains("not on screen now"), "{lang} {look}: {w} is said now: {now}");
             }
         }
     }

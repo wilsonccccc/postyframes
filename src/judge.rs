@@ -672,7 +672,7 @@ fn engine(film: &Film, k: usize, all: &[Now], out: &mut Vec<Problem>) {
     let s = &film.scenes[k];
     let (w, h) = (film.w as f64, film.h as f64);
     let step = 1.0 / film.fps as f64;
-    for (n, m) in s.marks.iter().enumerate() {
+    for (n, m) in s.marks.iter().enumerate().filter(|m| !m.1.said) {
         let place = format!("mark {}", m.name);
         if m.at >= s.dur - step {
             out.push(problem(film, k, true, &place, format!("it starts at {:.1} s, but the scene ends at {:.1} s. Use a time up to {:.1}s", m.at, s.dur, (s.dur - m.time - 0.6).max(0.0)), (s.dur - step, s.dur)));
@@ -797,7 +797,7 @@ pub fn facts(film: &Film, t: f64) -> Vec<String> {
             say.push(format!("on from {:.2} to {:.2} s", film.scenes[k].start + m.at, film.scenes[k].start + m.until.min(film.scenes[k].dur)));
             out.push(format!("mark {}: {}", m.name, say.join("; ")));
         }
-        for m in film.scenes[k].marks.iter().enumerate().filter(|m| !shot.marks.iter().any(|d| d.mark == m.0)).map(|m| m.1).take(8) {
+        for m in film.scenes[k].marks.iter().enumerate().filter(|m| !m.1.said && !shot.marks.iter().any(|d| d.mark == m.0)).map(|m| m.1).take(8) {
             out.push(format!("mark {}: not on screen now; on from {:.2} to {:.2} s", m.name, film.scenes[k].start + m.at, film.scenes[k].start + m.until.min(film.scenes[k].dur)));
         }
     }

@@ -370,7 +370,7 @@ pub fn events(film: &Film) -> Vec<Event> {
 fn strokes(film: &Film) -> Vec<Event> {
     use crate::marks::{LOOKS, Look};
     let drawn = |l: Look| matches!(l, Look::Ring | Look::Box | Look::Underline | Look::Highlight | Look::Arrow | Look::Bracket);
-    film.scenes.iter().flat_map(|s| s.marks.iter().filter(|m| drawn(m.look)).map(move |m| {
+    film.scenes.iter().flat_map(|s| s.marks.iter().filter(|m| drawn(m.look) && !m.said).map(move |m| {
         let from = s.start + m.at;
         Event { from, rest: from + m.time, to: from + m.time, who: format!("the {} on {}", LOOKS[m.look as usize], m.on), what: "is drawn".into(), weight: 0.05 }
     })).collect()
