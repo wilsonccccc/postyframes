@@ -752,69 +752,25 @@ fn footage(to: &std::path::Path, ground: &str, person: &str) {
 }
 
 #[test]
-fn cutting_out_takes_no_other_program_and_says_what_is_missing() {
-    let d = temp("cutout-wrong");
-    let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
-    footage(&clip, "0x204080", "[0][1]overlay=x=100:y=70:shortest=1[v]");
-    let program = std::fs::read(env!("CARGO_BIN_EXE_postyframes")).unwrap();
-    assert!(!program.windows(9).any(|w| w == b"PF_CUTOUT"), "the released program must not know PF_CUTOUT");
-    let bare = |args: &[&str]| {
-        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(args).env("PF_CUTOUT", d.join("own")).env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
-        (o.status.code().unwrap_or(-1), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
-    };
-    let (code, text) = bare(&["cutout", clip.to_str().unwrap(), "-o", person.to_str().unwrap()]);
-    assert!(code != 0 && (text.contains("not available yet") || text.contains("`postyframes fetch cutout`")) && !text.contains("Downloading"), "{text}");
-    assert!(!d.join("store").exists());
-    let (code, text) = bare(&["fetch", "cutout"]);
-    assert!(code != 0 && (text.contains("not available yet") || text.contains("do not allow commercial use")), "{text}");
-    let left: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".webm")).collect();
-    assert!(left.is_empty(), "{left:?}");
-    let got = mcp(&d, &[serde_json::json!({"name": "cutout", "arguments": {}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "none.mp4", "out": "p.webm"}})]);
-    assert!(said(&got[0]).contains("fetch: true") && said(&got[1]).contains("none.mp4\" was not found"), "{got:?}");
-    let _ = std::fs::remove_dir_all(d);
-}
-
-#[test]
-fn the_model_is_in_no_package_of_ours() {
+fn a_person_is_cut_out_with_the_model_in_the_program_and_no_network() {
+    let d = temp("cutout-real");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap().replace('\r', "");
-    let release = read(".github/workflows/release.yml");
-    let mut packed: Vec<&str> = release.lines().filter_map(|l| l.trim().strip_prefix("mkdir pack && cp ").or_else(|| l.trim().strip_prefix("cp ")).or_else(|| l.trim().strip_prefix("Copy-Item "))).flat_map(|l| l.split(' ')).map(|w| w.trim_end_matches(',')).filter(|w| !w.starts_with("pack")).collect();
-    packed.sort();
-    packed.dedup();
-    let known = ["GUIDE.md", "LICENSE", "README.md", "licenses/THIRD-PARTY.txt", "matrix.also", "matrix.target", "target/${{", "target/wasm32-unknown-unknown/release/postyframes_web.wasm", "}}/release/postyframes", "}}/release/postyframes.exe"];
-    assert!(!packed.is_empty() && packed.iter().all(|w| known.contains(w)), "a release packs something new, look that no model is in it: {packed:?}");
-    for p in [".github/workflows/release.yml", ".github/workflows/npm.yml", "npm/fill.mjs", "npm/platforms.json", "npm/postyframes/package.json", "tools/release-check.sh", "Dockerfile", "install.sh"] {
-        let text = read(p).to_ascii_lowercase();
-        assert!(![".onnx", ".tflite", "longpipe", "huggingface.co/longpipe"].iter().any(|w| text.contains(w)), "{p} names a model");
-    }
-    let release = read(".github/workflows/cutout.yml").replace("no-model.onnx", "");
-    assert!(![".onnx", "longpipe", "huggingface"].iter().any(|w| release.to_ascii_lowercase().contains(w)), "cutout.yml brings a model into its release");
-    let mut folders = vec![root.clone()];
-    while let Some(d) = folders.pop() {
-        for f in std::fs::read_dir(d).unwrap().flatten().map(|f| f.path()) {
-            let name = f.file_name().unwrap().to_string_lossy().to_ascii_lowercase();
-            if f.is_dir() && !["target", ".git", ".postyframes"].contains(&name.as_str()) {
-                folders.push(f);
-            } else {
-                assert!(![".onnx", ".tflite"].iter().any(|e| name.ends_with(e)), "a model lies in the repository: {}", f.display());
-            }
-        }
-    }
-}
-
-#[test]
-fn the_cutout_workflows_are_fixed_to_what_was_read() {
-    let read = |p: &str| std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(p)).unwrap().replace('\r', "");
-    let release = read(".github/workflows/cutout.yml");
-    let pinned = |text: &str| text.lines().filter_map(|l| l.split_once("uses: ")).all(|(_, a)| a.split_once('@').is_some_and(|(_, sha)| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())));
-    assert!(release.contains("uses: ") && pinned(&release), "an action in cutout.yml is not fixed to a commit");
-    assert!(release.split("rust:").skip(1).all(|t| t.split_whitespace().next().is_some_and(|i| i.contains("@sha256:"))), "the image is not fixed by its digest");
-    let draft = release.split_once("\n  draft:\n").unwrap().1;
-    assert!(draft.contains("environment: cutout\n") && release.matches("contents: write").count() == 1 && draft.contains("contents: write"), "{draft}");
-    let test = read(".github/workflows/test.yml");
-    let job = test.split_once("\n  cutout:\n").expect("test.yml does not test cutout/").1.split("\n  test:\n").next().unwrap();
-    assert!(["git diff --quiet", "-- cutout", "tools/licences.py cutout --check", "--manifest-path cutout/Cargo.toml"].iter().all(|w| job.contains(w)) && pinned(job), "{job}");
+    let (clip, person) = (d.join("clip.mp4"), d.join("person.webm"));
+    let o = Command::new("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(root.join("examples/words-behind/talk.mp4")).args(["-t", "0.5"]).arg(&clip).output().unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).arg("cutout").arg(&clip).arg("-o").arg(&person).env("PF_STORE", d.join("store")).env("HTTPS_PROXY", "http://127.0.0.1:9").output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    assert!(o.status.success() && text.contains("person   ") && text.contains("Stepout 0.1") && text.contains("early version"), "{text}");
+    assert!(!d.join("store").exists());
+    let o = Command::new("ffmpeg").args(["-v", "error", "-c:v", "libvpx-vp9", "-i"]).arg(&person).args(["-frames:v", "1", "-vf", "scale=64:27:flags=area", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]).output().unwrap().stdout;
+    let seen = |x: usize, y: usize| o[(y * 64 + x) * 4 + 3];
+    assert_eq!(o.len(), 64 * 27 * 4);
+    assert!(seen(22, 16) > 200, "the face is gone: {}", seen(22, 16));
+    assert!([(2, 2), (50, 13), (61, 24)].iter().all(|(x, y)| seen(*x, *y) < 30), "the wall behind the person stayed");
+    footage(&clip, "0x204080", "[0][1]overlay=x=900:y=70:shortest=1[v]");
+    let got = mcp(&d, &[serde_json::json!({"name": "cutout", "arguments": {}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "none.mp4", "out": "p.webm"}}), serde_json::json!({"name": "cutout", "arguments": {"clip": "clip.mp4", "out": "p.webm"}})]);
+    assert!(said(&got[0]).contains("give clip and out") && said(&got[1]).contains("none.mp4\" was not found") && said(&got[2]).contains("no person was found"), "{got:?}");
+    let _ = std::fs::remove_dir_all(d);
 }
 
 #[test]

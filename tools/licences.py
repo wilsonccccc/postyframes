@@ -7,10 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PART = "cutout" in sys.argv[1:]
-PLACE = ROOT / "cutout" if PART else ROOT
-OUT = PLACE / "THIRD-PARTY.txt" if PART else ROOT / "licenses/THIRD-PARTY.txt"
-OWN = "postyframes-cutout" if PART else "postyframes"
+OUT = ROOT / "licenses/THIRD-PARTY.txt"
 KEPT = ROOT / "tools/licences"
 TARGETS = {
     "aarch64-apple-darwin": "macOS Apple",
@@ -19,8 +16,6 @@ TARGETS = {
     "x86_64-pc-windows-msvc": "Windows",
     "wasm32-unknown-unknown": "browser",
 }
-if PART:
-    del TARGETS["wasm32-unknown-unknown"]
 PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC", "Zlib", "Unlicense", "Unicode-3.0"}
 SOURCE_OFFERED = {"MPL-2.0"}
 KEPT_TEXT = {
@@ -42,7 +37,7 @@ LINE = "=" * 78
 
 
 def cargo(*words):
-    return subprocess.run(["cargo", *words], cwd=PLACE, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout
+    return subprocess.run(["cargo", *words], cwd=ROOT, stdout=subprocess.PIPE, encoding="utf-8", check=True).stdout
 
 
 def read(path):
@@ -56,7 +51,7 @@ def shipped():
     for target, system in TARGETS.items():
         tree = cargo("tree", "--locked", "-e", "normal,no-proc-macro", "--target", target, "--prefix", "none", "-f", "{p}")
         for words in map(str.split, tree.splitlines()):
-            if words and words[0] != OWN:
+            if words and words[0] != "postyframes":
                 found[words[0], words[1][1:]].add(system)
     return [(known[key], found[key]) for key in sorted(found)]
 
@@ -129,27 +124,28 @@ def make():
 
     add(read(KEPT / "rust.txt"), "The Rust standard library")
     add(read(ROOT / "LICENSE"), "The Rust standard library")
-    if not PART:
-        add(read(KEPT / "blazeface.txt"), "BlazeFace (Apache-2.0), in the program, not in postyframes.wasm")
-        add(read(ROOT / "LICENSE"), "BlazeFace (Apache-2.0), in the program, not in postyframes.wasm")
-        add(read(ROOT / "assets/icons/LICENSE-lucide.txt"), "Lucide icons")
-        for font in sorted((ROOT / "assets/fonts").glob("*-OFL.txt")):
-            add(read(font), f"The font {font.name.removesuffix('-OFL.txt')}")
+    add(read(KEPT / "blazeface.txt"), "BlazeFace (Apache-2.0), in the program, not in postyframes.wasm")
+    add(read(ROOT / "LICENSE"), "BlazeFace (Apache-2.0), in the program, not in postyframes.wasm")
+    for text in (KEPT / "stepout.txt", ROOT / "LICENSE"):
+        add(read(text), "Stepout (Apache-2.0), in the program, not in postyframes.wasm")
+    add(read(ROOT / "assets/icons/LICENSE-lucide.txt"), "Lucide icons")
+    for font in sorted((ROOT / "assets/fonts").glob("*-OFL.txt")):
+        add(read(font), f"The font {font.name.removesuffix('-OFL.txt')}")
 
-
-    offers = [f"  https://crates.io/api/v1/crates/{label.replace(' ', '/')}/download" for label, _, _, offered in rows if offered]
     out = [
-        "Works of others in " + ("postyframes-cutout" if PART else "PostyFrames"),
+        "Works of others in PostyFrames",
         "",
-        ("This program" if PART else "PostyFrames itself") + " is under the Apache License 2.0, see LICENSE.",
+        "PostyFrames itself is under the Apache License 2.0, see LICENSE.",
         "This file is made by tools/licences.py from Cargo.lock. Do not edit it.",
-        "The model is not in it and has its own licence." if PART else "\"browser\" is postyframes.wasm, the other systems are the program.",
+        "\"browser\" is postyframes.wasm, the other systems are the program.",
         "",
         "The Rust standard library (MIT OR Apache-2.0, its Unicode tables Unicode-3.0) is in",
         "all of them. The notices of everything in it are in COPYRIGHT-library.html of each",
         "Rust release.",
         "",
-        *(["Source code of the libraries under the Mozilla Public License 2.0, used unchanged:", *offers, ""] if offers else []),
+        "Source code of the libraries under the Mozilla Public License 2.0, used unchanged:",
+        *(f"  https://crates.io/api/v1/crates/{label.replace(' ', '/')}/download" for label, _, _, offered in rows if offered),
+        "",
         LINE,
         "Rust libraries: name and version | licence | where",
         LINE,
@@ -166,8 +162,8 @@ def main():
     text, rows = make()
     if "--check" in sys.argv[1:]:
         if not OUT.exists() or OUT.read_bytes() != text.encode():
-            sys.exit(f"{OUT.relative_to(ROOT)} does not fit Cargo.lock. Run: python3 tools/licences.py{' cutout' * PART}")
-        print(f"{OUT.relative_to(ROOT)} fits: {len(rows)} libraries")
+            sys.exit("licenses/THIRD-PARTY.txt does not fit Cargo.lock. Run: python3 tools/licences.py")
+        print(f"licenses/THIRD-PARTY.txt fits: {len(rows)} libraries")
     else:
         OUT.write_bytes(text.encode())
         print(f"{len(rows)} libraries, {len(text) // 1000} kB: {os.path.relpath(OUT)}")

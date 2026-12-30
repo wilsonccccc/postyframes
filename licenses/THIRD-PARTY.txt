@@ -780,6 +780,7 @@ zune-core 0.5.4
 zune-jpeg 0.5.15
 The Rust standard library
 BlazeFace (Apache-2.0), in the program, not in postyframes.wasm
+Stepout (Apache-2.0), in the program, not in postyframes.wasm
 ==============================================================================
 
                               Apache License
@@ -6809,6 +6810,19 @@ bits, in a format of our own. The network is the same.
 In the words of the model card it was "trained and evaluated on consented images of
 people using a mobile AR application". Recognizing people and surveillance are outside
 of what it is made for. PostyFrames uses it only to say where a face is.
+
+==============================================================================
+Stepout (Apache-2.0), in the program, not in postyframes.wasm
+==============================================================================
+
+Stepout 0.1: the weights of the person finder in assets/stepout.onnx
+
+By Husnain Babar and Inposty. Licensed under the Apache License, Version 2.0:
+https://huggingface.co/Inposty/stepout
+The file is the published one, unchanged. It learned from pictures of invented 3D people
+(MakeHuman / MPFB, CC0) before backgrounds and things of Poly Haven (CC0), and from a larger
+model of our own that was trained the same way. No pictures of real people, no weights
+and no masks of other makers.
 
 ==============================================================================
 Lucide icons

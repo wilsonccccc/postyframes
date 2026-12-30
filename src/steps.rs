@@ -216,7 +216,6 @@ fn call(command: &str, args: &[String]) -> Option<String> {
         "music" => Some(Call::new("music").with("words", if plain.is_empty() { String::new() } else { format!("[{}]", plain.join(", ")) }).say()),
         "fetch" if one(0) == "music" => Some(Call::new("music").with("fetch", "true").say()),
         "cutout" => Some(rest(Call::new("cutout").with("clip", one(0)), &["out"])),
-        "fetch" if one(0) == "cutout" => Some(Call::new("cutout").with("fetch", "true").say()),
         "fetch" if one(0) == "voice" => Some(Call::new("voices").with("fetch", format!("[{}]", plain[1..].join(", "))).say()),
         "fetch" if one(0) == "fonts" => Some(Call::new("fonts").with("languages", format!("[{}]", plain[1..].join(", "))).say()),
         "fetch" if one(0) == "object" => Some(rest(Call::new("object").with("name", plain[1..].join(" ")), &["out"])),

@@ -1,0 +1,8 @@
+Stepout 0.1: the weights of the person finder in assets/stepout.onnx
+
+By Husnain Babar and Inposty. Licensed under the Apache License, Version 2.0:
+https://huggingface.co/Inposty/stepout
+The file is the published one, unchanged. It learned from pictures of invented 3D people
+(MakeHuman / MPFB, CC0) before backgrounds and things of Poly Haven (CC0), and from a larger
+model of our own that was trained the same way. No pictures of real people, no weights
+and no masks of other makers.

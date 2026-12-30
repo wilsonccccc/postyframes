@@ -14,23 +14,6 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install --no-self-update
       - run: python3 tools/licences.py --check
-  cutout:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - id: changed
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: git diff --quiet "$BASE" HEAD -- cutout || echo "yes=yes" >> "$GITHUB_OUTPUT"
-      - if: steps.changed.outputs.yes == 'yes'
-        run: rustup toolchain install --no-self-update
-      - if: steps.changed.outputs.yes == 'yes'
-        run: |
-          python3 tools/licences.py cutout --check
-          cargo test --release --locked --manifest-path cutout/Cargo.toml
   test:
     strategy:
       fail-fast: false
