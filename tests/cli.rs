@@ -807,6 +807,50 @@ fn machines_can_share_a_film() {
 }
 
 #[test]
+fn every_caption_look_stays_with_the_words_in_six_languages() {
+    use serde_json::json;
+    let d = temp("caption-looks");
+    let f = d.join("f.html");
+    let p = f.to_str().unwrap();
+    let looks = ["outline", "pill", "pop", "build", "card", "punch", "quiet", "marker", "serif", "fill", "slam", "glow"];
+    let talks: [(&str, &[&str], &str); 6] = [
+        ("en", &["We", "bake", "fresh", "bread.", "Come", "early!"], "fresh"),
+        ("de", &["Wir", "backen", "frisches", "Brot.", "Kommt", "alle!"], "frisches"),
+        ("fr", &["Vous", "venez", "?", "Le", "pain", "arrive."], "pain"),
+        ("ar", &["نخبز", "الخبز", "الطازج", "اليوم.", "هل", "تأتي؟"], "الطازج"),
+        ("hi", &["हम", "ताज़ी", "रोटी", "बनाते", "हैं।", "आइए!"], "ताज़ी"),
+        ("ja", &["毎朝、", "焼きたて", "の", "パン", "を", "届けます。"], "焼きたて"),
+    ];
+    for (lang, said, key) in talks {
+        let words: Vec<_> = said.iter().enumerate().map(|(i, w)| json!([w, 0.2 + i as f64 * 0.5, 0.6 + i as f64 * 0.5])).collect();
+        std::fs::write(d.join("w.json"), json!({"words": words, "length": 3.4}).to_string()).unwrap();
+        for look in looks {
+            let key = if look == "punch" { format!(" key=\"{key}\"") } else { String::new() };
+            std::fs::write(&f, format!(r##"<film width="1080" height="1920" fps="30" lang="{lang}"><style>film {{ background: #7a8a5c }}</style><scene duration="4s" camera="1.06"><captions look="{look}" words="w.json"{key}/></scene></film>"##)).unwrap();
+            let (_, text) = run(&["check", p]);
+            assert!(text.contains(" 0 errors") && !text.contains("warning contrast"), "{lang} {look}: {text}");
+            for (i, w) in said.iter().enumerate().filter(|(_, w)| w.chars().count() > 1) {
+                let (_, now) = run(&["facts", p, "--at", &format!("{:.2}", 0.42 + i as f64 * 0.5)]);
+                assert!(now.to_lowercase().contains(&w.to_lowercase()), "{lang} {look}: {w} is said now: {now}");
+            }
+        }
+    }
+    let film = |more: &str| std::fs::write(&f, format!(r#"<film><scene duration="4s"><captions words="w.json" {more}/></scene></film>"#)).unwrap();
+    for (more, names) in [("look=\"punch\"", "name them, like key="), ("look=\"punch\" key=\"cheese\"", "\"cheese\" is not said"), ("look=\"pop\" key=\"fresh\"", "belongs to look"), ("look=\"neon\"", "outline, pill, pop")] {
+        film(more);
+        let (_, text) = run(&["check", p]);
+        assert!(text.contains(names), "{more}: {text}");
+    }
+    std::fs::write(d.join("w.json"), r#"{"words": [["Donaudampfschifffahrtsgesellschaft", 0.1, 1.5]], "length": 2}"#).unwrap();
+    for look in looks.iter().filter(|l| **l != "punch") {
+        std::fs::write(&f, format!(r#"<film width="1080" height="1920" lang="de"><scene duration="2s"><captions look="{look}" words="w.json"/></scene></film>"#)).unwrap();
+        let (_, text) = run(&["check", p]);
+        assert!(text.contains(" 0 errors") && !text.contains("cut off") && !text.contains("outside"), "{look}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn captions_follow_the_words() {
     let d = temp("captions");
     let f = d.join("f.html");
@@ -12553,6 +12597,11 @@ fn footage_is_cut_by_what_is_said_and_everything_follows() {
     write("keep=\"open the | then\" punch=\"1.2\"", "<captions src=\"t.mov\"></captions>");
     let read = run(&["read", p]).1;
     assert!(read.contains("Open the") && read.contains("then") && !read.contains("box") && !read.contains("turn"), "captions must follow the new cut: {read}");
+    for look in ["outline", "pill", "pop", "build", "card", "quiet", "marker", "serif", "fill", "slam", "glow"] {
+        write("keep=\"open the | then\" punch=\"1.2\"", &format!("<captions look=\"{look}\" src=\"t.mov\"></captions>"));
+        let read = run(&["read", p]).1.to_lowercase();
+        assert!(read.contains("open") && read.contains("then") && !read.contains("box") && !read.contains("turn"), "{look} must follow the new cut: {read}");
+    }
     assert!(!run(&["facts", p]).1.contains("shown ×"), "pieces under 4 s keep their size");
     for (more, want) in [("keep=\"open the bag\"", "The nearest is \"Open the box.\" at 0.50–1.50 s"), ("keep=\"then\" skip=\"1s\"", "skip does not work together")] {
         write(more, "");
@@ -16658,6 +16707,13 @@ fn the_sound_and_the_words_of_a_clip_follow_its_speed() {
         assert!(code == 0, "{text}");
         let said = std::fs::read_to_string(&srt).unwrap();
         assert!(said.contains(&format!("{want} -->")) && said.contains(word), "{word} at speed {speed}: {said}");
+    }
+    std::fs::write(d.join("w.json"), r#"{"words": [["two", 2.0, 2.4]], "length": 8}"#).unwrap();
+    for look in ["outline", "pill", "pop", "build", "card", "punch", "quiet", "marker", "serif", "fill", "slam", "glow"] {
+        let key = if look == "punch" { "key=\"two\"" } else { "" };
+        film(&format!("src=\"beep.mov\" volume=\"1\" speed=\"2\"></video><captions look=\"{look}\" {key} words=\"w.json\"></captions>"));
+        let at = |t: &str| run(&["facts", f.to_str().unwrap(), "--at", t]).1.to_lowercase();
+        assert!(!at("0.9").contains("\"two\"") && at("1.15").contains("\"two\""), "{look} follows a clip at double speed: {} {}", at("0.9"), at("1.15"));
     }
     std::fs::write(d.join("w.json"), r#"{"words": [["two", 2.0, 2.3]], "length": 8}"#).unwrap();
     film("src=\"beep.mov\" volume=\"1\" skip=\"1s\" speed=\"1 0s, 2 1s\"></video><captions src=\"beep.mov\" words=\"w.json\"></captions>");

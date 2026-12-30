@@ -478,6 +478,7 @@ pub struct Loader<'a> {
     cues: Vec<Cue>,
     pub named: Vec<(String, usize)>,
     pub wrapped: Vec<(String, usize, String, usize)>,
+    pub penned: String,
     pub later: Vec<(String, usize, crate::marks::When)>,
     letters: Vec<((u32, u32), Rect)>,
     before: Vec<(String, Rect)>,
@@ -3158,8 +3159,13 @@ impl Loader<'_> {
 
     fn captions(&mut self, e: ElementRef, place: &str) -> Option<String> {
         let look = e.value().attr("look").unwrap_or("box");
-        if !["box", "plain", "karaoke", "word"].contains(&look) {
-            self.fail("captions", place, format!("look=\"{look}\" is not a caption style. Use box, plain, karaoke or word"));
+        let Some(shape) = crate::caps::find(look) else {
+            self.fail("captions", place, format!("look=\"{look}\" is not a caption style. Use {}", crate::caps::names()));
+            return None;
+        };
+        let keys: Vec<String> = e.value().attr("key").unwrap_or("").split('|').map(crate::caps::plain).filter(|k| !k.is_empty()).collect();
+        if (look == "punch") == keys.is_empty() {
+            self.fail("captions", place, if keys.is_empty() { "look=\"punch\" makes the key words large: name them, like key=\"fresh|seven\"" } else { "key= belongs to look=\"punch\", which makes these words large" });
             return None;
         }
         let start = attr_seconds(e, "start").ok().flatten().unwrap_or(0.0);
@@ -3204,7 +3210,11 @@ impl Loader<'_> {
             self.problems.push(Problem { error: false, code: "late-start", text, place: place.to_string(), time: Some((self.scene.0 + born, self.scene.0 + born)) });
         }
         let pairs: Vec<(String, String)> = e.value().attr("fix").unwrap_or("").split('|').filter_map(|p| p.split_once(':')).map(|(a, b)| (a.trim().into(), b.trim().into())).collect();
-        let words: Vec<_> = crate::lang::parted(sound::corrected(words, &pairs)).into_iter().filter(|w| w.1 < gone && w.2 > born).collect();
+        let words = sound::corrected(words, &pairs);
+        let words = if shape.new() { crate::caps::glued(words) } else { words };
+        let words = crate::lang::parted(words);
+        let words = if look == "slam" { crate::caps::paired(words) } else { words };
+        let words: Vec<_> = words.into_iter().filter(|w| w.1 < gone && w.2 > born).collect();
         if words.is_empty() && self.problems.iter().any(|p| p.error && p.code == "cut") {
             return None;
         }
@@ -3221,11 +3231,11 @@ impl Loader<'_> {
                 self.captioned.push((w.0.clone(), a, b));
             }
         }
-        let most = match (look, self.w > self.h) {
-            ("word", _) => 1,
-            (_, true) => 42,
-            _ => 24,
-        };
+        if let Some(k) = keys.iter().find(|k| !words.iter().any(|w| crate::caps::plain(&w.0) == **k)) {
+            self.fail("captions", place, format!("key: the word \"{k}\" is not said while these captions are shown. Write a word as it is said, several with | between them"));
+            return None;
+        }
+        let most = shape.most(self.w > self.h);
         let room = |w: &str| w.chars().map(crate::lang::wide).sum::<usize>() + usize::from(!w.chars().any(crate::lang::close_script));
         let mut groups: Vec<Vec<(String, f64, f64)>> = vec![];
         for w in words {
@@ -3248,7 +3258,13 @@ impl Loader<'_> {
                 }
             }
         }
-        let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let space = crate::zones::talk(self.w, self.h, &self.posts).map_or(self.w * 0.84, |r| r.width());
+        let ink = match self.colour("var(--accent, #6d3bf5)") {
+            Ok(c) if crate::marks::apart(c, Color::WHITE) < 3.0 => "#14141a",
+            _ => "#ffffff",
+        };
+        let count = self.penned.matches("<pf-mark").count();
+        let mut marks = String::new();
         let style = e.value().attr("style").map_or(String::new(), |s| format!(" style=\"{}\"", s.replace('"', "&quot;")));
         let mut out = match crate::zones::talk(self.w, self.h, &self.posts) {
             Some(r) => format!("<div class=\"pf-caps pf-tall\"{}>", format!(" style=\"--free-left: {:.1}px; --free-right: {:.1}px; --free-bottom: {:.1}px; {}\"", r.x0, self.w - r.x1, self.h - r.y1, e.value().attr("style").unwrap_or("").replace('"', "&quot;"))),
@@ -3260,19 +3276,29 @@ impl Loader<'_> {
             let until = groups.get(i + 1).map_or((last + 0.5).min(gone), |n| if n[0].1 - last < 0.6 { n[0].1 } else { last + 0.4 });
             let until = until.min(gone);
             let tall = if self.fonts.lang.as_ref().is_some_and(|l| l.language() == "ur") && g.iter().any(|w| w.0.chars().any(crate::lang::arabic)) { " pf-urdu" } else { "" };
-            out += &format!("<div class=\"pf-cap pf-{look}{tall}\" style=\"animation: pf-in 0.001s {from:.3}s both, pf-out 0.001s {until:.3}s forwards\"><p>");
-            for w in g {
-                let t = safe(&w.0);
-                let gap = if w.0.chars().any(crate::lang::close_script) { "" } else { " " };
-                out += &match look {
-                    "word" => format!("<span style=\"animation: pop 0.16s {:.3}s both\">{t}</span>{gap}", w.1.max(0.0)),
-                    "karaoke" => format!("<span style=\"animation: pf-say 0.08s {:.3}s forwards\">{t}</span>{gap}", w.1.max(0.0)),
-                    _ => format!("<span style=\"animation: pf-say 0.06s {:.3}s forwards, pf-hush 0.1s {:.3}s forwards\">{t}</span>{gap}", w.1.max(0.0), w.2.max(w.1 + 0.08)),
-                };
+            out += &format!("<div class=\"pf-cap pf-{look}{tall}{}\" style=\"animation: pf-in 0.001s {from:.3}s both, pf-out 0.001s {until:.3}s forwards\"><p{}>", if shape.new() && g.iter().any(|w| crate::caps::whole(&w.0)) { " pf-joined" } else if shape.new() && g.iter().any(|w| w.0.chars().any(crate::lang::close_script)) { " pf-close" } else { "" }, self.fitted(shape, g, space));
+            for (j, w) in g.iter().enumerate() {
+                let gap = if !w.0.chars().any(crate::lang::close_script) { " " } else if shape.new() { "\u{200b}" } else { "" };
+                let w = (w.0.clone(), w.1, w.2.min(until));
+                out += &(shape.word(&w, keys.contains(&crate::caps::plain(&w.0)), &format!("cap-{count}-{i}-{j}"), ink, &mut marks) + gap);
             }
             out += "</p></div>";
         }
+        self.penned += &marks;
         Some(out + "</div>")
+    }
+
+    fn fitted(&mut self, look: &crate::caps::Look, words: &[(String, f64, f64)], space: f64) -> String {
+        if !look.new() {
+            return String::new();
+        }
+        let (size, weight, upper) = look.style();
+        let unit = (self.w / 100.0).min(self.h / 148.0);
+        let mut st = self.nodes[0].style.child();
+        (st.size, st.weight, st.spacing, st.italic) = (size * unit, weight, -0.01, false);
+        let broad = words.iter().map(|w| self.line(&if upper { w.0.to_uppercase() } else { w.0.clone() }, &st).1).fold(0.0, f64::max);
+        let room = space - size * unit * 0.3;
+        if broad > room { format!(" style=\"font-size: {:.1}px\"", size * unit * room / broad) } else { String::new() }
     }
 
     fn loose(&mut self, words: &str, up: &Style, me: usize, key: &str, quiet: bool) -> Option<taffy::NodeId> {
@@ -5054,6 +5080,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         cues: vec![],
         named: vec![],
         wrapped: vec![],
+        penned: String::new(),
         later: vec![],
         letters: vec![],
         before: vec![],
@@ -5259,6 +5286,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         (l.nodes, l.ids, l.tree) = (vec![], vec![], TaffyTree::new());
         l.named.clear();
         l.wrapped.clear();
+        l.penned.clear();
         l.flights.clear();
         l.wishes.clear();
         l.count = scenes.len();

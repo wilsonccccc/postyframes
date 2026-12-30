@@ -15,7 +15,7 @@ use vello_cpu::{
 pub const TAG: &str = "pf-mark";
 pub const WRAP: &str = "data-mark";
 pub const LOOKS: [&str; 11] = ["ring", "box", "underline", "highlight", "arrow", "bracket", "label", "spotlight", "magnifier", "pointer", "tap"];
-const KEYS: [&str; 17] = ["on", "look", "at", "until", "time", "hand", "label", "room", "color", "side", "zoom", "dim", "size", "width", "id", "class", WRAP];
+const KEYS: [&str; 18] = ["round", "on", "look", "at", "until", "time", "hand", "label", "room", "color", "side", "zoom", "dim", "size", "width", "id", "class", WRAP];
 const LINE: f64 = 7.0;
 const LEAVE: f64 = 0.25;
 
@@ -61,6 +61,8 @@ pub struct Mark {
     pub time: f64,
     pub hand: bool,
     pub label: Option<Tag>,
+    round: f64,
+    said: bool,
     room: Option<f64>,
     given: Option<Color>,
     accent: Option<Color>,
@@ -337,7 +339,8 @@ pub fn read(l: &mut Loader, e: ElementRef, scene: &str, dur: f64) -> Vec<Mark> {
     let mut out: Vec<Mark> = vec![];
     let mut used: Vec<(usize, usize)> = vec![];
     let side = l.w.min(l.h);
-    for c in e.descendants().filter_map(ElementRef::wrap).filter(|c| c.value().name() == TAG) {
+    let penned = scraper::Html::parse_fragment(&std::mem::take(&mut l.penned));
+    for c in e.descendants().chain(penned.root_element().descendants()).filter_map(ElementRef::wrap).filter(|c| c.value().name() == TAG) {
         let v = c.value();
         let get = |k: &str| v.attr(k).map(str::trim);
         let place = format!("{scene} mark on=\"{}\"", get("on").unwrap_or("its words"));
@@ -407,6 +410,10 @@ pub fn read(l: &mut Loader, e: ElementRef, scene: &str, dur: f64) -> Vec<Mark> {
         let zoom = number(l, "zoom", (1.05, 6.0), "It is how much larger the magnifier shows it, from 1.05 to 6");
         let dim = number(l, "dim", (0.05, 0.95), "It is how dark the rest gets, from 0.05 to 0.95").unwrap_or(0.62);
         let pen = number(l, "width", (1.0, 60.0), "It is how thick the line is in px");
+        let round = number(l, "round", (0.0, 0.5), "It is how round the corners of a highlight are, from 0 to 0.5 of its height").unwrap_or(0.09);
+        if get("round").is_some() && look != Look::Highlight {
+            bad(l, "round= belongs to look=\"highlight\"".into());
+        }
         let size = number(l, "size", (10.0, 200.0), "It is the size of the letters of the label in px").unwrap_or((side * 0.036).round());
         let given = get("color").and_then(|v| l.colour(v).map_err(|m| l.fail("mark", &place, format!("color: {m}"))).ok());
         let side = match get("side") {
@@ -440,7 +447,7 @@ pub fn read(l: &mut Loader, e: ElementRef, scene: &str, dur: f64) -> Vec<Mark> {
         let wants = if matches!(look, Look::Ring | Look::Box | Look::Spotlight | Look::Magnifier) { wants.into_iter().map(|w| attached(l, w)).collect() } else { wants };
         let among = if get(WRAP).is_some() || when == When::Arrive { vec![] } else { namesakes(l, &on) };
         let among = if among.len() < 2 { vec![] } else if matches!(look, Look::Ring | Look::Box | Look::Spotlight | Look::Magnifier) { among.into_iter().map(|w| attached(l, w)).collect() } else { among };
-        out.push(Mark { on, name, look, wants, among, when, at: 0.0, until: stop, time: time.unwrap_or(usual), hand: v.attr("hand").is_some_and(|h| h != "off" && h != "no"), label, room, given, accent, text, color: Color::BLACK, ink: Color::WHITE, side, zoom, dim, pen, wide: LINE, gaps: vec![], scale: 1.0, em: 0.0, way: (0.0, -1.0), slide: 0.0, far: 0.0, case: false, seed, fixed: false });
+        out.push(Mark { on, name, look, wants, among, when, at: 0.0, until: stop, said: v.attr("data-said").is_some(), time: time.unwrap_or(usual), hand: v.attr("hand").is_some_and(|h| h != "off" && h != "no"), label, room, round, given, accent, text, color: Color::BLACK, ink: Color::WHITE, side, zoom, dim, pen, wide: LINE, gaps: vec![], scale: 1.0, em: 0.0, way: (0.0, -1.0), slide: 0.0, far: 0.0, case: false, seed, fixed: false });
         if let (Some(m), Some(w)) = (out.last_mut(), until) {
             if !matches!(w, When::Time(_)) {
                 m.until = -1.0;
@@ -457,7 +464,7 @@ pub fn lum(c: Color) -> f64 {
     0.2126 * f(c.components[0]) + 0.7152 * f(c.components[1]) + 0.0722 * f(c.components[2])
 }
 
-fn apart(a: Color, b: Color) -> f64 {
+pub fn apart(a: Color, b: Color) -> f64 {
     let (a, b) = (lum(a), lum(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
@@ -1111,7 +1118,7 @@ pub fn draw(film: &Film, k: usize, t: f64, out: &mut Shot, first: usize, start: 
             continue;
         }
         let Some(s) = find(film, k, out, (first, start), &m.wants) else { continue };
-        let fade = ((m.until - t) / LEAVE).clamp(0.0, 1.0);
+        let fade = ((m.until - t) / if m.said { 0.04 } else { LEAVE }).clamp(0.0, 1.0);
         let alpha = (s.seen() * fade).min(1.0);
         if alpha < 0.01 {
             continue;
@@ -1207,6 +1214,10 @@ pub fn draw(film: &Film, k: usize, t: f64, out: &mut Shot, first: usize, start: 
                         Some(base) if em > 0.0 => Rect::new(l.ink.x0 - em * 0.1, l.ink.y0.min(base - em * 0.74) - em * 0.045, l.ink.x1 + em * 0.1, l.ink.y1.max(base + em * 0.16) + em * 0.04),
                         _ => l.ink.inflate(14.0 * u, 10.0 * u),
                     };
+                    let r = match l.base {
+                        Some(base) if m.said && r.y1 - r.y0 > em * 1.25 => Rect::new(r.x0, base - em * 1.3, r.x1, base + em * 0.8),
+                        _ => r,
+                    };
                     let r = Rect::new(r.x0.max(l.ink.x0 - g[0] * 0.5), r.y0, r.x1.min(l.ink.x1 + g[2] * 0.5), r.y1);
                     inner = if i == 0 { s.frame(r) } else { inner.union(s.frame(r)) };
                     let (a, b) = if l.back { (r.x1, r.x1 - r.width() * each) } else { (r.x0, r.x0 + r.width() * each) };
@@ -1225,7 +1236,7 @@ pub fn draw(film: &Film, k: usize, t: f64, out: &mut Shot, first: usize, start: 
                             q.close_path();
                             q
                         } else {
-                            RoundedRect::from_rect(Rect::from_points((a, r.y0), (b, r.y1)), (r.height() * 0.09).min((a - b).abs() / 2.0)).to_path(0.05)
+                            RoundedRect::from_rect(Rect::from_points((a, r.y0), (b, r.y1)), (r.height() * m.round).min((a - b).abs() / 2.0)).to_path(0.05)
                         };
                         let keep = q.clone();
                         p.keep(&keep, 0.0);

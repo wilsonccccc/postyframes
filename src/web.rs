@@ -10,6 +10,7 @@ mod cause;
 mod check;
 mod clear;
 mod clip;
+mod caps;
 mod css;
 mod draw;
 mod effects;

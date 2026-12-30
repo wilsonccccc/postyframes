@@ -258,6 +258,21 @@ captions { display: none }
 .pf-box p { background: rgba(12,12,16,0.88); color: #fff; padding: 0.35em 0.6em; border-radius: 0.4em }
 .pf-plain p { filter: drop-shadow(0px 0.04em 0.14em rgba(0,0,0,0.55)) }
 .pf-karaoke p { background: rgba(12,12,16,0.88); color: #85858f; padding: 0.35em 0.6em; border-radius: 0.4em; --say: #fff }
+.pf-outline p { font-size: 7.5fu; color: #fff; -webkit-text-stroke: 0.16em #0c0c10; paint-order: stroke fill }
+.pf-pill p { font-size: 6.6fu; line-height: 1.35; color: #fff; -webkit-text-stroke: 0.1em rgba(12,12,16,0.92); paint-order: stroke fill }
+.pf-pop p { font-size: 9.5fu; font-weight: 900; line-height: 1.08; word-spacing: 0.08em; color: #fff; text-transform: uppercase; -webkit-text-stroke: 0.16em #0c0c10; paint-order: stroke fill }
+.pf-build p { color: #fff; -webkit-text-stroke: 0.16em #0c0c10; paint-order: stroke fill }
+.pf-card p { font-size: 5.6fu; font-weight: 700; line-height: 1.25; background: #fff; color: #14141a; padding: 0.5em 0.8em; border-radius: 0.4em }
+.pf-punch p { font-size: 6.2fu; line-height: 1.05; color: #fff; -webkit-text-stroke: 0.16em #0c0c10; paint-order: stroke fill }
+.pf-key { font-size: 2em; font-weight: 900; color: var(--say); text-transform: uppercase }
+.pf-quiet p { font-size: 4.6fu; font-weight: 500; line-height: 1.35; letter-spacing: 0; background: rgba(12,12,16,0.78); color: #fff; padding: 0.35em 0.7em; border-radius: 0.25em }
+.pf-marker p { font-size: 6.6fu; line-height: 1.35; background: #fffdf6; color: #14141a; padding: 0.45em 0.75em; border-radius: 0.4em }
+.pf-serif p { font-family: 'Instrument Serif'; font-size: 9.6fu; font-weight: 400; line-height: 1.02; color: #fff; -webkit-text-stroke: 0.05em rgba(24,16,8,0.7); paint-order: stroke fill; --say: var(--accent, #ffdf9e); filter: drop-shadow(0px 0.02em 0.06em rgba(0,0,0,0.85)) drop-shadow(0px 0.04em 0.22em rgba(0,0,0,0.6)) }
+.pf-fill p { font-size: 8.4fu; font-weight: 900; line-height: 1.08; color: #fff; text-transform: uppercase; -webkit-text-stroke: 0.16em #0c0c10; paint-order: stroke fill }
+.pf-slam p { font-size: 17fu; font-weight: 900; line-height: 0.95; letter-spacing: -0.03em; color: #fff; text-transform: uppercase; -webkit-text-stroke: 0.08em #0c0c10; paint-order: stroke fill }
+.pf-glow p { font-size: 7.8fu; color: #fff; text-transform: uppercase; -webkit-text-stroke: 0.1em #0c0c10; paint-order: stroke fill; --say: var(--accent, #7df9ff); filter: drop-shadow(0px 0px 0.16em rgba(125,249,255,0.75)) }
+.pf-close p { word-break: keep-all }
+.pf-joined p { letter-spacing: 0; line-height: 1.4 }
 .pf-urdu p { line-height: 1.9; letter-spacing: 0; padding: 0.8em 0.6em 0.4em }
 .pf-word p { font-size: 15fu; line-height: 1; letter-spacing: -0.03em }
 .pf-tall .pf-word p { font-size: 13fu }
@@ -265,6 +280,9 @@ captions { display: none }
 @keyframes pf-out { from { opacity: 1 } to { opacity: 0 } }
 @keyframes pf-say { to { color: var(--say) } }
 @keyframes pf-hush { from { color: var(--say) } }
+@keyframes pf-lift { from { opacity: 0; transform: translateY(0.35em) } to { opacity: 1; transform: translateY(0px) } }
+@keyframes pf-pop { 0% { transform: scale(1) } 45% { transform: scale(1.12) } 100% { transform: scale(1) } }
+@keyframes pf-slam { 0% { opacity: 0; transform: scale(1.7) } 60% { opacity: 1; transform: scale(0.96) } 100% { opacity: 1; transform: scale(1) } }
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes rise { 0% { opacity: 0; transform: translateY(0.9em) } 45% { opacity: 1 } 100% { opacity: 1; transform: translateY(0px) } }
 @keyframes drop { 0% { opacity: 0; transform: translateY(-0.9em) } 45% { opacity: 1 } 100% { opacity: 1; transform: translateY(0px) } }

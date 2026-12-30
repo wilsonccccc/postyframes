@@ -22,7 +22,7 @@ const OWN: [(&str, &str); 40] = [
     ("img", "src"),
     ("video", "src skip start speed loop volume keep drop pauses punch words autoplay muted playsinline controls preload poster"),
     ("lottie", "src speed start loop"),
-    ("captions", "look start words src skip fix"),
+    ("captions", "look start words src skip fix key"),
     ("voice", "start src words speaker speed"),
     ("audio", "src start until skip fade-in fade-out loop volume under tempo autoplay controls preload"),
     ("sound", "name make at start volume over-music"),

@@ -34,6 +34,7 @@ mod cause;
 mod check;
 mod clear;
 mod clip;
+mod caps;
 mod css;
 mod doubt;
 mod early;
