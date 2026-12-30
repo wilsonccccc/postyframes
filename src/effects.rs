@@ -390,6 +390,9 @@ fn unknown(name: &str, f: &str) -> String {
     if name == "opacity" {
         return "opacity() is not used in filter. Write opacity: 0.5 on the element itself".into();
     }
+    if GRADES.iter().any(|g| g.0 == name) {
+        return format!("\"{f}\" is not a filter. Did you mean grade({name})?");
+    }
     let near = MEANT.iter().find(|m| m.0 == name).map(|m| m.1).or_else(|| crate::silent::near(name, ALL.iter().map(|s| s.name).chain(["blur", "drop-shadow"])));
     match near {
         Some(n) => {
@@ -398,6 +401,19 @@ fn unknown(name: &str, f: &str) -> String {
         }
         None => format!("\"{f}\" is not a filter. There are blur, drop-shadow, {}", ALL.iter().map(|s| s.name).collect::<Vec<_>>().join(", ")),
     }
+}
+
+pub fn useless(v: &str) -> Option<String> {
+    let u = Units { em: 16.0, w: 1080.0, h: 1920.0 };
+    split_top(v, ' ').iter().filter(|f| !f.contains("var(")).find_map(|f| {
+        let list = read(f, &u).ok().filter(|l| l.iter().all(Effect::idle))?;
+        let name = list.first()?.spec().name;
+        Some(if args(f, name).is_some_and(|a| a.trim().is_empty()) {
+            format!("filter: {f} does nothing without a number. Write {name}({})", if name == "hue-rotate" { "90deg" } else { "1.2" })
+        } else {
+            format!("filter: {f} does nothing. Give it another number, or take it out")
+        })
+    })
 }
 
 type Rgb = [f32; 3];
@@ -1017,6 +1033,16 @@ fn toned(map: &mut Pixmap, list: &[Effect], p: &Place) {
             whole(c.map(|v| v * a), px[3])
         });
         return toned(map, &list[k + 1..], p);
+    }
+    if list.iter().all(|e| ["brightness", "contrast", "invert"].contains(&e.spec().name)) {
+        let line: Vec<f32> = (0..=255).map(|v| list.iter().fold([v as f32 / 255.0; 3], |c, e| tone(e, c))[0] * 255.0).collect();
+        return over(map, &s, |x, y, px| {
+            if px[3] == 255 {
+                return put([line[px[0] as usize], line[px[1] as usize], line[px[2] as usize]], 255, x, y);
+            }
+            let k = 255.0 / px[3] as f32;
+            whole([0, 1, 2].map(|i| line[(px[i] as f32 * k).round().min(255.0) as usize] / k), px[3])
+        });
     }
     let t = table(&list);
     over(map, &s, |x, y, px| {

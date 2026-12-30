@@ -195,6 +195,7 @@ fn idle(name: &str, value: &str) -> Option<String> {
     Some(match (name, value) {
         ("white-space", v) if v.starts_with("pre") || v == "break-spaces" => format!("white-space: {v} does nothing: spaces and line ends count as one space. Use <pre>, which keeps them, or write <br> where a line ends"),
         ("text-decoration" | "text-decoration-line", v) if !["none", "inherit"].contains(&v) && !v.contains("underline") && !v.contains("line-through") && !v.contains("var(") => format!("{name}: {v} does nothing. Lines are underline and line-through"),
+        ("filter", v) => return crate::effects::useless(v),
         _ => return None,
     })
 }
@@ -329,11 +330,13 @@ pub fn read(src: &str, path: &Path) -> Vec<Problem> {
             tell(format!("<{name}> inside <{over}> is not drawn: a <{over}> holds nothing. Close the <{over}> first, or put both in a <g>"));
             continue;
         }
-        for d in source::decls(&files[t.file].1, t.attrs.iter().find(|a| a.name == "style").map_or(0..0, |a| a.value.clone())) {
+        let decls = source::decls(&files[t.file].1, t.attrs.iter().find(|a| a.name == "style").map_or(0..0, |a| a.value.clone()));
+        let moves = decls.iter().any(|d| d.name.starts_with("animation"));
+        for d in decls {
             if flat && d.name == "filter" && files[t.file].1[d.value.clone()].trim() != "none" {
                 tell(format!("filter in the style of a <{name}> inside <svg> does nothing. Put it on the whole <svg>, or give this part an <svg> of its own"));
             }
-            if let Some(m) = idle(&d.name, &files[t.file].1[d.value.clone()]).filter(|_| name != "pre" || d.name != "white-space") {
+            if let Some(m) = idle(&d.name, &files[t.file].1[d.value.clone()]).filter(|_| (name != "pre" || d.name != "white-space") && (d.name != "filter" || !moves)) {
                 tell(m);
             }
         }
@@ -367,7 +370,8 @@ pub fn read(src: &str, path: &Path) -> Vec<Problem> {
     for (i, r) in rules.iter().enumerate() {
         let text = &files[r.file].1;
         let mut tell = |m: String, at: usize| told.entry((r.file, m)).or_default().push((lines[r.file].at(at), tags.len() + i));
-        for d in &r.decls {
+        let moves = r.decls.iter().any(|d| d.name.starts_with("animation"));
+        for d in r.decls.iter().filter(|d| d.name != "filter" || !moves) {
             if let Some(m) = idle(&d.name, &text[d.value.clone()]) {
                 tell(m, d.all.start);
             }

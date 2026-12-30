@@ -19294,6 +19294,8 @@ fn colour_effects_give_the_numbers_of_css() {
         ("saturate(0)", [118, 118, 118]),
         ("brightness(0.5) invert(1)", [155, 205, 230]),
         ("invert(1) brightness(0.5)", [28, 78, 102]),
+        ("brightness(1.15) contrast(10)", [255, 2, 0]),
+        ("brightness(0.7) contrast(5)", [190, 0, 0]),
     ] {
         let got = seen(f);
         assert!((0..3).all(|i| got[i].abs_diff(want[i]) <= 3), "{f} gives {got:?}, a browser {want:?}");
@@ -19328,6 +19330,7 @@ fn a_wrong_effect_is_an_error_that_says_what_to_write() {
         ("rgb-split(4px)", "Did you mean split("),
         ("vignete()", "Did you mean vignette("),
         ("grade(sunny)", "teal-orange"),
+        ("golden", "Did you mean grade(golden)?"),
         ("cube()", "cube(look.cube)"),
         ("cube(none.cube)", "none.cube"),
         ("cube(../secret.cube)", "secret.cube"),
@@ -19369,6 +19372,26 @@ fn contrast_is_measured_with_the_colours_after_the_effect() {
     }
     for (scene, words) in [("", "filter: invert(1)"), ("", "filter: contrast(0.1) brightness(1.8)"), ("filter: contrast(0.1)", ""), ("filter: threshold(0.01)", "")] {
         assert!(see(scene, words).contains("#w"), "{scene} {words}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn an_effect_that_does_nothing_is_named() {
+    let d = temp("effect-idle");
+    let f = d.join("f.html");
+    let see = |rule: &str, own: &str| {
+        std::fs::write(&f, format!("<film><style>@keyframes lit {{ from {{ filter: glow(0) }} to {{ filter: glow(0.6) }} }} .a {{ {rule} }}</style><scene duration=\"2s\"><h1 class=\"a\" style=\"{own}\">Words</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("does nothing")).collect::<Vec<_>>().join("\n")
+    };
+    for (css, want) in [("brightness()", "brightness(1.2)"), ("contrast()", "contrast(1.2)"), ("saturate()", "saturate(1.2)"), ("hue-rotate()", "hue-rotate(90deg)"), ("vhs(0)", "vhs(0) does nothing"), ("grade(film) glow(0)", "glow(0) does nothing"), ("grade(film 0)", "grade(film 0) does nothing")] {
+        for said in [see(&format!("filter: {css}"), ""), see("", &format!("filter: {css}"))] {
+            assert!(said.contains(want), "{css}: {said}");
+        }
+    }
+    for own in ["filter: none", "filter: vhs()", "filter: grade(film) glow()", "filter: blur(0px)", "filter: glow(0); animation: lit 1s both"] {
+        assert_eq!(see("", own), "", "{own}");
+        assert_eq!(see(own, ""), "", "{own}");
     }
     let _ = std::fs::remove_dir_all(d);
 }
