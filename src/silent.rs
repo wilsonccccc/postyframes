@@ -16,7 +16,7 @@ const CSS: &str = "align-content align-items align-self animation animation-dela
 const SKIP: [&str; 14] = ["moves", "world", "mark", "let", "source", "expect", "camera", "set", "script", "style", "story", "note", "title", "mood"];
 const STILL: [&str; 5] = ["row", "backdrop", "meter", "phone", "browser"];
 
-const OWN: [(&str, &str); 40] = [
+const OWN: [(&str, &str); 41] = [
     ("film", "width height fps feel grain shutter alive loop brand dir voice sound for loud needs"),
     ("scene", "duration enter camera gravity src"),
     ("img", "src"),
@@ -39,6 +39,7 @@ const OWN: [(&str, &str); 40] = [
     ("steps", "items each"),
     ("ticks", "items each"),
     ("reorder", "items sort"),
+    ("transfer", "from to items move start each"),
     ("chat", "items each"),
     ("price", "from to"),
     ("stars", "n of"),

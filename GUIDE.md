@@ -102,6 +102,7 @@ One line of code, already drawn and moving. Use them anywhere in a scene:
 <steps items="Pick | Pay | Eat" each="1.2s"/>            rows that light up in turn
 <ticks items="Fast | Free" each="0.6s"/>                 a checklist whose ticks draw themselves
 <reorder items="Train: 14:00 | Run: 9:00" sort="2s"/>    a messy pile that sorts itself by its values
+<transfer from="Today" to="Later" items="Pay rent | Call mum | Run" move="Run | Pay rent" start="1s" each="1s"/>  two lists: rows go over one by one, nothing crosses
 <chat items="them: Open today? | me: Yes!" each="1.2s"/>
 <price from="$12" to="$9"/>                              the old price is struck out, the new one lands
 <stars n="5"/>                                           stars that fill in turn
