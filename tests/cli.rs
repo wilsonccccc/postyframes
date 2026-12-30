@@ -3767,7 +3767,7 @@ fn the_3d_format_is_told_too() {
     let (code, text) = run(&["schema", "3d"]);
     assert!(code == 0 && text.trim_end().chars().count() < 4200, "{} {text}", text.chars().count());
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(v["mesh"]["surface"].as_array().unwrap().iter().any(|s| s == "planks"));
+    assert!(v["mesh"]["surface"].as_str().unwrap().contains("planks"));
     let known: std::collections::HashSet<&str> = text.split(|c: char| !c.is_ascii_alphanumeric()).collect();
     let words = "mesh thing model text skin group light flame particles shot mood let box sphere cylinder capsule cone torus plane wedge pyramid lathe body cuts pipe leaf cut mountain flag sea day golden studio soft night sun sunlight sky ground background haze stars spot camera look orbit fov shadows aa on angle height clear fill push at time still over name colors pos turn scale size round tube arc profile path sharp bend d seed snow wave wind length shore detail surface grain texture flat color shine metal opacity glow from to id src play speed depth edge font weight float power reach cone beam rate life spread grow gravity";
     let missing: Vec<&str> = words.split(' ').filter(|w| !known.contains(w)).collect();

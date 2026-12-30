@@ -1084,7 +1084,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             g /= max(length(g), 1e-6);
             let one = fan(g, n, view, s.airs[air].sun);
             let two = fan(g, n, view, s.fill);
-            base = clamp(base * (0.42 + 0.8 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - m.metal), vec3f(0.0), vec3f(1.0));
+            base = clamp(base * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - m.metal), vec3f(0.0), vec3f(1.0));
         }
         if (has(bits, WOOD)) {
             let i = select(2u, things[who].along, things[who].skin == 0u);

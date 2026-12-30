@@ -932,7 +932,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
                 let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
                 let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
                 let (one, two) = (fan(s, g, n, toward, d.job.air.sun), fan(s, g, n, toward, d.job.fill));
-                base = three!(c, hold(base[c] * (0.42 + 0.8 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal), 0.0, 1.0));
+                base = three!(c, hold(base[c] * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal), 0.0, 1.0));
             }
         }
     }
