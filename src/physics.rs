@@ -510,6 +510,7 @@ pub fn neat(v: f64) -> String {
 const BEYOND: f64 = 30.0;
 
 thread_local! {
+    pub static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(60_000_000) };
     pub static WORK: std::cell::RefCell<(usize, f64)> = const { std::cell::RefCell::new((0, 0.0)) };
 }
 
@@ -547,25 +548,46 @@ impl Stage {
         (b.0.finish(), b.1.finish())
     }
 
-    pub fn solve(self) -> (Vec<Option<Path>>, Told) {
+    pub fn solve(self) -> Result<(Vec<Option<Path>>, Told), String> {
         type Known = std::collections::HashMap<(u64, u64), (Vec<Option<Path>>, Told)>;
         static KNOWN: std::sync::LazyLock<std::sync::Mutex<Known>> = std::sync::LazyLock::new(Default::default);
         let mark = self.mark();
         if let Some(k) = KNOWN.lock().ok().and_then(|k| k.get(&mark).cloned()) {
-            return k;
+            return Ok(k);
         }
-        let out = crate::memo::shelf(mark).and_then(|b| kept::read(&b)).unwrap_or_else(|| {
-            let out = self.work();
-            crate::memo::shelve(mark, || kept::write(&out));
-            out
-        });
+        let out = match crate::memo::shelf(mark).and_then(|b| kept::read(&b)) {
+            Some(out) => out,
+            None => {
+                let heap = self.heap();
+                let out = bodies::within(MOST.get(), || self.work()).ok_or(heap)?;
+                crate::memo::shelve(mark, || kept::write(&out));
+                out
+            }
+        };
         if let Ok(mut k) = KNOWN.lock() {
             if k.len() >= 24 {
                 k.clear();
             }
             k.insert(mark, out.clone());
         }
-        out
+        Ok(out)
+    }
+
+    fn heap(&self) -> String {
+        let mut all: Vec<(usize, String)> = vec![];
+        for it in self.items.iter().filter(|i| !i.body.fixed) {
+            let name = it.ask.name();
+            match all.iter_mut().find(|a| a.1 == name) {
+                Some(a) => a.0 += it.body.parts.len(),
+                None => all.push((it.body.parts.len(), name)),
+            }
+        }
+        let still = self.items.iter().filter(|i| i.body.fixed).count();
+        let many = self.items.len() - still;
+        all.sort_by_key(|a| std::cmp::Reverse(a.0));
+        let named: Vec<String> = all.iter().take(3).map(|a| a.1.clone()).collect();
+        let around = if still > 200 { format!(" against {still} standing pieces of the scene") } else { String::new() };
+        format!("{many} {} here{around} ({}{}), and working out how that ends takes many minutes, so it was given up. Take fewer or simpler things, a shorter scene, or leave falls, lands and push away where a thing only stands there", if many == 1 { "thing falls" } else { "things fall and push each other" }, named.join(", "), if all.len() > 3 { " …" } else { "" })
     }
 
     fn work(mut self) -> (Vec<Option<Path>>, Told) {
@@ -2247,7 +2269,7 @@ pub fn flat(nodes: &mut [Node], wishes: Vec<Wish>, scene: &dyn Fn(&str) -> Optio
         stage.strands.push(Strand { net, name, ids: ask.ids.clone() });
     }
     stage.tie(own, &|_, _| None)?;
-    let (paths, mut told) = stage.solve();
+    let (paths, mut told) = stage.solve()?;
     crate::cues::flat(&mut told.knocks, w / unit);
     for ((node, k, back), spun) in drawn.into_iter().zip(&told.nets) {
         if let Kind::Drawing(d) = &mut nodes[node].kind {

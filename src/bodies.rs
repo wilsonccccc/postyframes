@@ -852,6 +852,18 @@ fn spend(work: usize) {
     }
 }
 
+pub fn within<T>(work: u64, job: impl FnOnce() -> T) -> Option<T> {
+    let most = MOST.get();
+    MOST.set(most.min(SPENT.get().saturating_add(work)));
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+    MOST.set(most);
+    match made {
+        Ok(made) => Some(made),
+        Err(why) if why.is::<Endless>() && SPENT.get() <= most => None,
+        Err(why) => std::panic::resume_unwind(why),
+    }
+}
+
 pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: bool, rules: Option<Rules>) -> (Run, Told) {
     let mut all: Vec<Body> = bodies;
     let real = all.len();

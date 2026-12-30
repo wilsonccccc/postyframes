@@ -2538,5 +2538,9 @@ mod tests {
         assert_eq!(crate::bounded(50, heap), None);
         assert_eq!(crate::bounded(u64::MAX, heap), Some(6));
         assert!(std::panic::catch_unwind(|| crate::bounded(u64::MAX, || std::panic::resume_unwind(Box::new("a fault of the program")))).is_err_and(|e| e.is::<&str>()), "a real fault must not be told as too many falling things");
+        let inner = |most: u64| move || crate::bodies::within(most, heap);
+        assert_eq!(crate::bounded(u64::MAX, inner(50)), Some(None));
+        assert_eq!(crate::bounded(u64::MAX, inner(u64::MAX)), Some(Some(6)));
+        assert_eq!(crate::bounded(50, inner(u64::MAX)), None, "the limit of the whole draft counts inside a scene too");
     }
 }

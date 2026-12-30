@@ -7491,6 +7491,21 @@ mod tests {
     }
 
     #[test]
+    fn a_heap_that_takes_too_long_is_an_error_that_names_the_things() {
+        let made = |high: f64| {
+            let boxes: String = (0..5).map(|i| format!("<mesh id=\"crate{i}\" shape=\"box\" size=\"1 1 1\" pos=\"0 {} 0\" falls=\"0.1s\"></mesh>", high + i as f64 * 1.1)).collect();
+            let page = scraper::Html::parse_fragment(&format!("<world camera=\"0 2 8\" look=\"0 1 0\"><mesh shape=\"plane\" size=\"20 20\"></mesh>{boxes}</world>"));
+            let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+            read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).map(|_| ())
+        };
+        let most = crate::physics::MOST.replace(50);
+        let said = made(1.0).unwrap_err();
+        crate::physics::MOST.set(most);
+        assert!(said.contains("5 things fall and push each other here (#crate0, #crate1, #crate2 …)") && said.contains("it was given up"), "{said}");
+        assert_eq!(made(1.0), Ok(()));
+    }
+
+    #[test]
     fn fine_wood_comes_softly_as_the_camera_comes_near() {
         for i in 0..40 {
             let q = [i as f32 * 0.037, i as f32 * 0.0113, i as f32 * 0.0071];

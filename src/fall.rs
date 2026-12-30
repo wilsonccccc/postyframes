@@ -571,7 +571,7 @@ pub fn settle(w: &mut World, gravity: Option<&str>, long: f64, kinds: &[Kind]) -
         seams.push((i, weave_in(w, i, &mut stage, kinds, long)?));
     }
     let dips = std::mem::take(&mut stage.dips);
-    let (paths, told) = stage.solve();
+    let (paths, told) = stage.solve()?;
     for (id, dip) in dips {
         let path = Arc::new(Path { here: 0.0, com: [0.0; 3], steps: dip.iter().map(|d| (*d, [0.0, 0.0, 0.0, 1.0])).collect(), give: vec![] });
         let new = w.groups.len();
