@@ -851,6 +851,23 @@ fn every_caption_look_stays_with_the_words_in_six_languages() {
 }
 
 #[test]
+fn an_outline_keeps_words_readable_on_a_picture_in_their_own_colour() {
+    let d = temp("outlined");
+    let f = d.join("f.html");
+    image::RgbImage::from_pixel(640, 640, image::Rgb([250, 250, 246])).save(d.join("white.png")).unwrap();
+    let check = |style: &str, front: &str| {
+        std::fs::write(&f, format!(r##"<film width="640" height="640" fps="30"><scene duration="3s" camera="1.05" style="padding: 0px"><img src="white.png" style="position: absolute; left: 0px; top: 0px; width: 640px; height: 640px"/><h1 style="position: absolute; left: 60px; top: 260px; margin: 0px; font-size: 90px; color: #ffffff; {style}">Fresh bread</h1>{front}</scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let edge = "-webkit-text-stroke: 14px #101014; paint-order: stroke fill";
+    assert!(check("", "").contains("of its letters"), "{}", check("", ""));
+    assert!(!check(edge, "").contains("of its letters"), "{}", check(edge, ""));
+    let card = r##"<div style="position: absolute; left: 60px; top: 240px; width: 330px; height: 140px; background: #ffffff"></div>"##;
+    assert!(check(edge, card).contains("covered"), "{}", check(edge, card));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn captions_follow_the_words() {
     let d = temp("captions");
     let f = d.join("f.html");

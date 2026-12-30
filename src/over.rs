@@ -240,6 +240,26 @@ impl Eye {
     }
 }
 
+fn edged(mask: &[u8], with: &[u8], without: &[u8], (x, y): (usize, usize), (w, h, wide): (usize, usize, usize), rim: f64) -> bool {
+    let at = |x: usize, y: usize| (y * wide + x) * 4;
+    let p = at(x, y);
+    if mask[p + 3] > 250 && far(&with[p..p + 3], &mask[p..p + 3]) > 1.3 {
+        return false;
+    }
+    (0..12).any(|d| {
+        let (sin, cos) = (d as f64 * std::f64::consts::TAU / 12.0).sin_cos();
+        (1..=5).any(|n| {
+            let far_off = rim * n as f64 / 5.0;
+            let (a, b) = (x as f64 + cos * far_off, y as f64 + sin * far_off);
+            if a < 0.0 || b < 0.0 || a >= w as f64 || b >= h as f64 {
+                return false;
+            }
+            let q = at(a as usize, b as usize);
+            mask[q + 3] >= 128 && far(&with[q..q + 3], &with[p..p + 3]) > 3.0 && far(&with[q..q + 3], &without[q..q + 3]) > 1.6
+        })
+    })
+}
+
 fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTreeMap<Word, Kept>, s: &Shot, t: f64) -> Vec<Sample> {
     let full = Rect::new(0.0, 0.0, film.w as f64, film.h as f64);
     let mut jobs: Vec<(Word, Vec<Rect>, std::ops::Range<usize>)> = vec![];
@@ -313,6 +333,7 @@ fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTree
         let mut gone: Vec<Point> = vec![];
         let mut all = 0.0;
         let step = ((view.area() / 20000.0).sqrt() as usize).max(1);
+        let rim = ink.iter().map(|r| r.height()).fold(0.0, f64::max) * k * 0.16;
         for y in (0..view.height() as usize).step_by(step) {
             for x in (0..view.width() as usize).step_by(step) {
                 let o = (y * wide + x) * 4;
@@ -325,7 +346,7 @@ fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTree
                     continue;
                 }
                 let v = far(&with[o..o + 3], &without[o..o + 3]);
-                if v < 1.6 {
+                if v < 1.6 && !edged(&mask, &with, &without, (x, y), (view.width() as usize, view.height() as usize, wide), rim) {
                     gone.push(p);
                 }
             }
