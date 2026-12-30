@@ -5683,7 +5683,13 @@ fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
         run(&["check", f.to_str().unwrap()]).1
     };
     let two = |time: &str, a: &str, b: &str| of(&format!("@keyframes n {{ 0% {{ {a} }} 50% {{ {b} }} 100% {{ {a} }} }} #x {{ width: 600px; height: 600px; background: #eeeeee; animation: n {time} linear infinite }}"), "<div id=\"x\"></div>");
+    image::RgbImage::from_fn(300, 300, |x, y| image::Rgb([if (x / 10 + y / 10) % 2 == 0 { 250 } else { 235 }; 3])).save(d.join("pale.png")).unwrap();
+    let over = |time: &str, what: &str, inner: &str| of(&format!("film {{ background: #949494 }} @keyframes n {{ 0% {{ opacity: 1 }} 50% {{ opacity: 0 }} 100% {{ opacity: 1 }} }} #x {{ width: 640px; height: 640px; {what}; animation: n {time} linear infinite }}"), inner);
+    let (plain, photo) = ("<div id=\"x\"></div>", "<img id=\"x\" src=\"pale.png\"/>");
     let fast = [
+        over("0.2s", "background: linear-gradient(#ffffff, #fafafa)", plain),
+        over("0.2s", "background: linear-gradient(#000000, #050505)", plain),
+        over("0.2s", "object-fit: cover", photo),
         two("0.2s", "background-color: #eeeeee", "background-color: #111111"),
         two("0.2s", "background-color: #111111; opacity: 1", "background-color: #111111; opacity: 0.1"),
         of("", "<svg viewBox=\"0 0 640 640\" style=\"position: absolute; inset: 0px\"><rect x=\"0\" y=\"0\" width=\"640\" height=\"640\" fill=\"#111111\" opacity=\"{0.5 + 0.5*sin(t*32)}\"/></svg>"),
@@ -5692,6 +5698,8 @@ fn check_names_a_picture_that_flashes_whatever_makes_it_flash() {
         assert!(text.contains("warning flicker") && text.contains("times a second"), "{text}");
     }
     let calm = [
+        over("0.8s", "object-fit: cover", photo),
+        over("0.2s", "background: linear-gradient(#a0a0a0, #949494)", plain),
         two("0.8s", "background-color: #eeeeee", "background-color: #111111"),
         two("0.2s", "background-color: #eeeeee", "background-color: #e6e6e6"),
         of("@keyframes n { 0% { opacity: 1 } 50% { opacity: 0.1 } 100% { opacity: 1 } } #x { width: 80px; height: 80px; background: #111111; animation: n 0.2s linear infinite }", "<div id=\"x\"></div>"),

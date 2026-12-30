@@ -4,7 +4,8 @@ use crate::{
     film::{Film, Problem},
 };
 use rayon::prelude::*;
-use vello_cpu::kurbo::{BezPath, Point, Shape};
+use std::{collections::HashMap, sync::Mutex};
+use vello_cpu::{color::{AlphaColor, Srgb}, kurbo::{BezPath, Point, Shape}};
 
 const CELLS: usize = 10;
 const JUMP: f64 = 0.1;
@@ -57,7 +58,28 @@ fn quick(turns: &[(usize, f64)], second: usize) -> Vec<&[(usize, f64)]> {
     turns.windows(TURNS).filter(|w| w[TURNS - 1].0 - w[0].0 < second).collect()
 }
 
-fn guess(film: &Film, t: f64) -> Vec<f64> {
+type Known = Mutex<HashMap<u64, (f64, f64)>>;
+
+fn colour(c: &AlphaColor<Srgb>) -> (f64, f64) {
+    let [r, g, b, a] = c.components.map(f64::from);
+    (light([r, g, b]), a)
+}
+
+fn blend(all: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
+    let (sum, solid, n) = all.fold((0.0, 0.0, 0.0), |s, (v, a)| (s.0 + v * a, s.1 + a, s.2 + 1.0));
+    (sum / f64::max(solid, 1e-6), solid / f64::max(n, 1.0))
+}
+
+fn photo(pic: &crate::clip::Pic) -> (f64, f64) {
+    let map = pic.get();
+    let px = map.data_as_u8_slice().as_chunks::<4>().0;
+    blend(px.iter().step_by((px.len() / 4096).max(1) | 1).map(|p| {
+        let a = p[3] as f64;
+        if a < 1.0 { (0.0, 0.0) } else { (light([p[0], p[1], p[2]].map(|v| v as f64 / a)), a / 255.0) }
+    }))
+}
+
+fn guess(film: &Film, t: f64, known: &Known) -> Vec<f64> {
     let shot = shot(film, t);
     let spots: Vec<Point> = (0..CELLS * CELLS).map(|i| Point::new(((i % CELLS) as f64 + 0.5) * film.w as f64 / CELLS as f64, ((i / CELLS) as f64 + 0.5) * film.h as f64 / CELLS as f64)).collect();
     let mut out = vec![0.0; spots.len()];
@@ -77,9 +99,20 @@ fn guess(film: &Film, t: f64) -> Vec<f64> {
             Op::Clip(p, at) => open.push((1.0, Some(holds(p, at)))),
             Op::Draw(shape, paint, at, a) => {
                 let (Shape2::Path(p) | Shape2::Even(p) | Shape2::Image(_, _, p, _) | Shape2::Clip(_, _, _, p, _)) = shape else { continue };
-                let (v, own) = match paint {
-                    Paint::Solid(c) if matches!(shape, Shape2::Path(_) | Shape2::Even(_)) => (light([c.components[0], c.components[1], c.components[2]].map(f64::from)), c.components[3] as f64),
-                    _ => (0.3, 1.0),
+                let (v, own) = match (shape, paint) {
+                    (Shape2::Image(pic, tag, ..), _) => {
+                        let had = known.lock().ok().and_then(|k| k.get(tag).copied());
+                        had.unwrap_or_else(|| {
+                            let v = photo(pic);
+                            if let Ok(mut k) = known.lock() {
+                                k.insert(*tag, v);
+                            }
+                            v
+                        })
+                    }
+                    (Shape2::Clip(..), _) | (_, Paint::Tiles(_)) => (0.3, 1.0),
+                    (_, Paint::Solid(c)) => colour(c),
+                    (_, Paint::Shade(g, _)) => blend(g.stops.iter().map(|s| colour(&s.color.to_alpha_color::<Srgb>()))),
                 };
                 let k = open.iter().fold(own * *a as f64, |k, o| k * o.0);
                 if k < 0.02 {
@@ -102,7 +135,8 @@ pub fn seen(film: &Film) -> Vec<Problem> {
     let fps = film.fps as f64;
     let second = film.fps as usize;
     let times: Vec<f64> = (0..(film.end() * fps).round() as usize).map(|i| i as f64 / fps).collect();
-    let all: Vec<Vec<f64>> = times.par_iter().map(|t| guess(film, *t)).collect();
+    let known = Known::default();
+    let all: Vec<Vec<f64>> = times.par_iter().map(|t| guess(film, *t, &known)).collect();
     let found = turns(&all, LARGE * 0.6);
     let spans = quick(&found, second).into_iter().map(|w| (w[0].0, w[TURNS - 1].0));
     let mut near: Vec<(usize, usize)> = vec![];
