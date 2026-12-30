@@ -332,7 +332,7 @@ fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
     let (code, text) = run(&["scene", "data-gauge"]);
     assert!(code == 0 && text.starts_with("<scene id=\"data-gauge\""), "{text}");
     let d = temp("shelf-kind");
-    for kind in ["title", "name bar", "callout", "data", "app", "change", "end"] {
+    for kind in ["title", "name bar", "callout", "data", "app", "change", "verb", "end"] {
         let f = d.join("all.html");
         let (code, text) = run(&["scene", "all", kind]);
         assert_eq!(code, 0, "{text}");
@@ -342,6 +342,25 @@ fn the_shelf_is_found_by_kind_by_word_and_in_one_film() {
     }
     let (code, text) = run(&["scene", "submarine"]);
     assert!(code != 0 && text.contains("there is no scene called \"submarine\""), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_draft_names_the_scene_that_acts_out_a_line_only_when_the_picture_agrees() {
+    let d = temp("acts");
+    let brief = d.join("brief.md");
+    let said = |words: &str, seen: &str| {
+        std::fs::write(&brief, format!("# Boxwell Movers\n- **Shape:** Tall (1080x1920). **Length:** 12 seconds.\n- **On-screen words, in order:** {words} / \"Boxwell Movers\"\n- **Colours:** #C9975B, #2AA7A0, #1B2A41\n- **What is seen and moves:** {seen}\n")).unwrap();
+        let film = d.join("film.html");
+        let _ = std::fs::remove_file(&film);
+        let (code, text) = run(&["start", brief.to_str().unwrap(), "-o", film.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        text
+    };
+    let text = said("\"Pack\" / \"Load\"", "Cardboard boxes stack up beside a truck.");
+    assert!(text.contains("\"Pack\": verb-pack") && text.contains("\"Load\": verb-load"), "{text}");
+    let text = said("\"Let it pour\" / \"Holds in any wind\"", "An umbrella opens in the rain.");
+    assert!(!text.contains("verb-"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
 
