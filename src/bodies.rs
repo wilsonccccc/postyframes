@@ -772,6 +772,10 @@ fn show(p: &Part, at: V, q: Q) -> Shown {
     }
 }
 
+fn unseen() -> Shown {
+    Shown { pts: vec![], normals: vec![], mid: [0.0; 3], lo: [f64::MAX; 3], hi: [f64::MIN; 3] }
+}
+
 fn cut_off(p: &Part, s: &Shown, w: &Plane, near: f64) -> Option<Hit> {
     let n = mul(w.n, -1.0);
     let pts: Vec<(V, V, f64)> = match p {
@@ -837,6 +841,7 @@ pub fn run(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat: b
 thread_local! {
     static SPENT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static MOST: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+    static CROWD: std::cell::Cell<usize> = const { std::cell::Cell::new(16) };
 }
 
 pub struct Endless;
@@ -893,6 +898,13 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
         Part::Ball(c, r) => len(*c) + r,
         Part::Hull(h) => h.pts.iter().map(|p| len(*p)).fold(0.0, f64::max),
     }).fold(0.0, f64::max)).collect();
+    let round: Vec<Vec<(V, f64)>> = all[..real].iter().map(|b| if b.drive.is_none() || b.parts.len() <= CROWD.get() { vec![] } else {
+        b.parts.iter().map(|p| match p {
+            Part::Ball(c, r) => (*c, *r),
+            Part::Hull(h) => (h.mid, h.pts.iter().map(|p| len(sub(*p, h.mid))).fold(0.0, f64::max)),
+        }).collect()
+    }).collect();
+    let mut lit: Vec<Vec<usize>> = vec![vec![]; real];
     let mut boxes: Vec<(V, V, f64)> = vec![([0.0; 3], [0.0; 3], 0.0); real];
     if let Some(m) = mover.as_mut() {
         for b in all.iter_mut() {
@@ -962,6 +974,7 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
                 ii[i] = if flat { all[i].spin } else { turned(&all[i].spin, all[i].q) };
             }
         }
+        let free: Vec<usize> = (0..real).filter(|i| im[*i] > 0.0 && there[*i]).collect();
         for i in (0..real).filter(|i| all[*i].drive.is_none()).chain((0..real).filter(|i| all[*i].drive.is_some())) {
             if walled && all[i].fixed && all[i].drive.is_none() {
                 continue;
@@ -969,7 +982,7 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
             if all[i].drive.is_some() {
                 let (at, r) = (all[i].at, reach[i]);
                 let quick = (len(all[i].v) + len(all[i].w) * all[i].size) * DT;
-                let near = (0..real).any(|j| im[j] > 0.0 && there[j] && {
+                let near = free.iter().any(|&j| {
                     let near = quick + boxes[j].2 + all[i].size.min(all[j].size) * 0.03 + r * 1.0001;
                     (0..3).all(|k| boxes[j].0[k] <= at[k] + near && boxes[j].1[k] >= at[k] - near)
                 });
@@ -978,7 +991,36 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
                     boxes[i] = (sub(at, [r; 3]), add(at, [r; 3]), quick);
                     continue;
                 }
-                if posed[i] != Some((all[i].at, all[i].q)) {
+                if !round[i].is_empty() {
+                    let stays = posed[i] == Some((all[i].at, all[i].q));
+                    if !stays {
+                        if posed[i].is_none() {
+                            shown[i].iter_mut().for_each(|s| *s = unseen());
+                        }
+                        for k in lit[i].drain(..) {
+                            shown[i][k] = unseen();
+                        }
+                        posed[i] = Some((all[i].at, all[i].q));
+                    }
+                    let turn = back(all[i].q);
+                    for &j in &free {
+                        let (lo, hi, fast) = boxes[j];
+                        let mid = rot(turn, sub(mul(add(lo, hi), 0.5), at));
+                        let far = (len(sub(hi, lo)) * 0.5 + quick + fast + all[i].size.min(all[j].size) * 0.03) * 1.0001;
+                        for (k, (c, r)) in round[i].iter().enumerate() {
+                            let d = sub(*c, mid);
+                            if dot(d, d) <= (far + r * 1.0001).powi(2) && shown[i][k].lo[0] == f64::MAX {
+                                shown[i][k] = show(&all[i].parts[k], at, all[i].q);
+                                lit[i].push(k);
+                            }
+                        }
+                    }
+                    if lit[i].is_empty() {
+                        away[i] = true;
+                        boxes[i] = (sub(at, [r; 3]), add(at, [r; 3]), quick);
+                        continue;
+                    }
+                } else if posed[i] != Some((all[i].at, all[i].q)) {
                     shown[i] = all[i].parts.iter().map(|p| show(p, all[i].at, all[i].q)).collect();
                     posed[i] = Some((all[i].at, all[i].q));
                 }
@@ -989,13 +1031,16 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
         }
         walled = true;
         let mut tried = (0..real).filter(|i| live(&all, *i)).map(|i| all[i].parts.len()).sum::<usize>();
-        let mut order: Vec<usize> = (0..real).filter(|i| there[*i]).collect();
+        let mut order: Vec<usize> = (0..real).filter(|i| there[*i] && !away[*i]).collect();
         order.sort_by(|a, b| boxes[*a].0[0].total_cmp(&boxes[*b].0[0]).then(a.cmp(b)));
         let mut fresh: Vec<Contact> = vec![];
         let mut found: Vec<((u32, u32, u32, u32), Hit, usize, usize)> = vec![];
         let widest = (0..real).filter(|i| there[*i]).map(|i| boxes[i].2).fold(0.0, f64::max);
+        let falling: Vec<(usize, usize)> = order.iter().copied().enumerate().filter(|o| im[o.1] > 0.0).collect();
         for (k, &i) in order.iter().enumerate() {
-            for &j in &order[k + 1..] {
+            let after = if im[i] == 0.0 { &falling[falling.partition_point(|f| f.0 <= k)..] } else { &[] };
+            let rest = if im[i] == 0.0 { &[] } else { &order[k + 1..] };
+            for &j in rest.iter().chain(after.iter().map(|f| &f.1)) {
                 let slack = (all[i].size.min(all[j].size)) * 0.03;
                 if boxes[j].0[0] > boxes[i].1[0] + boxes[i].2 + widest + slack + 0.2 * all[i].size {
                     break;
@@ -1361,4 +1406,35 @@ pub fn ruled(bodies: Vec<Body>, planes: &[Plane], gravity: f64, long: f64, flat:
         old = fresh;
     }
     (Run { paths, touches }, mover.map_or(Told::default(), Mover::done))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moving_thing_of_many_parts_pushes_the_same_when_only_the_near_parts_are_placed() {
+        let run = |crowd: usize| {
+            CROWD.set(crowd);
+            let block = |mid: V, half: f64| {
+                let corners: Vec<V> = (0..8).map(|k| [0, 1, 2].map(|a| mid[a] + if k >> a & 1 == 1 { half } else { -half })).collect();
+                Part::from(Hull::new(&corners).unwrap())
+            };
+            let wall: Vec<Part> = (0..400).map(|k| block([0.0, (k / 20) as f64 * 0.2 - 2.0, (k % 20) as f64 * 0.2 - 2.0], 0.1)).collect();
+            let mut mover = Body::new(wall, false, 1.0);
+            mover.fixed = true;
+            mover.at = [-3.0, 2.0, 0.0];
+            mover.drive = Some((0..600).map(|k| ([-3.0 + k as f64 * 0.008, 2.0, 0.0], about([0.0, 1.0, 0.0], k as f64 * 0.001), true)).collect());
+            let mut all = vec![mover];
+            for i in 0..4 {
+                let mut b = Body::new(vec![if i % 2 == 0 { block([0.0; 3], 0.4) } else { Part::Ball([0.0; 3], 0.4) }], false, 1.0);
+                b.at = [-1.0 + i as f64 * 0.7, 0.5 + i as f64 * 0.9, 0.2 * i as f64];
+                all.push(b);
+            }
+            super::run(all, &[Plane { n: [0.0, 1.0, 0.0], d: 0.0, only: None }], 9.81, 3.0, false).paths
+        };
+        let (near, every) = (run(16), run(usize::MAX));
+        assert!(near[1].last().unwrap().0[0] > 0.0, "the wall pushes the first box along: {:?}", near[1].last());
+        assert_eq!(near, every);
+    }
 }
