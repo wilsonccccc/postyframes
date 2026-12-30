@@ -137,6 +137,10 @@ static float stitch(float3 q, float3 n) {
     return 4.0f * f * (1.0f - f) * (0.3f + 2.8f * e * (1.0f - e));
 }
 
+static float3 hide(float3 q) {
+    return float3(q.x * 0.8f + q.z * 0.6f, q.y * 0.8f - q.x * 0.36f + q.z * 0.48f, q.z * 0.64f - q.y * 0.6f - q.x * 0.48f) * 76.0f;
+}
+
 static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
     float3 q = p / th.grain;
     float b = blur / th.grain;
@@ -202,6 +206,11 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             return float3(0.66f + h * 0.46f + hair(q * 120.0f, b, 120.0f) * 0.07f + cloud(q * 3.0f, 3, b * 3.0f) * 0.08f);
         }
         case 11: { return float3(0.94f + cloud(q * 2.2f, 3, b * 2.2f) * 0.24f + hair(q * 110.0f, b, 110.0f) * 0.07f); }
+        case 12: {
+            float k = fine(b, 76.0f);
+            float fold = k > 0.0f ? (smooth(0.0f, 0.42f, abs(noise(hide(q)))) - 0.6f) * k : 0.0f;
+            return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.22f + fold * 0.15f);
+        }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
             float v = 0.92f + big * 0.5f + sin(q.y * 9.0f + big * 4.0f) * fine(b, 3.0f) * 0.06f;
@@ -238,6 +247,10 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         case 9: return cloud(q * 2.2f, 4, b * 2.2f) * 0.07f;
         case 10: { return stitch(q, n) * fine(b, 36.0f) * 0.012f; }
         case 11: { return hair(q * 70.0f, b, 70.0f) * 0.0006f; }
+        case 12: {
+            float k = fine(b, 76.0f);
+            return k > 0.0f ? smooth(0.0f, 0.46f, abs(noise(hide(q)))) * k * 0.0015f : 0.0f;
+        }
         default: return 0.0f;
     }
 }
@@ -600,7 +613,16 @@ static float bar(float d, float w, float up, float tall) {
 static float3 studio(constant Scene &s, float3 r, float shine) {
     float blur = clamp(1.0f - shine, 0.0f, 1.0f), up = r.y, soft = 0.04f + 0.25f * blur;
     float horizon = smooth(-0.04f - 0.2f * blur, 0.1f + 0.2f * blur, up);
-    float k1 = smooth(0.9f - soft, 0.95f, dot(r, float3(s.key))) * 3.2f, k2 = smooth(0.93f - soft, 0.97f, dot(r, float3(s.side))) * 1.6f;
+    float3 key = s.key;
+    float ahead = dot(r, key), k1;
+    if (s.air.has & ZENITH) {
+        k1 = smooth(0.9f - soft, 0.95f, ahead) * 3.2f;
+    } else {
+        float3 a = float3(key.z, 0.0f, -key.x) / max(length(key.xz), 1e-4f);
+        float x = dot(r, a), y = dot(r, cross(key, a)), e = 0.02f + 0.3f * blur;
+        k1 = smooth(0.34f + e, 0.34f - e, abs(x)) * smooth(0.24f + e, 0.24f - e, abs(y)) * smooth(0.0f, 0.3f, ahead) * (3.0f + 2.5f * y);
+    }
+    float k2 = smooth(0.93f - soft, 0.97f, dot(r, float3(s.side))) * 1.6f;
     float far = sq((up - 0.5f) / (0.05f + 0.2f * blur));
     float strip = far > 12.0f ? 0.0f : exp(-far) * smooth(0.75f, 0.35f, abs(r.x)) * 1.2f;
     float az = atan2(r.x, r.z) - s.home, tall = smooth(0.75f, 0.45f, abs(up)), w = 0.07f + 0.25f * blur, light = min(s.bright, 1.0f);
@@ -855,6 +877,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         slim = 1.0f - 0.3f * dot(across, across);
     }
     float spec = beam * shine > 0.0f ? power(max(dot(n, mid), 0.0f), gleam) * shine * 0.6f * beam * slim : 0.0f;
+    if (!(s.air.has & ZENITH)) spec *= smooth(0.8f, 0.5f, shine);
     float away = 1.0f - facing, rim = away * away * away * (mat.rough > 1.0f ? 0.0f : 0.12f), pool = 1.0f;
     float edge5 = sq(sq(away)) * away;
     if (s.flags & SPOT) {
@@ -878,11 +901,14 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if (pooled) env += (seen.xyz - env) * seen.w;
         env *= 0.35f + 0.65f * open;
         float coat = metal > 0.0f ? 0.0f : (0.04f + 0.96f * edge5) * (shine - 0.55f) * 2.0f;
-        float3 plain = base * (amb * 0.42f + diff * 0.95f * sl), tone = base + (1.0f - base) * (edge5 * 0.7f);
+        float3 plain = base * (amb * 0.42f + diff * 0.95f * sl);
+        float lit_by = dot(env, float3(0.2126f, 0.7152f, 0.0722f)) * metal;
+        float3 tone = base + (1.0f - base) * max(edge5 * 0.7f, 0.55f * smooth(0.9f, 2.8f, lit_by));
+        float3 coat_env = s.air.has & ZENITH ? env : env + max(env - 1.9f, 0.0f) * 7.0f;
         float3 shiny = tone * (env * 1.1f * (0.35f + 0.65f * pool) + diff * 0.1f);
         float3 tinge = 1.0f;
         if (th.flags & LIQUID) tinge += ((0.1f + 0.9f * base / max(max(base.x, max(base.y, base.z)), 1e-4f)) * 0.7f - 1.0f) * smooth(0.9f, 0.99f, smooth_n.y);
-        col = plain + (shiny - plain) * metal + (env * coat + rim * amb) * tinge;
+        col = plain + (shiny - plain) * metal + (coat_env * coat + rim * amb) * tinge;
     } else {
         col = base * (amb * 0.42f + diff * 0.95f * sl) + rim * amb;
     }

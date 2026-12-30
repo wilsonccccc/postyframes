@@ -394,7 +394,17 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             [0.66 + h * 0.46 + fuzz * 0.07 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.08; 3]
         }
         Skin::Velvet => [0.94 + fog(times(q, [2.2; 3]), 3, b * 2.2) * 0.24 + hair(times(q, [110.0; 3]), 110.0) * 0.07; 3],
+        Skin::Leather => {
+            let k = fine(76.0);
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (ramp(s, 0.0, 0.42, noise(s, hide(q), &mut None).abs()) - 0.6) * k };
+            [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.22 + fold * 0.15; 3]
+        }
     }
+}
+
+#[inline(always)]
+fn hide<S: Simd>(q: V<S>) -> V<S> {
+    times([q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48], [76.0; 3])
 }
 
 #[inline(always)]
@@ -449,6 +459,10 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Rock => cloud(s, times(q, [2.2; 3]), 4, b * 2.2, held) * 0.07,
         Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
         Skin::Velvet => hair(times(q, [70.0; 3]), 70.0, 0.0006),
+        Skin::Leather => {
+            let k = fine(76.0);
+            if k.simd_le(0.0).all_true() { all(s, 0.0) } else { ramp(s, 0.0, 0.46, noise(s, hide(q), &mut held[0]).abs()) * k * 0.0015 }
+        }
     }
 }
 
@@ -751,7 +765,15 @@ fn studio<S: Simd>(s: S, d: &Desk, rig: &Rig, r: V<S>, shine: f32) -> V<S> {
     let up = r[1];
     let horizon = ramp(s, -0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
     let soft = 0.04 + 0.25 * blur;
-    let k1 = ramp(s, 0.9 - soft, 0.95, dot(r, put(s, rig.key))) * 3.2;
+    let ahead = dot(r, put(s, rig.key));
+    let k1 = if air.zenith.is_some() {
+        ramp(s, 0.9 - soft, 0.95, ahead) * 3.2
+    } else {
+        let (a, b) = rig.frame();
+        let (x, y) = (dot(r, put(s, a)), dot(r, put(s, b)));
+        let e = 0.02 + 0.3 * blur;
+        ramp(s, 0.34 + e, 0.34 - e, x.abs()) * ramp(s, 0.24 + e, 0.24 - e, y.abs()) * ramp(s, 0.0, 0.3, ahead) * (3.0 + 2.5 * y)
+    };
     let k2 = ramp(s, 0.93 - soft, 0.97, dot(r, put(s, rig.side))) * 1.6;
     let far = (up - 0.5) / (0.05 + 0.2 * blur);
     let far = far * far;
@@ -957,7 +979,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
     let spec = if shine > 0.0 {
         let half = norm(s, add(sun, toward));
         let (half, thin) = across.map_or((half, all(s, 1.0)), |c| (norm(s, sub(half, mul(c, dot(half, c) * 0.8))), 1.0 - 0.3 * dot(c, c)));
-        power(s, dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin
+        power(s, dot(n, half).max(0.0), 8.0 + 120.0 * shine) * (shine * 0.6 * if air.zenith.is_none() && air.pano.is_none() { super::smooth(0.8, 0.5, shine) } else { 1.0 }) * beam * thin
     } else {
         all(s, 0.0)
     };
@@ -999,7 +1021,9 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
         let env = mul(env, 0.35 + 0.65 * open);
         let off5 = off * (off2 * off2);
         let coat = if metal > 0.0 { all(s, 0.0) } else { (0.04 + 0.96 * off5) * (shine - 0.55) * 2.0 };
-        let edge = off5 * 0.7;
+        let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
+        let edge = (off5 * 0.7).max(0.55 * ramp(s, 0.9, 2.8, lit_by));
+        let coat_env = if air.zenith.is_some() { env } else { three!(c, env[c] + (env[c] - 1.9).max(0.0) * 7.0) };
         let own = if th.liquid {
             let top = base[0].max(base[1]).max(base[2]).max(1e-4);
             let k = ramp(s, 0.9, 0.99, smooth_n[1]);
@@ -1011,7 +1035,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             let plain = base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]);
             let tone = base[c] + (1.0 - base[c]) * edge;
             let shiny = tone * (env[c] * 1.1 * (0.35 + 0.65 * pool) + diff * 0.1);
-            plain + (shiny - plain) * metal + (env[c] * coat + rim * amb[c]) * own[c]
+            plain + (shiny - plain) * metal + (coat_env[c] * coat + rim * amb[c]) * own[c]
         })
     } else {
         three!(c, base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]) + rim * amb[c])

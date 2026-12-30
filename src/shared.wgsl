@@ -203,6 +203,9 @@ fn stitch(q: vec3f, n: vec3f) -> f32 {
     return 4.0 * f * (1.0 - f) * (0.3 + 2.8 * e * (1.0 - e));
 }
 
+fn hide(q: vec3f) -> vec3f {
+    return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
+}
 fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
     let grain = things[who].grain;
     let along = things[who].along;
@@ -276,6 +279,12 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             return vec3f(0.66 + h * 0.46 + hair(q * 120.0, b, 120.0) * 0.07 + cloud(q * 3.0, 3, b * 3.0) * 0.08);
         }
         case 11u: { return vec3f(0.94 + cloud(q * 2.2, 3, b * 2.2) * 0.24 + hair(q * 110.0, b, 110.0) * 0.07); }
+        case 12u: {
+            let k = fine(b, 76.0);
+            var fold = 0.0;
+            if (k > 0.0) { fold = (ease(0.0, 0.42, abs(noise(hide(q)))) - 0.6) * k; }
+            return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.22 + fold * 0.15);
+        }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
             let v = 0.92 + big * 0.5 + sin(q.y * 9.0 + big * 4.0) * fine(b, 3.0) * 0.06;
@@ -318,6 +327,11 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
         case 9u: { return cloud(q * 2.2, 4, b * 2.2) * 0.07; }
         case 10u: { return stitch(q, n) * fine(b, 36.0) * 0.012; }
         case 11u: { return hair(q * 70.0, b, 70.0) * 0.0006; }
+        case 12u: {
+            let k = fine(b, 76.0);
+            if (k <= 0.0) { return 0.0; }
+            return ease(0.0, 0.46, abs(noise(hide(q)))) * k * 0.0015;
+        }
         default: { return 0.0; }
     }
 }
@@ -791,7 +805,17 @@ fn studio(r: vec3f, shine: f32) -> vec3f {
     let up = r.y;
     let soft = 0.04 + 0.25 * blur;
     let horizon = ease(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
-    let k1 = ease(0.9 - soft, 0.95, dot(r, s.key)) * 3.2;
+    let ahead = dot(r, s.key);
+    var k1 = 0.0;
+    if (has(s.airs[0].has, ZENITH)) {
+        k1 = ease(0.9 - soft, 0.95, ahead) * 3.2;
+    } else {
+        let a = vec3f(s.key.z, 0.0, -s.key.x) / max(length(s.key.xz), 1e-4);
+        let x = dot(r, a);
+        let y = dot(r, cross(s.key, a));
+        let e = 0.02 + 0.3 * blur;
+        k1 = ease(0.34 + e, 0.34 - e, abs(x)) * ease(0.24 + e, 0.24 - e, abs(y)) * ease(0.0, 0.3, ahead) * (3.0 + 2.5 * y);
+    }
     let k2 = ease(0.93 - soft, 0.97, dot(r, s.side)) * 1.6;
     let far = sq((up - 0.5) / (0.05 + 0.2 * blur));
     var strip = 0.0;
@@ -1130,6 +1154,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         if (has(bits, WOOD)) {
             spec = power(max(dot(n, unit(mid - across * (dot(mid, across) * 0.8))), 0.0), gleam) * shine * 0.6 * beam * (1.0 - 0.3 * dot(across, across));
         } else { spec = power(max(dot(n, mid), 0.0), gleam) * shine * 0.6 * beam; }
+        if (!has(s.airs[0].has, ZENITH)) { spec *= ease(0.8, 0.5, shine); }
     }
     let away = 1.0 - facing;
     let rim = away * away * away * select(0.12, 0.0, m.rough > 1.0);
@@ -1160,11 +1185,14 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         var coat = 0.0;
         if (metal <= 0.0) { coat = (0.04 + 0.96 * edge5) * (shine - 0.55) * 2.0; }
         let plain = base * (amb * 0.42 + diff * 0.95 * sl);
-        let tone = base + (1.0 - base) * (edge5 * 0.7);
+        let lit_by = dot(env, vec3f(0.2126, 0.7152, 0.0722)) * metal;
+        let tone = base + (1.0 - base) * max(edge5 * 0.7, 0.55 * ease(0.9, 2.8, lit_by));
+        var coat_env = env;
+        if (!has(s.airs[0].has, ZENITH)) { coat_env += max(env - 1.9, vec3f(0.0)) * 7.0; }
         let shiny = tone * (env * 1.1 * (0.35 + 0.65 * pool) + diff * 0.1);
         var own = vec3f(1.0);
         if (has(bits, LIQUID)) { own += ((0.1 + 0.9 * base / max(max(base.x, max(base.y, base.z)), 1e-4)) * 0.7 - 1.0) * ease(0.9, 0.99, smooth_n.y); }
-        col = plain + (shiny - plain) * metal + (env * coat + rim * amb) * own;
+        col = plain + (shiny - plain) * metal + (coat_env * coat + rim * amb) * own;
     } else {
         col = base * (amb * 0.42 + diff * 0.95 * sl) + rim * amb;
     }

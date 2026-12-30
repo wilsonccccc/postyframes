@@ -445,9 +445,14 @@ enum Skin {
     Rock,
     Knit,
     Velvet,
+    Leather,
 }
 
-const SKINS: [(&str, Skin); 12] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet)];
+const SKINS: [(&str, Skin); 13] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather)];
+
+fn hide(q: V3) -> V3 {
+    [q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48].map(|v| v * 76.0)
+}
 
 fn stitch(q: V3, n: V3) -> f32 {
     let m = n.map(f32::abs);
@@ -596,6 +601,11 @@ impl Surface {
                 grey(0.66 + h * 0.46 + fuzz * 0.07 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.08)
             }
             Skin::Velvet => grey(0.94 + cloud(q.map(|v| v * 2.2), 3, b * 2.2) * 0.24 + hair(q.map(|v| v * 110.0), 110.0) * 0.07),
+            Skin::Leather => {
+                let k = fine(76.0);
+                let fold = if k > 0.0 { (smooth(0.0, 0.42, noise(hide(q)).abs()) - 0.6) * k } else { 0.0 };
+                grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.22 + fold * 0.15)
+            }
         }
     }
 
@@ -633,6 +643,8 @@ impl Surface {
             Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
             Skin::Velvet if fine(70.0) > 0.0 => noise_in(q.map(|v| v * 70.0), &mut held[0]) * fine(70.0) * 0.0006,
             Skin::Velvet => 0.0,
+            Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
+            Skin::Leather => 0.0,
         }
     }
 }
@@ -897,6 +909,15 @@ fn roll(c: f32) -> f32 {
 
 fn unroll(c: f32) -> f32 {
     if c <= 0.75 { c } else { 0.75 - 0.25 * (1.0 - ((c - 0.75) / 0.25).min(0.999)).ln() }
+}
+
+fn forged(c: V3, metal: f32) -> V3 {
+    let top = c[0].max(c[1]).max(c[2]);
+    if top <= 0.0 {
+        return c;
+    }
+    let up = 1.0 + 0.35 * metal * (1.0 - c[0].min(c[1]).min(c[2]) / top);
+    c.map(|v| ((v + (top - v) * 0.3 * metal) * up).min(0.98))
 }
 
 fn rich(c: V3) -> V3 {
@@ -1287,6 +1308,13 @@ struct Rig {
 }
 
 impl Rig {
+    fn frame(&self) -> (V3, V3) {
+        let k = self.key;
+        let flat = (k[0] * k[0] + k[2] * k[2]).sqrt().max(1e-4);
+        let a = [k[2] / flat, 0.0, -k[0] / flat];
+        (a, cross(k, a))
+    }
+
     fn new(air: &Air) -> Rig {
         let light = 0.2126 * air.sky[0] + 0.7152 * air.sky[1] + 0.0722 * air.sky[2];
         Rig {
@@ -3579,7 +3607,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if let Some(v) = g("metal") {
             let k = v.parse::<f32>().map_err(|_| format!("{place} metal=\"{v}\" is a number from 0 to 1"))?.clamp(0.0, 1.0);
-            mesh.mats.iter_mut().for_each(|m| m.metal = k);
+            mesh.mats.iter_mut().for_each(|m| (m.metal, m.color) = (k, forged(m.color, k)));
+            tint = tint.map(|(a, b, at, keep)| (forged(a, k), forged(b, k), at, keep));
         }
         let num3 = |k: &str, d: &str, f: f32| nums(g(k).unwrap_or(d), 3, f).map_err(|m| format!("{place} {k}: {m}"));
         let one = |k: &str, d: f32| -> Result<f32, String> { g(k).map(|v| v.trim_end_matches('s').parse::<f32>().map_err(|_| format!("{place} {k}=\"{v}\" is a number"))).transpose().map(|x| x.unwrap_or(d)) };
@@ -3680,6 +3709,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Some(Skin::Crust) => 0.12,
                 Some(Skin::Stone | Skin::Rock | Skin::Brick | Skin::Fabric | Skin::Grass | Skin::Knit | Skin::Velvet) => 0.05,
                 Some(Skin::Marble) => 0.7,
+                Some(Skin::Leather) => 0.5,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
                 None if g("hair").is_some() => 0.16,
@@ -5226,7 +5256,8 @@ impl World {
             let diff = diff * (0.55 + 0.45 * open);
             let half = norm(add(air.sun, view));
             let (half, thin) = across.map_or((half, 1.0), |c| (norm(sub(half, mul(c, dot(half, c) * 0.8))), 1.0 - 0.3 * dot(c, c)));
-            let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin } else { 0.0 };
+            let shown_lamp = air.zenith.is_none() && air.pano.is_none();
+            let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin * if shown_lamp { smooth(0.8, 0.5, shine) } else { 1.0 } } else { 0.0 };
             let sl = air.sunlight;
             let facing = dot(n, view).max(0.0);
             let rim = if mat.rough > 1.0 { 0.0 } else { (1.0 - facing).powi(3) * 0.12 };
@@ -5268,12 +5299,14 @@ impl World {
                 }
                 let env = env.map(|v| v * (0.35 + 0.65 * open));
                 let coat = if metal > 0.0 { 0.0 } else { (0.04 + 0.96 * (1.0 - facing).powi(5)) * (shine - 0.55) * 2.0 };
-                let edge = (1.0 - facing).powi(5) * 0.7;
+                let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
+                let edge = ((1.0 - facing).powi(5) * 0.7).max(0.55 * smooth(0.9, 2.8, lit_by));
+                let coat_env = env.map(|v| if air.zenith.is_some() { v } else { v + (v - 1.9).max(0.0) * 7.0 });
                 [0, 1, 2].map(|c| {
                     let plain = base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]);
                     let tone = base[c] + (1.0 - base[c]) * edge;
                     let shiny = tone * (env[c] * 1.1 * (0.35 + 0.65 * pool) + diff * 0.1);
-                    plain + (shiny - plain) * metal + (env[c] * coat + rim * amb[c]) * own[c]
+                    plain + (shiny - plain) * metal + (coat_env[c] * coat + rim * amb[c]) * own[c]
                 })
             } else {
                 [0, 1, 2].map(|c| base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]) + rim * amb[c])
@@ -6349,7 +6382,14 @@ impl World {
         let horizon = smooth(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
         let Rig { key, side, home, lamp } = *rig;
         let soft = 0.04 + 0.25 * blur;
-        let k1 = smooth(0.9 - soft, 0.95, dot(r, key)) * 3.2;
+        let k1 = if air.zenith.is_some() {
+            smooth(0.9 - soft, 0.95, dot(r, key)) * 3.2
+        } else {
+            let (a, b) = rig.frame();
+            let (x, y) = (dot(r, a), dot(r, b));
+            let e = 0.02 + 0.3 * blur;
+            smooth(0.34 + e, 0.34 - e, x.abs()) * smooth(0.24 + e, 0.24 - e, y.abs()) * smooth(0.0, 0.3, dot(r, key)) * (3.0 + 2.5 * y)
+        };
         let k2 = smooth(0.93 - soft, 0.97, dot(r, side)) * 1.6;
         let far = ((up - 0.5) / (0.05 + 0.2 * blur)).powi(2);
         let strip = if far > 12.0 { 0.0 } else { grown(-far) * smooth(0.75, 0.35, r[0].abs()) * 1.2 };

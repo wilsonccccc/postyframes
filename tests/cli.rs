@@ -3292,7 +3292,7 @@ fn surfaces_shapes_and_flames_draw() {
     };
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040"/>"##), "0.5", 160, 160);
     let plain = spread("plain");
-    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet"] {
+    for s in ["wood", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}<mesh shape="box" size="2" color="#a87040" surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > plain + 0.4, "{s} should have a pattern: {} against {plain}", spread(s));
     }
@@ -3353,7 +3353,7 @@ fn a_body_joins_its_cuts_into_one_shape() {
     };
     let block = r##"<mesh shape="body" cuts="-1 2 2, 1 2 2" round="0" color="#a87040""##;
     world_pixel(&d, "plain", &format!(r##"light="soft" {FULL}{block}/>"##), "0.5", 160, 160);
-    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet"] {
+    for s in ["wood", "planks", "stone", "marble", "brushed", "crust", "brick", "grass", "fabric", "rock", "knit", "velvet", "leather"] {
         world_pixel(&d, s, &format!(r##"light="soft" {FULL}{block} surface="{s}"/>"##), "0.5", 160, 160);
         assert!(spread(s) > spread("plain") + 0.4, "{s} should have a pattern: {}", spread(s));
     }
@@ -8223,7 +8223,7 @@ fn eight_pixels_at_once_give_the_same_picture_as_one_by_one() {
     let films = [
         ("first", row(&["wood", "planks", "stone", "marble", "brushed"], r#"light="day""#, "")),
         ("second", row(&["crust", "brick", "grass", "fabric", "rock"], r#"light="golden" haze="14""#, "")),
-        ("cloths", row(&["knit", "velvet"], r#"light="soft""#, "")),
+        ("cloths", row(&["knit", "velvet", "leather"], r#"light="soft""#, "")),
         ("lamps", row(&["wood", "stone"], r#"light="night""#, r##"<light pos="0 4 2" to="0.6 0 0" cone="36" power="2" reach="9"/><light pos="1.5 1.4 0.6" color="#ffb060" reach="5"/><flame pos="-1.6 0.3 1.6" size="0.5"/><mesh shape="torus" size="0.9" pos="1.8 0.5 1.2" color="#d8b040" metal="1" shine="0.8"/>"##)),
         ("peak", r##"<world light="soft" camera="0 3 12" look="0 1.5 0" style="position:absolute; inset:0px"><mesh shape="mountain" size="9 4 9" color="#7d7468" snow="0.5"/></world>"##.to_string()),
     ];
@@ -16397,6 +16397,33 @@ fn a_brief_that_lists_3d_among_what_it_does_not_want_gets_a_flat_draft() {
     brief("Everything is drawn in 3D, with no photos or logos.");
     let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
     assert!(code == 0 && std::fs::read_to_string(&f).unwrap().contains("<world"), "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn metal_and_gloss_look_like_a_product_photo() {
+    let d = temp("filmed");
+    let shot = |name: &str, light: &str, mesh: &str| {
+        let f = d.join(format!("{name}.html"));
+        std::fs::write(&f, format!(r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world light="{light}" background="#808080" camera="0 0 6" look="0 0 0" fov="30" style="position:absolute; inset:0px"><mesh shape="sphere" size="2.4" {mesh}/></world></scene></film>"##)).unwrap();
+        let png = d.join(format!("{name}.png"));
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(png).unwrap().to_rgb8()
+    };
+    let ball = |i: &image::RgbImage| -> Vec<[u8; 3]> { i.enumerate_pixels().filter(|(x, y, _)| (*x as f64 - 200.0).hypot(*y as f64 - 200.0) < 120.0).map(|p| p.2.0).collect() };
+    let copper = ball(&shot("copper", "soft", r##"color="#b87333" metal="1" shine="0.9""##));
+    let mean = |c: usize| copper.iter().map(|p| p[c] as f64).sum::<f64>() / copper.len() as f64;
+    assert!(mean(0) > mean(1) * 1.15 && mean(1) > mean(2) * 1.05, "still copper: {} {} {}", mean(0), mean(1), mean(2));
+    assert!(mean(2) > mean(0) * 0.45, "copper is not orange paint: red {} blue {}", mean(0), mean(2));
+    assert!(copper.iter().filter(|p| p.iter().all(|c| *c > 205)).count() > 60, "its lamp is seen white");
+    let steel = ball(&shot("steel", "soft", r##"color="#c0c0c0" metal="1" shine="0.9""##));
+    assert!(steel.iter().filter(|p| p[0].abs_diff(p[2]) < 30).count() > steel.len() * 9 / 10, "grey metal stays grey");
+    let black = shot("black", "studio", r##"color="#16171a" shine="0.95""##);
+    let bright: Vec<(u32, u32)> = black.enumerate_pixels().filter(|(x, y, p)| (*x as f64 - 200.0).hypot(*y as f64 - 200.0) < 100.0 && p.0.iter().all(|c| *c > 130)).map(|p| (p.0, p.1)).collect();
+    let (l, r) = (bright.iter().map(|p| p.0).min().unwrap(), bright.iter().map(|p| p.0).max().unwrap());
+    let (t, b) = (bright.iter().map(|p| p.1).min().unwrap(), bright.iter().map(|p| p.1).max().unwrap());
+    assert!(r - l > 14 && b - t > 10, "the lamp in black gloss is an area, not a dot: {l}-{r} {t}-{b}");
     let _ = std::fs::remove_dir_all(d);
 }
 
