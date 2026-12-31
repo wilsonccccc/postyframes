@@ -9187,6 +9187,33 @@ fn objects_to_fetch_are_found_by_words_with_size_and_command() {
 }
 
 #[test]
+fn a_draft_takes_a_finished_product_that_is_here_and_names_one_that_is_not() {
+    let d = temp("objects-finished");
+    let (b, f, store) = (d.join("brief.md"), d.join("f.html"), d.join("store"));
+    std::fs::write(&b, "# One 3D film\n\n## 1. Nook\n- **Shape:** Square (1080x1080). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Sit down\" / \"Nook\"\n- **Mood:** Calm\n- **Colours:** Cream (#f6ead8), brown (#2a1c14), blue (#2b4f8f)\n- **What we see:** An armchair stands on the floor. The camera comes closer.\n").unwrap();
+    let start = || {
+        let _ = std::fs::remove_file(&f);
+        let (code, text) = at_home(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()], &store, None);
+        assert_eq!(code, 0, "{text}");
+        (text, std::fs::read_to_string(&f).unwrap())
+    };
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair\"") && said.contains("postyframes fetch object armchair-navy") && said.contains("as in a photo"), "{said}\n{film}");
+    std::fs::create_dir_all(store.join("objects")).unwrap();
+    std::fs::write(store.join("objects/armchair-navy.glb"), boxed()).unwrap();
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair-navy\"") && !film.contains("name=\"armchair\"") && said.contains("already on this computer"), "{said}\n{film}");
+    let (code, text) = at_home(&["check", f.to_str().unwrap()], &store, None);
+    assert!(film.contains("id=\"armchair\"") && film.contains("scale=\"1.7\""), "{film}");
+    assert!(code == 0 && text.contains("Amazon Berkeley Objects") && text.contains("CC BY 4.0"), "{text}");
+    let red = std::fs::read_to_string(&b).unwrap().replace("An armchair", "A red armchair");
+    std::fs::write(&b, red).unwrap();
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair\"") && film.contains("colors=\"#d62828") && !said.contains("armchair-navy"), "{said}\n{film}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn an_object_that_is_not_here_yet_says_the_command_that_brings_it() {
     let d = temp("objects-missing");
     let f = d.join("f.html");
@@ -17774,7 +17801,7 @@ fn a_word_for_a_retired_object_finds_what_there_is() {
     let (code, text) = ask(&["bird"]);
     assert!(code == 0 && text.contains("name=\"bird\""), "{text}");
     let text = ask(&[]).1;
-    assert!(text.contains("6811 more objects") && !text.contains("Quaternius"), "{text}");
+    assert!(text.contains("6903 more objects") && !text.contains("Quaternius"), "{text}");
     for page in ["guide", "schema"] {
         assert!(!run(&[page]).1.contains("Quaternius"));
     }
@@ -20425,9 +20452,11 @@ fn a_model_brings_its_pictures_of_roughness_metal_and_relief() {
     assert!(!check(filmed).contains("left-out"));
 
     let uneven = r#"{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.5,0.5,1],"metallicFactor":0,"roughnessFactor":0.8},"normalTexture":{"index":0}}"#;
-    panel(&part, uneven, "", &[halves([128, 128, 255], [220, 200, 150])]);
-    let relief = apart(sides(filmed));
-    assert!(relief > 8.0, "a tilted half looks like the flat one: {relief}");
+    panel(&part, uneven, "", &[halves([128, 128, 255], [128, 128, 255])]);
+    let flat = sides(filmed).1;
+    panel(&part, uneven, "", &[halves([128, 128, 255], [128, 36, 190])]);
+    let relief = apart((flat, sides(filmed).1));
+    assert!(relief > 25.0, "a tilted half looks like the flat one: {relief}");
 
     let grey = r#"{"pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0,"roughnessFactor":0.9}}"#;
     panel(&part, grey, "", &[image::DynamicImage::ImageLuma8(image::GrayImage::from_fn(64, 64, |x, _| image::Luma([if x < 32 { 20 } else { 230 }])))]);

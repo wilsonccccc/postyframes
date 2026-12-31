@@ -303,6 +303,10 @@ pub fn credit(glb: &[u8]) -> Option<String> {
     (doc["asset"]["generator"] == MAKER).then(|| doc["asset"]["copyright"].as_str().map(str::to_string)).flatten()
 }
 
+pub fn full(glb: &[u8]) -> bool {
+    text_of(glb).is_some_and(|t| t["asset"]["extras"]["pictures"] == "all")
+}
+
 type Raw = Option<Arc<Vec<[u8; 3]>>>;
 
 fn dots(img: &gltf::image::Data) -> Option<(Vec<[u8; 3]>, Option<Vec<u8>>)> {
@@ -406,14 +410,17 @@ pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, r
             let f = p.base_color_factor();
             let tint = if ours { f } else { [lin(f[0]), lin(f[1]), lin(f[2]), f[3]] };
             let said = said(&m);
-            let through = said["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().filter(|v| rich && *v > 0.3 && m.alpha_mode() != gltf::material::AlphaMode::Blend);
+            let dense = || p.metallic_factor() * p.metallic_roughness_texture().and_then(|t| dots(images.get(t.texture().source().index())?)).map_or(1.0, |d| d.0.iter().map(|c| c[2] as f32).sum::<f32>() / (d.0.len().max(1) as f32 * 255.0));
+            let pane = rich && crate::light::pane(said) && p.base_color_texture().is_none_or(|t| images.get(t.texture().source().index()).and_then(dots).is_none_or(|d| d.1.is_none_or(|a| a.iter().all(|v| *v > 247))));
+            let through = said["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().filter(|v| rich && *v > 0.3 && m.alpha_mode() != gltf::material::AlphaMode::Blend && dense() < 0.5).or(pane.then_some(1.0));
+            let tint = if pane { [1.0; 4] } else { tint };
             let (cut, blend) = match m.alpha_mode() {
                 _ if through.is_some() => (None, true),
                 gltf::material::AlphaMode::Mask => (Some(m.alpha_cutoff().unwrap_or(0.5)), false),
                 gltf::material::AlphaMode::Blend => (None, true),
                 _ => (None, false),
             };
-            let tex = p.base_color_texture().map(|t| t.texture().source().index()).and_then(|k| texture(images.get(k)?, &mut kept[k], tint, blend || cut.is_some()));
+            let tex = p.base_color_texture().filter(|_| !pane).map(|t| t.texture().source().index()).and_then(|k| texture(images.get(k)?, &mut kept[k], tint, blend || cut.is_some()));
             let lead = crate::light::lead(said);
             let same = |t: &serde_json::Value| Some(crate::light::shift(t)) == lead;
             let (mut metal, mut rough, mut feel, mut bump) = (p.metallic_factor(), p.roughness_factor(), None, None);

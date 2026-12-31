@@ -592,6 +592,20 @@ impl Stage<'_> {
     }
 
     fn paint(&self, s: &Solid) -> Vec<String> {
+        let mut c = self.painted(s);
+        let all = words(&self.ask.seen.to_lowercase());
+        let name = s.name.rsplit('-').next().unwrap_or(s.name);
+        let named = all.iter().position(|w| w == name || one(w) == name);
+        let told = named.and_then(|i| all[i.saturating_sub(2)..i].iter().rev().find_map(|w| crate::asked::HUES.iter().find(|h| h.0 == w.as_str())));
+        if let Some((word, usual)) = told {
+            let [main, ..] = self.brand();
+            let said = self.hue(word).unwrap_or(usual.to_string());
+            c.iter_mut().filter(|v| **v == main).for_each(|v| *v = said.clone());
+        }
+        c
+    }
+
+    fn painted(&self, s: &Solid) -> Vec<String> {
         if let Some(c) = crate::meant::paint(s.name, &s.colors, &self.brand(), |k| self.hue(k)) {
             return c;
         }

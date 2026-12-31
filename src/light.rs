@@ -423,6 +423,10 @@ pub fn place([ox, oy, r, sx, sy]: [f32; 5], uv: [f32; 2]) -> [f32; 2] {
     [c * x + s * y + ox, c * y - s * x + oy]
 }
 
+pub fn pane(m: &Value) -> bool {
+    m["alphaMode"] == "BLEND" && m["name"].as_str().is_some_and(|n| n.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| w == "glass")) && m["pbrMetallicRoughness"]["baseColorFactor"][3].as_f64().unwrap_or(1.0) > 0.97
+}
+
 pub fn lead(m: &Value) -> Option<Shift> {
     let p = &m["pbrMetallicRoughness"];
     [&p["baseColorTexture"], &p["metallicRoughnessTexture"], &m["normalTexture"], &m["occlusionTexture"]].into_iter().find(|t| t.is_object()).map(shift)
@@ -515,8 +519,12 @@ impl Paint {
             Some("BLEND") => out.blend = true,
             _ => out.color[3] = 1.0,
         }
-        let clear = num(&m["extensions"]["KHR_materials_transmission"]["transmissionFactor"], 0.0);
-        if clear > 0.3 {
+        let mut clear = num(&m["extensions"]["KHR_materials_transmission"]["transmissionFactor"], 0.0);
+        if pane(m) && out.picture.as_ref().is_none_or(|p| p.pixels().all(|q| q[3] > 247)) {
+            (clear, out.metal) = (1.0, 0.0);
+            (out.picture, out.bump, out.color) = (None, None, [1.0; 4]);
+        }
+        if clear > 0.3 && out.metal < 0.5 {
             out.blend = true;
             out.mask = None;
             out.color[3] = out.color[3].min(1.0 - 0.75 * clear);
@@ -627,7 +635,7 @@ fn pack(mut doc: Value, out: Out, credit: &str) -> Vec<u8> {
     while !bin.len().is_multiple_of(4) {
         bin.push(0);
     }
-    doc["asset"] = json!({"version": "2.0", "generator": MAKER, "copyright": credit});
+    doc["asset"] = json!({"version": "2.0", "generator": MAKER, "copyright": credit, "extras": {"pictures": "all"}});
     doc["bufferViews"] = Value::Array(out.views);
     doc["buffers"] = json!([{"byteLength": bin.len()}]);
     let mut text = doc.to_string().into_bytes();
@@ -644,6 +652,30 @@ fn pack(mut doc: Value, out: Out, credit: &str) -> Vec<u8> {
     glb.extend(b"BIN\0");
     glb.extend(&bin);
     glb
+}
+
+pub fn gathered(text: &[u8], parts: &[(&str, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    let mut doc: Value = serde_json::from_slice(text).map_err(|e| e.to_string())?;
+    let named = |v: &Value| parts.iter().find(|p| Some(p.0) == v["uri"].as_str()).map(|p| &p.1).ok_or(format!("its part {} is missing", v["uri"]));
+    let mut out = Out { bin: vec![], views: vec![] };
+    let mut starts = vec![];
+    for b in doc["buffers"].as_array().into_iter().flatten() {
+        while !out.bin.len().is_multiple_of(4) {
+            out.bin.push(0);
+        }
+        starts.push(out.bin.len());
+        out.bin.extend_from_slice(named(b)?);
+    }
+    for mut v in doc["bufferViews"].as_array().cloned().unwrap_or_default() {
+        let from = whole(&v["buffer"]).and_then(|b| starts.get(b)).ok_or("a part of it can't be read")?;
+        (v["byteOffset"], v["buffer"]) = (json!(from + whole(&v["byteOffset"]).unwrap_or(0)), json!(0));
+        out.views.push(v);
+    }
+    for i in doc["images"].as_array_mut().into_iter().flatten().filter(|i| i["uri"].is_string()) {
+        let v = out.view(named(i)?);
+        *i = json!({"bufferView": v, "mimeType": i["mimeType"]});
+    }
+    Ok(pack(doc, out, ""))
 }
 
 fn pictures(paints: &[Paint], out: &mut Out, doc: &mut Value, used: &dyn Fn(usize) -> bool) -> Result<Vec<[Option<usize>; 3]>, String> {
@@ -1099,6 +1131,32 @@ fn lighter(s: Soup, most: usize, painted: &dyn Fn(u16) -> bool) -> Soup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metal_is_never_see_through_and_glass_without_transparency_is() {
+        let glb = pack(json!({}), Out { bin: vec![0; 4], views: vec![] }, "x");
+        let f = File::open(&glb).unwrap();
+        let through = json!({"KHR_materials_transmission": {"transmissionFactor": 1.0}});
+        let brass = Paint::read(&f, &json!({"name": "brass", "extensions": through, "pbrMetallicRoughness": {"metallicFactor": 1.0}}));
+        let clear = Paint::read(&f, &json!({"name": "body", "extensions": through, "pbrMetallicRoughness": {"metallicFactor": 0.0}}));
+        let pane = |name: &str| Paint::read(&f, &json!({"name": name, "alphaMode": "BLEND", "pbrMetallicRoughness": {"metallicFactor": 1.0}}));
+        assert_eq!((brass.blend, brass.color[3], brass.metal), (false, 1.0, 1.0));
+        assert_eq!((clear.blend, clear.color[3]), (true, 0.25));
+        assert_eq!((pane("clock_01_Glass").blend, pane("clock_01_Glass").color[3], pane("glasses_frame").blend), (true, 0.25, false));
+    }
+
+    #[test]
+    fn a_model_in_several_files_becomes_one() {
+        let text = br#"{"buffers":[{"uri":"a.bin","byteLength":3},{"uri":"b.bin","byteLength":4}],"bufferViews":[{"buffer":0,"byteLength":3},{"buffer":1,"byteOffset":1,"byteLength":3}],"images":[{"uri":"textures/x.png","mimeType":"image/png"}],"textures":[{"source":0}]}"#;
+        let mut png = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(2, 2, image::Rgb([9, 80, 200])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let parts = [("a.bin", vec![1, 2, 3]), ("b.bin", vec![4, 5, 6, 7]), ("textures/x.png", png.into_inner())];
+        let glb = gathered(text, &parts).unwrap();
+        let f = File::open(&glb).unwrap();
+        assert_eq!((f.view(0).unwrap().0.to_vec(), f.view(1).unwrap().0.to_vec()), (vec![1, 2, 3], vec![5, 6, 7]));
+        assert_eq!(f.picture(&json!({"index": 0})).unwrap().get_pixel(1, 1).0, [9, 80, 200, 255]);
+        assert!(gathered(text, &parts[..2]).is_err_and(|e| e.contains("textures/x.png")));
+    }
 
     #[test]
     fn a_smaller_copy_keeps_roughness_metal_and_relief() {
