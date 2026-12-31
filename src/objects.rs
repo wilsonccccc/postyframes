@@ -3,6 +3,7 @@ use crate::voice::{piece, store};
 use std::{fs, path::Path, path::PathBuf, sync::LazyLock};
 
 const PACKED: &[u8] = include_bytes!("../assets/objects.zip");
+const FINISHED: &str = include_str!("../assets/products.txt");
 const FAR: &str = "https://huggingface.co/datasets/codepawl/";
 const BY: &str = "CC BY 4.0, creativecommons.org/licenses/by/4.0";
 const NVIDIA: &str = "huggingface.co/datasets/nvidia/simready-assets";
@@ -21,6 +22,11 @@ const SAME: &[&[&str]] = &[
 ];
 
 const OTHER: &[(&str, &[&str])] = &[
+    ("cat", &["statue"]),
+    ("horse", &["statue"]),
+    ("pony", &["statue"]),
+    ("duck", &["rubber"]),
+    ("marble", &["bust"]),
     ("dog", &["hot", "corn", "bone", "bowl"]), ("pug", &["hot", "corn", "bone"]), ("puppy", &["hot", "corn", "bone", "bowl"]), ("husky", &["hot", "corn", "bone"]), ("cat", &["bowl"]), ("kitten", &["bowl"]),
     ("horse", &["chess", "statue"]), ("fish", &["sushi", "bone"]), ("sheep", &["building"]), ("chicken", &["egg"]), ("dragon", &["fruit"]), ("butterfly", &["marble"]), ("wizard", &["building"]), ("farmer", &["bread"]),
     ("tree", &["decorated", "snow"]), ("sailing", &["cargo", "ocean", "liner", "unit", "wreck", "ghost", "ferry"]),
@@ -49,12 +55,58 @@ pub struct Object {
     pub colors: &'static str,
     pub clips: &'static str,
     turn: Option<f32>,
+    nose: bool,
     seen: &'static str,
     pub mass: Option<f32>,
     pub grip: Option<f32>,
     pub bounce: Option<f32>,
     pub kilos: Option<f32>,
     sum: String,
+    owed: &'static str,
+    files: Vec<Piece>,
+}
+
+struct Piece {
+    at: &'static str,
+    url: &'static str,
+    bytes: u64,
+    sum: &'static str,
+}
+
+fn finished(row: &'static str) -> Option<Object> {
+    let f: Vec<&'static str> = row.split('\t').collect();
+    let [name, title, key, size, triangles, bytes, grade, colors, turn, seen, owed, files] = f[..] else { return None };
+    let n: Vec<f32> = size.split(' ').filter_map(|v| v.parse().ok()).collect();
+    let files: Vec<Piece> = files
+        .split('|')
+        .filter_map(|p| {
+            let p: Vec<&'static str> = p.split(' ').collect();
+            let [at, url, bytes, sum] = p[..] else { return None };
+            Some(Piece { at, url, bytes: bytes.parse().ok()?, sum })
+        })
+        .collect();
+    Some(Object {
+        name,
+        title: title.to_string(),
+        from: key.chars().next()?,
+        key: &key[1..],
+        size: [*n.first()?, *n.get(1)?, *n.get(2)?],
+        triangles: triangles.parse().ok()?,
+        bytes: bytes.parse().ok()?,
+        grade: grade.parse().ok()?,
+        colors,
+        clips: "",
+        turn: turn.trim_end_matches('x').parse().ok(),
+        nose: turn.ends_with('x'),
+        seen,
+        mass: None,
+        grip: None,
+        bounce: None,
+        kilos: None,
+        sum: files.first()?.sum.to_string(),
+        owed,
+        files,
+    })
 }
 
 struct Shelf {
@@ -96,15 +148,18 @@ fn open() -> Option<Shelf> {
                 colors,
                 clips,
                 turn: turn.parse().ok(),
+                nose: false,
                 seen: SEEN.iter().find(|s| s.0 == name).map_or(seen, |s| s.1),
                 kilos: b.next().flatten(),
                 mass: b.next().flatten(),
                 grip: b.next().flatten(),
                 bounce: b.next().flatten(),
                 sum: sum.iter().map(|b| format!("{b:02x}")).collect(),
+                owed: "",
+                files: vec![],
             })
-        })
-        .collect();
+        });
+    let all = FINISHED.lines().filter_map(finished).chain(all).collect();
     Some(Shelf { revisions: head.split(' ').collect(), all })
 }
 
@@ -150,13 +205,17 @@ impl Object {
     }
 
     pub fn real(&self) -> bool {
-        self.from == 'n'
+        !matches!(self.from, 'k' | 'q')
     }
 
-    fn author(&self) -> &'static str {
+    pub fn author(&self) -> &'static str {
         match self.from {
             'n' => "NVIDIA",
             'k' => "Kenney",
+            'a' => "Amazon",
+            'h' => "Poly Haven",
+            'c' => "the Khronos samples",
+            'o' => "an artist on Sketchfab",
             _ => "Quaternius",
         }
     }
@@ -185,6 +244,7 @@ impl Object {
 
     fn credit(&self) -> String {
         match self.from {
+            _ if !self.owed.is_empty() => format!("3D model {}", self.owed),
             'n' => format!("3D model \"{}\" by NVIDIA (SimReady Assets, {NVIDIA}), {BY}, changed: converted to GLB by CodePawl, simplified and its materials made plainer by PostyFrames", self.key),
             _ => format!("3D model \"{}\" by {} ({}), CC0 1.0", self.title, self.author(), self.page()),
         }
@@ -208,7 +268,7 @@ impl Object {
     }
 
     fn renamed(&self) -> bool {
-        self.real() && self.title != spoken(self.key)
+        self.from == 'n' && self.title != spoken(self.key)
     }
 
     fn plain(&self) -> bool {
@@ -230,7 +290,7 @@ impl Object {
 
     fn about(&self) -> String {
         let [w, h, d] = self.size.map(number);
-        let mut out = format!("{}  ({}{}{})\n", self.tag(), if self.real() { "real" } else { "low-poly" }, if self.here() { ", already on this computer" } else { "" }, if self.grade == 0 { ", not tried yet" } else { "" });
+        let mut out = format!("{}  ({}{}{})\n", self.tag(), if !self.files.is_empty() { "finished, as in a photo" } else if self.real() { "real" } else { "low-poly" }, if self.here() { ", already on this computer" } else { "" }, if self.grade == 0 { ", not tried yet" } else { "" });
         out += &if self.renamed() { format!("  The picture shows: {} (by {}). ", self.title, self.author()) } else { format!("  {} by {}. ", self.title, self.author()) };
         out += &if self.real() { format!("Real size {w} x {h} x {d} m (wide, high, deep)") } else { format!("Size guessed {w} x {h} x {d} m (wide, high, deep): change scale if it looks wrong") };
         out += &format!(", {} triangles{}", self.triangles, if self.triangles > MOST * 3 / 2 { ", heavy" } else { "" });
@@ -243,7 +303,7 @@ impl Object {
             out += &format!(", {} kg", number(k));
         }
         if self.turn.is_some() {
-            out += ". Front +z";
+            out += if self.nose { ". Its nose points to the right, +x" } else { ". Front +z" };
         } else {
             out += if self.real() { ". Front not known, name not checked against a picture: look, then set turn" } else { ". Front not known: look, then set turn" };
         }
@@ -260,6 +320,7 @@ fn terms(text: &str) -> Vec<String> {
 
 fn one(w: &str) -> &str {
     match w {
+        w if w.ends_with("shoes") => &w[..w.len() - 1],
         w if w.len() > 4 && (w.ends_with("oes") || w.ends_with("xes") || w.ends_with("shes") || w.ends_with("ches")) => &w[..w.len() - 2],
         w if w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") => &w[..w.len() - 1],
         w => w,
@@ -269,7 +330,7 @@ fn one(w: &str) -> &str {
 fn fit(o: &Object, asked: &[String]) -> usize {
     let told = terms(&o.title);
     let name: Vec<&str> = if o.renamed() { told.iter().map(|w| one(w)).collect() } else { o.name.split('-').map(one).collect() };
-    let more: Vec<String> = terms(&o.title).into_iter().chain(terms(if o.renamed() { "" } else { o.key })).chain(terms(o.colors)).chain(terms(if o.real() { "real nvidia" } else { "low poly kenney" })).chain((!o.clips.is_empty()).then(|| "animated".to_string())).map(|w| one(&w).to_string()).collect();
+    let more: Vec<String> = terms(&o.title).into_iter().chain(terms(if o.renamed() { "" } else { o.key })).chain(terms(o.colors)).chain(terms(if !o.files.is_empty() { "real finished" } else if o.real() { "real nvidia" } else { "low poly kenney" })).chain((!o.clips.is_empty()).then(|| "animated".to_string())).map(|w| one(&w).to_string()).collect();
     let mut sum = 0;
     for w in asked {
         let w = one(w);
@@ -347,7 +408,11 @@ pub fn exact(name: &str) -> Option<&'static Object> {
 }
 
 pub fn list(words: &str) -> Option<String> {
-    let found = exact(words.trim()).filter(|o| o.offered()).map_or_else(|| find(words), |o| vec![o]);
+    let mut found = find(words);
+    if let Some(o) = exact(words.trim()).filter(|o| o.offered()) {
+        found.retain(|x| !o.real() && x.real());
+        found.push(o);
+    }
     if found.is_empty() {
         return None;
     }
@@ -384,7 +449,7 @@ fn picks(brief: &str) -> Vec<(String, &'static Object)> {
             continue;
         };
         at += n;
-        let ours = if n == 1 { !crate::things::find_solids(&words).is_empty() } else { crate::things::find_solids(&words).iter().any(|s| s.name.replace('-', " ") == words) };
+        let ours = n == 1 && crate::things::solids().iter().any(|s| one(s.name) == words) || if n == 1 { !crate::things::find_solids(&words).is_empty() } else { crate::things::find_solids(&words).iter().any(|s| s.name.replace('-', " ") == words) };
         if !ours && out.iter().all(|x| x.1.name != o.name) {
             out.push((words, o));
         }
@@ -402,12 +467,63 @@ pub fn named(brief: &str, film: &str) -> Vec<String> {
             let id = w.replace(' ', "-");
             let now = if film.contains(&format!("id=\"{id}\"")) { format!("in place of #{id}") } else { "set where it belongs: the draft leaves it out".to_string() };
             match o.here() {
-                true => format!("\"{w}\" is not built in. A real one by NVIDIA is on this computer: {} {now}", o.tag()),
-                false => format!("\"{w}\" is not built in. There is a real one by NVIDIA: `postyframes fetch object {}`, then {} {now}", o.name, o.tag()),
+                true => format!("\"{w}\" is not built in. A real one by {} is on this computer: {} {now}", o.author(), o.tag()),
+                false => format!("\"{w}\" is not built in. There is a real one by {}: `postyframes fetch object {}`, then {} {now}", o.author(), o.name, o.tag()),
             }
         })
         .chain(nearer(brief, film))
         .collect()
+}
+
+fn finest(words: &str, hues: &[String]) -> Option<&'static Object> {
+    let words = terms(words).iter().map(|w| one(w).to_string()).collect::<Vec<_>>().join(" ");
+    let last = words.rsplit(' ').next().unwrap_or("").to_string();
+    let fits = |o: &&Object| hues.iter().all(|h| terms(&format!("{} {} {}", o.name.replace('-', " "), o.title, o.colors)).contains(h));
+    let made = || offered().filter(|o| !o.files.is_empty());
+    let same = made().find(|o| o.seen.split(',').any(|w| w == words))?;
+    Some(same).filter(fits).or_else(|| made().filter(|o| o.seen.split(',').any(|w| w.rsplit(' ').next() == Some(last.as_str()))).find(fits))
+}
+
+fn swapped(tag: &str, o: &Object, long: f32) -> String {
+    let kept: String = crate::tree::attrs(tag).into_iter().filter(|(k, _)| !["name", "colors", "scale"].contains(&k.as_str())).map(|(k, v)| format!(" {k}=\"{v}\"")).collect();
+    format!("<thing name=\"{}\"{kept} scale=\"{}\"/>", o.name, number(long))
+}
+
+pub fn polished(brief: &str, film: String, hue: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
+    let told: Vec<String> = terms(brief).iter().map(|w| one(w).to_string()).collect();
+    let solids = crate::things::solids();
+    let (mut out, mut seen, mut now) = (vec![], vec![], film.clone());
+    for tag in film.split("<thing ").skip(1).filter_map(|t| t.split('>').next()) {
+        let Some(s) = value(tag, "name").and_then(|n| solids.iter().find(|s| s.name == n && s.joints.is_empty())) else { continue };
+        if seen.contains(&s.name) || tag.contains("does=") || tag.contains("path=") || tag.matches('"').count() % 2 > 0 {
+            continue;
+        }
+        let own = |w: &str| s.name.split('-').any(|n| one(n) == w);
+        let also = |w: &str| s.also.split(' ').any(|a| one(a) == w);
+        let find = |fits: &dyn Fn(&str) -> bool| {
+            (1..=3).rev().find_map(|n| {
+                told.windows(n).enumerate().filter(|(_, w)| w.last().is_some_and(|w| fits(w))).find_map(|(i, w)| {
+                    let hues: Vec<String> = told[i.saturating_sub(2)..i + n].iter().filter(|w| hue(w)).cloned().collect();
+                    finest(&w.join(" "), &hues)
+                })
+            })
+        };
+        let Some(o) = find(&own).or_else(|| if told.iter().any(|w| own(w)) { None } else { find(&also) }).filter(|o| !film.contains(&format!("name=\"{}\"", o.name))) else { continue };
+        seen.push(s.name);
+        let at = value(tag, "id").map_or(format!("the {}", s.name), |id| format!("#{id}"));
+        let scale = value(tag, "scale").map_or(Some(1.0), |v| v.parse::<f32>().ok());
+        let same = s.nose == o.nose;
+        if let Some(k) = scale.filter(|_| o.here() && same) {
+            now = now.replacen(&format!("<thing {tag}>"), &swapped(tag, o, longest(s.name) * k), 1);
+            out.push(format!("{at} is a finished one as in a photo: {}, by {}, already on this computer. Its colours stay as they are ({}). The plain drawn one takes yours: name=\"{}\" without scale", o.title, o.author(), o.colors.replace(' ', ", "), s.name));
+        } else {
+            let turned = if same { "" } else if o.nose { ", nose to the right" } else { ", front to the camera" };
+            let how = if o.here() { "It is on this computer:".to_string() } else { format!("`postyframes fetch object {}`, then", o.name) };
+            let line = scale.map_or(o.sized(longest(s.name)), |k| swapped(tag, o, longest(s.name) * k));
+            out.push(format!("{at} is a plain drawn {}. A finished one looks as in a photo: {}{turned}. {how} {line} in place of {at}", s.name, o.title));
+        }
+    }
+    (now, out)
 }
 
 fn special(word: &str) -> Option<(&'static str, &'static Object)> {
@@ -438,8 +554,8 @@ fn nearer(brief: &str, film: &str) -> Vec<String> {
         let long = longest(own);
         let now = crate::things::value(tag, "id").map_or(format!("in place of the {own}"), |id| format!("in place of #{id}"));
         Some(match o.here() {
-            true => format!("The brief says \"{word}\", the draft has the drawn {own}. A real one by NVIDIA is on this computer: {} {now}", o.sized(long)),
-            false => format!("The brief says \"{word}\", the draft has the drawn {own}. There is a real one by NVIDIA: `postyframes fetch object {}`, then {} {now}", o.name, o.sized(long)),
+            true => format!("The brief says \"{word}\", the draft has the drawn {own}. A real one by {} is on this computer: {} {now}", o.author(), o.sized(long)),
+            false => format!("The brief says \"{word}\", the draft has the drawn {own}. There is a real one by {}: `postyframes fetch object {}`, then {} {now}", o.author(), o.name, o.sized(long)),
         })
     }).collect()
 }
@@ -454,23 +570,46 @@ pub fn ready(word: &str) -> Option<&'static Object> {
 
 pub fn counts() -> String {
     let n = |c| offered().filter(|o| o.from == c).count();
-    format!("{} more objects can be fetched, one at a time: {} real ones by NVIDIA, {} low-poly by Kenney, {} of them animated. Ask by words: `postyframes things 3d forklift`, `postyframes things 3d low-poly tree`.", offered().count(), n('n'), n('k'), offered().filter(|o| !o.clips.is_empty()).count())
+    format!("{} more objects can be fetched, one at a time: {} finished products as in a photo, {} real ones by NVIDIA, {} low-poly by Kenney, {} of them animated. Ask by words: `postyframes things 3d forklift`, `postyframes things 3d low-poly tree`.", offered().count(), offered().filter(|o| !o.files.is_empty()).count(), n('n'), n('k'), offered().filter(|o| !o.clips.is_empty()).count())
 }
 
 fn bring(o: &Object) -> Result<(PathBuf, usize), String> {
     let to = o.kept()?;
-    if to.is_file() {
+    let old = fs::read(&to).ok();
+    if old.as_deref().is_some_and(crate::model::full) {
         return Ok((to, 0));
     }
+    match brought(o, &to) {
+        Err(_) if old.is_some() => Ok((to, 0)),
+        done => done.map(|n| (to, n)),
+    }
+}
+
+fn brought(o: &Object, to: &Path) -> Result<usize, String> {
     let near = || find(&o.title).into_iter().filter(|n| n.name != o.name && n.real() == o.real()).max_by_key(|n| n.here()).map_or(String::new(), |n| format!(". Nearest to it: {}", n.name));
-    let raw = store()?.join("objects").join(format!("{}.raw", &o.sum[..16]));
-    piece(&raw, &o.url(), o.bytes, &o.sum).map_err(|why| if why.contains("404") || why.contains("is not the file") { format!("the source of \"{}\" is gone or changed ({why}){}", o.name, near()) } else { format!("\"{}\" could not be fetched ({why}). Run this where the network is open, for example during setup: `postyframes fetch object {}`. It fills {}; set PF_STORE to use another folder, then and now", o.name, o.name, to.parent().unwrap_or(&to).display()) })?;
-    let bytes = fs::read(&raw).map_err(|e| e.to_string())?;
+    let raw = |sum: &str| store().map(|s| s.join("objects").join(format!("{}.raw", &sum[..16])));
+    let get = |url: &str, bytes: u64, sum: &str| -> Result<Vec<u8>, String> {
+        let raw = raw(sum)?;
+        piece(&raw, url, bytes, sum)?;
+        fs::read(&raw).map_err(|e| e.to_string())
+    };
+    let whole = || -> Result<Vec<u8>, String> {
+        let Some((first, rest)) = o.files.split_first() else { return get(&o.url(), o.bytes, &o.sum) };
+        let main = get(first.url, first.bytes, first.sum)?;
+        if rest.is_empty() {
+            return Ok(main);
+        }
+        let parts = rest.iter().map(|p| Ok((p.at, get(p.url, p.bytes, p.sum)?))).collect::<Result<Vec<_>, String>>()?;
+        crate::light::gathered(&main, &parts)
+    };
+    let bytes = whole().map_err(|why| if why.contains("404") || why.contains("is not the file") { format!("the source of \"{}\" is gone or changed ({why}){}", o.name, near()) } else { format!("\"{}\" could not be fetched ({why}). Run this where the network is open, for example during setup: `postyframes fetch object {}`. It fills {}; set PF_STORE to use another folder, then and now", o.name, o.name, to.parent().unwrap_or(&to).display()) })?;
     let made = crate::light::make(&bytes, &crate::light::Wish { credit: &o.credit(), most: MOST, turn: o.turn.unwrap_or(0.0) }).map_err(|m| format!("\"{}\" can't be used: {m}", o.name))?;
     let part = to.with_extension(format!("part{}", std::process::id()));
-    fs::write(&part, &made.glb).and_then(|_| fs::rename(&part, &to)).map_err(|e| format!("can't write {}: {e}", to.display()))?;
-    let _ = fs::remove_file(&raw);
-    Ok((to, made.triangles))
+    fs::write(&part, &made.glb).and_then(|_| fs::rename(&part, to)).map_err(|e| format!("can't write {}: {e}", to.display()))?;
+    for sum in o.files.iter().map(|p| p.sum).chain([o.sum.as_str()]) {
+        let _ = fs::remove_file(raw(sum)?);
+    }
+    Ok(made.triangles)
 }
 
 pub fn fetch(asked: &[String], out: Option<&str>) -> Result<String, String> {
@@ -556,7 +695,7 @@ pub fn thing(name: &str, attrs: &str) -> Option<String> {
         }
     }
     if value(attrs, "path").is_some() {
-        kept = format!("data-front=\"{}\" {}", if o.turn.is_some() { "+z" } else { "?" }, kept.trim_start());
+        kept = format!("data-front=\"{}\" {}", if o.nose { "+x" } else if o.turn.is_some() { "+z" } else { "?" }, kept.trim_start());
     }
     Some(format!("<model src=\"object:{name}\" {}></model>", kept.trim().trim_end_matches('/')))
 }
@@ -587,7 +726,7 @@ pub fn owed(dir: &Path, src: &str) -> Vec<String> {
     for tag in src.split("<model ").skip(1) {
         let Some(s) = value(tag.split('>').next().unwrap_or(""), "src") else { continue };
         let line = match s.strip_prefix("object:").and_then(exact) {
-            Some(o) if o.real() => {
+            Some(o) if o.from == 'n' => {
                 if !nvidia.contains(&o.key) {
                     nvidia.push(o.key);
                 }
@@ -641,7 +780,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pf-measure-{}-{:?}", std::process::id(), std::thread::current().id()));
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         fs::write(dir.join("x.glb"), &made.glb).map_err(|e| e.to_string())?;
-        let loaded = crate::model::load(&dir, "x.glb", None, false, false);
+        let loaded = crate::model::load(&dir, "x.glb", None, false, false, false);
         let _ = fs::remove_dir_all(&dir);
         let (m, ..) = loaded?;
         let (lo, hi) = m.pos.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
@@ -720,8 +859,8 @@ mod tests {
     #[test]
     fn retired_objects_are_never_offered_and_still_known_by_name() {
         let gone: Vec<&Object> = SHELF.all.iter().filter(|o| !o.offered()).collect();
-        assert_eq!((gone.len(), offered().count()), (821, 6811));
-        assert!(counts().starts_with("6811 more objects") && counts().contains("2363 real ones by NVIDIA, 4448 low-poly by Kenney, 155 of them animated"), "{}", counts());
+        assert_eq!((gone.len(), offered().count()), (821, 6903));
+        assert!(counts().starts_with("6903 more objects") && counts().contains("92 finished products as in a photo, 2363 real ones by NVIDIA, 4448 low-poly by Kenney, 155 of them animated"), "{}", counts());
         assert!(LABELLED.iter().all(|n| gone.iter().any(|o| o.name == *n)));
         assert_eq!(picks("a bottle of ketchup").iter().map(|p| p.1.name).collect::<Vec<_>>(), ["ketchup-c01"]);
         for (i, o) in gone.iter().enumerate() {
@@ -770,6 +909,26 @@ mod tests {
             assert!(exact(n.1).is_some_and(|o| o.offered()) || crate::things::solids().iter().any(|s| s.name == n.1), "{}", n.1);
         }
         assert!(other("horse", "chess-knight") && !other("chess horse", "chess-knight") && !other("knight", "chess-knight"));
+    }
+
+    #[test]
+    fn finished_products_have_a_source_a_credit_and_a_name_of_their_own() {
+        let all: Vec<&Object> = SHELF.all.iter().filter(|o| !o.files.is_empty()).collect();
+        assert_eq!((all.len(), FINISHED.lines().count()), (92, 92));
+        let hosts = ["https://dl.polyhaven.org/", "https://amazon-berkeley-objects.s3.us-east-1.amazonaws.com/", "https://raw.githubusercontent.com/KhronosGroup/", "https://huggingface.co/datasets/allenai/objaverse/resolve/"];
+        for o in &all {
+            assert!(SHELF.all.iter().filter(|x| x.name == o.name).count() == 1 && crate::things::solids().iter().all(|s| s.name != o.name), "{}", o.name);
+            assert!(o.credit().contains("CC0 1.0") || o.credit().contains("CC BY 4.0") && o.credit().contains("changed"), "{}", o.name);
+            assert!(o.files.iter().all(|f| hosts.iter().any(|h| f.url.starts_with(h)) && f.sum.len() == 64 && f.bytes > 0) && o.files.iter().map(|f| f.bytes).sum::<u64>() == o.bytes, "{}", o.name);
+            assert!(o.files.iter().skip(1).all(|f| !f.at.is_empty() && !f.at.contains("..")) && o.long() > 0.04 && o.long() < 6.0 && o.turn.is_some(), "{}", o.name);
+            assert_eq!(find(&o.name.replace('-', " "))[0].name, o.name);
+        }
+        assert_eq!(finest("Running shoes", &[]).unwrap().name, "sneaker-blue");
+        let (film, said) = polished("A sneaker lands on the floor", r##"<thing name="sneaker" id="shoe" pos="0 0 0"/>"##.into(), &|w| ["green", "orange"].contains(&w));
+        assert!(film.contains("name=\"sneaker\"") && said.len() == 1 && said[0].contains("fetch object sneaker-blue") && said[0].contains("in place of #shoe"), "{said:?}");
+        assert!(polished("Coffee runs into a cup", r##"<thing name="cup" id="cup" pos="0 0 0"/>"##.into(), &|w| ["green", "orange"].contains(&w)).1.is_empty());
+        let chair = |brief: &str| polished(brief, r##"<thing name="armchair" id="armchair" pos="0 0 0"/>"##.into(), &|w| ["green", "orange"].contains(&w)).1.join(" ");
+        assert!(chair("A green armchair").contains("armchair-green-velvet") && chair("An armchair").contains("armchair-navy") && chair("An orange armchair").is_empty());
     }
 
     #[test]

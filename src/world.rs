@@ -2209,7 +2209,7 @@ pub struct World {
     shots: Vec<Shot>,
     props: Vec<Prop>,
     floor: Option<f32>,
-    filmed: bool,
+    pub filmed: bool,
     faithful: bool,
     camera: Vec<Num>,
     look: Vec<Num>,
@@ -3772,7 +3772,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     Some("none") => true,
                     Some(v) => return Err(format!("{place} fit=\"{v}\": a model takes fit=\"none\", which keeps the size and the origin of its file. Without fit it is 1 unit large and stands on y 0; scale=\"2\" makes it larger")),
                 };
-                let (m, r, big) = crate::model::load(dir, src, g("play").or(g("data-rest")), own, g("does").is_some()).map_err(|m| format!("{place} {m}"))?;
+                let (m, r, big) = crate::model::load(dir, src, g("play").or(g("data-rest")), own, g("does").is_some(), filmed || a("data-raw-world").is_some()).map_err(|m| format!("{place} {m}"))?;
                 if own {
                     owns.push((things.len(), big));
                 }

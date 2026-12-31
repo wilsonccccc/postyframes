@@ -410,7 +410,7 @@ impl Main {
 
     fn offer(&self) -> String {
         let Some(o) = crate::objects::closer(&self.word) else { return String::new() };
-        format!(" A closer one is free, a real one by NVIDIA: `postyframes fetch object {}`, then {} in its place", o.name, o.sized(self.long()))
+        format!(" A closer one is free, a real one by {}: `postyframes fetch object {}`, then {} in its place", o.author(), o.name, o.sized(self.long()))
     }
 
     pub fn speaker(self, seen: &str) -> (Main, String) {
@@ -527,7 +527,7 @@ impl Main {
         if let Some((o, _)) = now.own {
             let paint = if o.colors.is_empty() || o.colors == "none" { String::new() } else { format!(" Its own colours: {}.", o.colors.replace(' ', " and ")) };
             let whole = if o.whole() { " It is one piece: nothing in it opens or turns by itself." } else { "" };
-            return (film, opened(&said, &format!("#{} is {}, a real {} by NVIDIA that is already on this computer. The library itself has none.{paint}{whole}", now.id, o.name, now.word)));
+            return (film, opened(&said, &format!("#{} is {}, a real {} by {} that is already on this computer.{paint}{whole}", now.id, o.name, now.word, o.author())));
         }
         let more = if flat { String::new() } else { now.offer() };
         let Some((line, note)) = now.told(&more) else { return (film, said) };

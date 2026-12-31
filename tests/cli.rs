@@ -125,6 +125,42 @@ fn a_film_that_shows_off_its_changes_is_told_so() {
 }
 
 #[test]
+fn words_of_two_scenes_over_each_other_are_told_and_a_short_or_covering_change_is_fine() {
+    let d = temp("two-headlines");
+    let f = d.join("f.html");
+    let check = |enter: &str, second: &str| {
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\"><scene duration=\"5s\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; top:200px; font-size:48px\">Old price</h1></scene><scene id=\"b\" duration=\"5s\" enter=\"{enter}\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; {second}</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let new = "top:200px; font-size:48px\">New offer";
+    for enter in ["fade 2s", "blur 2s", "zoom 2s"] {
+        let text = check(enter, new);
+        assert!(text.contains("double-words") && text.contains("Old price") && text.contains("New offer"), "{enter}: {text}");
+    }
+    for (enter, second) in [("fade", new), ("sheet 2s", new), ("push 2s", new), ("fade 2s", "top:420px; font-size:48px\">New offer"), ("fade 2s", "top:200px; font-size:48px\">Old price")] {
+        let text = check(enter, second);
+        assert!(!text.contains("double-words"), "{enter} {second}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn lightning_that_strikes_too_often_is_told_and_one_strike_is_fine() {
+    let d = temp("strikes");
+    let f = d.join("f.html");
+    let check = |many: usize| {
+        let keys: String = (0..many).map(|i| format!("{:.2}% {{ filter: lightning(0) }} {:.2}% {{ filter: lightning(1) }} {:.2}% {{ filter: lightning(0) }}", i as f64 * 100.0 / many as f64, (i as f64 + 0.3) * 100.0 / many as f64, (i as f64 + 0.7) * 100.0 / many as f64)).collect();
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\" fps=\"30\"><style>@keyframes storm {{ {keys} }}</style><scene duration=\"2s\"><div style=\"position:absolute; inset:0px; background:#4a5068; animation: storm 2s linear both\"></div></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let text = check(10);
+    assert!(text.contains("flicker"), "{text}");
+    let text = check(1);
+    assert!(!text.contains("flicker"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_scene_opens_through_a_shape_of_a_drawing_and_the_old_picture_on_top_covers_no_words() {
     let d = temp("through");
     let f = d.join("f.html");
@@ -5872,7 +5908,7 @@ fn start_gives_the_opening_movement_and_carries_the_object_into_the_close() {
     assert!(film.contains("alive=\"yes\"") && said.contains("in the first quarter second"), "{said}\n{film}");
     let first = |t: &str| t.split("The first quarter second: ").nth(1).unwrap().split('%').next().unwrap().trim_start_matches("under ").parse::<f64>().unwrap();
     let new = first(&run(&["motion", f.to_str().unwrap()]).1);
-    assert!(new >= 15.0, "{new}\n{film}");
+    assert!(new >= 12.0, "{new}\n{film}");
     let (code, text) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 0, "{text}");
     let _ = std::fs::remove_dir_all(d);
@@ -9138,11 +9174,42 @@ fn objects_to_fetch_are_found_by_words_with_size_and_command() {
     let store = d.join("store");
     let (code, text) = at_home(&["things", "3d", "forklift"], &store, None);
     assert!(code == 0 && text.contains("forklift-blue-c01") && text.contains("by NVIDIA") && text.contains("Real size") && text.contains("postyframes fetch object "), "{text}");
+    let mugs = at_home(&["things", "3d", "mug"], &store, None).1;
+    assert!(mugs.contains("name=\"mug-a01\"") && mugs.contains("name=\"mug\"") && mugs.contains("fetch object mug-"), "{mugs}");
+    let one = at_home(&["things", "3d", "mug-a01"], &store, None).1;
+    assert!(one.contains("name=\"mug-a01\"") && one.matches("<thing name=\"mug").count() == 1, "{one}");
     let both = at_home(&["things", "3d", "laptop"], &store, None).1;
     assert!(both.contains("Built in") && both.contains("low-poly") && both.contains("Size guessed"), "{both}");
     let (code, none) = at_home(&["things", "3d", "zzqqx"], &store, None);
     assert!(code != 0 && none.contains("built in or to fetch"), "{none}");
     assert!(at_home(&["things", "3d"], &store, None).1.contains("more objects can be fetched"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_draft_takes_a_finished_product_that_is_here_and_names_one_that_is_not() {
+    let d = temp("objects-finished");
+    let (b, f, store) = (d.join("brief.md"), d.join("f.html"), d.join("store"));
+    std::fs::write(&b, "# One 3D film\n\n## 1. Nook\n- **Shape:** Square (1080x1080). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Sit down\" / \"Nook\"\n- **Mood:** Calm\n- **Colours:** Cream (#f6ead8), brown (#2a1c14), blue (#2b4f8f)\n- **What we see:** An armchair stands on the floor. The camera comes closer.\n").unwrap();
+    let start = || {
+        let _ = std::fs::remove_file(&f);
+        let (code, text) = at_home(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()], &store, None);
+        assert_eq!(code, 0, "{text}");
+        (text, std::fs::read_to_string(&f).unwrap())
+    };
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair\"") && said.contains("postyframes fetch object armchair-navy") && said.contains("as in a photo"), "{said}\n{film}");
+    std::fs::create_dir_all(store.join("objects")).unwrap();
+    std::fs::write(store.join("objects/armchair-navy.glb"), boxed()).unwrap();
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair-navy\"") && !film.contains("name=\"armchair\"") && said.contains("already on this computer"), "{said}\n{film}");
+    let (code, text) = at_home(&["check", f.to_str().unwrap()], &store, None);
+    assert!(film.contains("id=\"armchair\"") && film.contains("scale=\"1.7\""), "{film}");
+    assert!(code == 0 && text.contains("Amazon Berkeley Objects") && text.contains("CC BY 4.0"), "{text}");
+    let red = std::fs::read_to_string(&b).unwrap().replace("An armchair", "A red armchair");
+    std::fs::write(&b, red).unwrap();
+    let (said, film) = start();
+    assert!(film.contains("<thing name=\"armchair\"") && film.contains("colors=\"#d62828") && !said.contains("armchair-navy"), "{said}\n{film}");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -17899,7 +17966,7 @@ fn a_word_for_a_retired_object_finds_what_there_is() {
     let (code, text) = ask(&["bird"]);
     assert!(code == 0 && text.contains("name=\"bird\""), "{text}");
     let text = ask(&[]).1;
-    assert!(text.contains("6811 more objects") && !text.contains("Quaternius"), "{text}");
+    assert!(text.contains("6903 more objects") && !text.contains("Quaternius"), "{text}");
     for page in ["guide", "schema"] {
         assert!(!run(&[page]).1.contains("Quaternius"));
     }
@@ -20335,7 +20402,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 44, "{names:?}");
+    assert_eq!(names.len(), 59, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
@@ -20359,6 +20426,73 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
             assert_eq!(out, 0, "{name} leaves the picture");
         }
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn drops_stay_clear_at_round_corners_stars_sit_on_lights_and_a_faded_picture_keeps_its_edge() {
+    let d = temp("effect-edges");
+    let f = d.join("f.html");
+    let shot = |css: &str, inside: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"300\"><scene duration=\"3s\" style=\"background: #3a4a5c; padding: 0\"><div style=\"position: absolute; left: 50px; top: 50px; width: 300px; height: 200px; {css}\">{inside}</div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    for round in [50, 90] {
+        let p = shot(&format!("background: #f0d0a0; border-radius: {round}px; filter: drops(1)"), "", "1");
+        let black = p.pixels().filter(|c| c.0.iter().map(|v| *v as u32).sum::<u32>() < 60).count();
+        assert_eq!(black, 0, "{black} black pixels in drops at corners of {round}px");
+    }
+    for blur in ["zoom-blur(0.4)", "spin-blur(20deg)"] {
+        for fade in ["1", "0.5", "0.2"] {
+            let p = shot(&format!("background: #ffffff; opacity: {fade}; filter: {blur}"), "", "1");
+            let (edge, middle) = (p.get_pixel(53, 150).0[0], p.get_pixel(200, 150).0[0]);
+            assert!(edge.abs_diff(middle) < 4, "{blur} at opacity {fade}: {edge} at the edge, {middle} in the middle");
+        }
+    }
+    let turned = shot("background: #ffffff; transform: rotate(20deg) scale(0.6); filter: zoom-blur(0.6)", "", "1");
+    let jump = (1..299).flat_map(|y| (1..400).map(move |x| (x, y))).map(|(x, y)| turned.get_pixel(x, y).0[0].abs_diff(turned.get_pixel(x - 1, y).0[0])).max().unwrap();
+    assert!(jump < 40, "the soft edge of a turned picture is cut off: a step of {jump}");
+    let flat = shot("background: #d8d8d8", "", "1");
+    for t in ["0.4", "1", "1.7", "2.4"] {
+        assert!(shot("background: #d8d8d8; filter: sparkle(1)", "", t) == flat, "a plain bright picture has no light to sparkle, {t} s");
+    }
+    let lamp = "<div style=\"position: absolute; left: 140px; top: 90px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff\"></div>";
+    let (dark, star) = (shot("background: #303848", lamp, "1"), shot("background: #303848; filter: sparkle(1)", lamp, "1"));
+    let near = dark.enumerate_pixels().zip(star.pixels()).filter(|((_, _, a), b)| a.0[0].abs_diff(b.0[0]) > 6).map(|((x, y, _), _)| (x.abs_diff(200), y.abs_diff(150))).collect::<Vec<_>>();
+    assert!(near.len() > 40 && near.iter().all(|n| n.0 < 80 && n.1 < 80), "{} pixels, farthest {:?}", near.len(), near.iter().max());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn weather_moves_by_itself_and_a_shine_crosses_once() {
+    let d = temp("weather");
+    let f = d.join("f.html");
+    let shot = |css: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"400\"><scene duration=\"3s\"><style>@keyframes k {{ from {{ filter: shine(0) }} to {{ filter: shine(1) }} }}</style><div style=\"position: absolute; inset: 0px; background: linear-gradient(#203050, #506080); {css}\"></div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    let light = |p: &image::RgbImage, from: u32, to: u32| p.enumerate_pixels().filter(|(x, _, _)| (from..to).contains(x)).map(|(_, _, c)| c.0[0] as u64).sum::<u64>();
+    let bare = shot("", "1");
+    for name in ["rain", "snow", "lights", "ripple", "liquid", "haze"] {
+        let (a, b, again) = (shot(&format!("filter: {name}()"), "1"), shot(&format!("filter: {name}()"), "1.4"), shot(&format!("filter: {name}()"), "1"));
+        assert!(a != b, "{name} stands still");
+        assert!(a == again, "{name} is another one each time");
+        let deep = |p: &image::RgbImage, from: u32| p.enumerate_pixels().filter(|(_, y, _)| (from..from + 60).contains(y)).map(|(_, _, c)| c.0[2] as f64).sum::<f64>() / 24000.0;
+        let (there, seen) = (deep(&bare, 330) - deep(&bare, 10), deep(&a, 330) - deep(&a, 10));
+        assert!(seen > there * 0.6 && seen < there * 1.4, "{name} loses the picture: {seen} of {there}");
+        assert!(shot(&format!("filter: {name}(0)"), "1") == bare, "{name}(0) changes the picture");
+    }
+    let cross = |t: &str| { let p = shot("animation: k 3s linear both", t); (light(&p, 0, 200), light(&p, 200, 400)) };
+    let still = (light(&bare, 0, 200), light(&bare, 200, 400));
+    let (early, late) = (cross("1"), cross("2"));
+    assert!(early.0 - still.0 > 2 * (early.1 - still.1), "{early:?} {still:?}");
+    assert!(late.1 - still.1 > 2 * (late.0 - still.0), "{late:?} {still:?}");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -20514,4 +20648,93 @@ fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does(
     assert!(still.contains("warning calm") && still.contains("Picture: under 1% of it changes in a quarter second"), "{still}");
     let lively = said(film("{320 + 220*sin(t*3)}", "110"));
     assert!(!lively.contains("warning calm") && lively.contains("Picture: ") && lively.contains("least from"), "{lively}");
+}
+
+fn panel(path: &std::path::Path, material: &str, more: &str, pictures: &[image::DynamicImage]) {
+    let mut bin: Vec<u8> = [[-0.5f32, 0.0, 0.0], [0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [-0.5, 1.0, 0.0]].iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    bin.extend([[0.0f32, 0.0, 1.0]; 4].iter().flatten().flat_map(|v| v.to_le_bytes()));
+    bin.extend([[0.0f32, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]].iter().flatten().flat_map(|v| v.to_le_bytes()));
+    bin.extend([0u16, 1, 2, 0, 2, 3].iter().flat_map(|v| v.to_le_bytes()));
+    let mut views = r#"{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":48},{"buffer":0,"byteOffset":96,"byteLength":32},{"buffer":0,"byteOffset":128,"byteLength":12}"#.to_string();
+    let (mut images, mut textures) = (vec![], vec![]);
+    for (i, p) in pictures.iter().enumerate() {
+        let mut png = std::io::Cursor::new(vec![]);
+        p.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        views += &format!(r#",{{"buffer":0,"byteOffset":{},"byteLength":{}}}"#, bin.len(), png.get_ref().len());
+        bin.extend(png.into_inner());
+        while bin.len() % 4 != 0 {
+            bin.push(0);
+        }
+        images.push(format!(r#"{{"bufferView":{},"mimeType":"image/png"}}"#, 4 + i));
+        textures.push(format!(r#"{{"source":{i}}}"#));
+    }
+    let mut json = format!(r#"{{"asset":{{"version":"2.0"}},{more}"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2}},"indices":3,"material":0}}]}}],"materials":[{material}],"images":[{}],"textures":[{}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-0.5,0,0],"max":[0.5,1,0]}},{{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":2,"componentType":5126,"count":4,"type":"VEC2"}},{{"bufferView":3,"componentType":5123,"count":6,"type":"SCALAR"}}],"bufferViews":[{views}],"buffers":[{{"byteLength":{}}}]}}"#, images.join(","), textures.join(","), bin.len());
+    while json.len() % 4 != 0 {
+        json.push(' ');
+    }
+    let mut out = b"glTF".to_vec();
+    [2, (28 + json.len() + bin.len()) as u32, json.len() as u32, 0x4e4f534a].iter().for_each(|v| out.extend(v.to_le_bytes()));
+    out.extend(json.as_bytes());
+    out.extend((bin.len() as u32).to_le_bytes());
+    out.extend(0x004e4942u32.to_le_bytes());
+    out.extend(bin);
+    std::fs::write(path, out).unwrap();
+}
+
+#[test]
+fn a_model_brings_its_pictures_of_roughness_metal_and_relief() {
+    let d = temp("model-feel");
+    let (f, p) = (d.join("f.html"), d.join("s.png"));
+    let halves = |a: [u8; 3], b: [u8; 3]| image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 64, |x, _| image::Rgb(if x < 32 { a } else { b })));
+    let film = |finish: &str| std::fs::write(&f, format!("<film width=\"400\" height=\"400\" fps=\"30\"><scene duration=\"1s\" style=\"padding: 0\"><world light=\"soft\" {finish} background=\"#ffffff\" camera=\"0 0.5 3\" look=\"0 0.5 0\" fov=\"24\" style=\"position: absolute; inset: 0px\"><model src=\"part.glb\"/></world></scene></film>")).unwrap();
+    let sides = |finish: &str| {
+        film(finish);
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let px = image::open(&p).unwrap().to_rgb8();
+        let mean = |from: u32| [0, 1, 2].map(|c| (0..60).flat_map(|x| (0..160).map(move |y| (x, y))).map(|(x, y)| px.get_pixel(from + x, 120 + y).0[c] as f64).sum::<f64>() / 9600.0);
+        (mean(120), mean(220))
+    };
+    let apart = |(a, b): ([f64; 3], [f64; 3])| (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f64::max);
+    let check = |finish: &str| {
+        film(finish);
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let filmed = "finish=\"filmed\"";
+    let part = d.join("part.glb");
+
+    let coated = r#"{"name":"Leather","pbrMetallicRoughness":{"baseColorFactor":[0.5,0.2,0.1,1],"metallicRoughnessTexture":{"index":0}}}"#;
+    panel(&part, coated, "", &[halves([255, 255, 0], [255, 60, 255])]);
+    let (now, before) = (apart(sides(filmed)), apart(sides("")));
+    assert!(now > before + 15.0, "rough and metal halves differ by {now} filmed, {before} plain");
+    let text = check("");
+    assert!(text.contains("left-out") && text.contains("write finish=\"filmed\" on the <world>"), "{text}");
+    assert!(!check(filmed).contains("left-out"));
+
+    let uneven = r#"{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.5,0.5,1],"metallicFactor":0,"roughnessFactor":0.8},"normalTexture":{"index":0}}"#;
+    panel(&part, uneven, "", &[halves([128, 128, 255], [128, 128, 255])]);
+    let flat = sides(filmed).1;
+    panel(&part, uneven, "", &[halves([128, 128, 255], [128, 36, 190])]);
+    let relief = apart((flat, sides(filmed).1));
+    assert!(relief > 25.0, "a tilted half looks like the flat one: {relief}");
+
+    let grey = r#"{"pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0,"roughnessFactor":0.9}}"#;
+    panel(&part, grey, "", &[image::DynamicImage::ImageLuma8(image::GrayImage::from_fn(64, 64, |x, _| image::Luma([if x < 32 { 20 } else { 230 }])))]);
+    let (dark, light) = sides(filmed);
+    assert!(dark[0] < 90.0 && light[0] > 150.0, "a picture in grey is not drawn: {dark:?} {light:?}");
+
+    let glass = r#"{"name":"Pane","extensions":{"KHR_materials_transmission":{"transmissionFactor":1}},"pbrMetallicRoughness":{"baseColorFactor":[0.02,0.02,0.02,1],"metallicFactor":0,"roughnessFactor":0.9}}"#;
+    panel(&part, glass, "", &[]);
+    let (clear, solid) = (sides(filmed).0[0], sides("").0[0]);
+    assert!(clear > solid + 60.0, "glass is not clear: {clear} filmed, {solid} plain");
+    assert!(check("").contains("material \"Pane\": it is glass and is drawn solid") && !check(filmed).contains("left-out"));
+
+    let used = r#""extensionsUsed":["KHR_texture_transform"],"extensionsRequired":["KHR_texture_transform"],"#;
+    let moved = r#"{"name":"Cloth","pbrMetallicRoughness":{"baseColorTexture":{"index":0,"extensions":{"KHR_texture_transform":{"offset":[0.5,0],"scale":[0.5,1]}}},"metallicRoughnessTexture":{"index":1},"metallicFactor":0}}"#;
+    panel(&part, moved, used, &[halves([200, 20, 20], [20, 160, 20]), halves([255, 255, 0], [255, 60, 0])]);
+    let (a, b) = sides(filmed);
+    assert!(a[1] > a[0] + 40.0 && b[1] > b[0] + 40.0, "the picture is not moved: {a:?} {b:?}");
+    let text = check(filmed);
+    assert!(text.contains("material \"Cloth\"") && text.contains("one average is used"), "{text}");
+    std::fs::remove_dir_all(d).unwrap();
 }

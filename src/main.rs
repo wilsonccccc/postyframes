@@ -1363,6 +1363,7 @@ struct Drafted {
     lively: String,
     more: String,
     wishes: usize,
+    told: Vec<String>,
 }
 
 fn bounded<T: Send + 'static>(work: u64, job: impl FnOnce() -> T + Send + 'static) -> Option<T> {
@@ -1393,6 +1394,7 @@ fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, Strin
 fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<Drafted, String> {
     let (film, said, plot) = brief::start(text, pick, flat)?;
     let part = brief::section(text, pick)?;
+    let (film, told) = if film.contains("<world") { objects::polished(&part, film, &|w| asked::HUES.iter().any(|h| h.0 == w)) } else { (film, vec![]) };
     cause::keep(true);
     world::trying(true);
     let mut done = vec![];
@@ -1412,7 +1414,7 @@ fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<D
     let lively = laid + &lively + &faint;
     world::trying(false);
     cause::keep(false);
-    Ok(Drafted { film, said, lively, more, wishes })
+    Ok(Drafted { film, said, lively, more, wishes, told })
 }
 
 fn run() -> Result<bool, String> {
@@ -1784,11 +1786,15 @@ fn run() -> Result<bool, String> {
         let mut solid = false;
         let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
         for (pick, out) in jobs {
-            let Drafted { film, mut said, lively, more, wishes } = drafted(&text, pick, Path::new(&out))?;
+            let Drafted { film, mut said, lively, more, wishes, told } = drafted(&text, pick, Path::new(&out))?;
             solid |= film.contains("<world");
             if solid {
-                for n in objects::named(&brief::section(&text, pick)?, &film).iter().rev().filter(|n| n.split('`').nth(1).is_none_or(|c| !said.contains(c))).cloned().collect::<Vec<_>>() {
+                let fetched = |n: &str| n.split("<thing name=\"").nth(1).and_then(|r| r.split('"').next()).is_some_and(|k| told.iter().any(|t| t.contains(&format!("name=\"{k}\""))));
+                for n in objects::named(&brief::section(&text, pick)?, &film).iter().rev().filter(|n| !fetched(n) && n.split('`').nth(1).is_none_or(|c| !said.contains(c))).cloned().collect::<Vec<_>>() {
                     said = meant::opened(&said, &n);
+                }
+                for n in told.iter().rev() {
+                    said = meant::opened(&said, n);
                 }
             }
             let offer = if a.tune && music::quiet(&film) {

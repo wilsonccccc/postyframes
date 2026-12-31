@@ -1,6 +1,6 @@
 # Roadmap
 
-Last change: 30 December 2026. What is finished stands in [the roadmap to 1.0 and 1.1](ROADMAP-1.0.md).
+Last change: 31 December 2026. What is finished stands in [the roadmap to 1.0 and 1.1](ROADMAP-1.0.md).
 
 Tasks in order, without dates. When one is finished, the next one starts at once. A version comes out when its block is done.
 
@@ -46,7 +46,7 @@ First what the judges marked down in our own films.
 | | Task | Done when |
 |---|---|---|
 | 🙋 | 3D faster than both others | The race on a quiet Mac |
-| 🙋 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real |
+| 🔨 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real. 92 finished products are in, with shoes, headphones, chairs and plants. Cup, bottle, car and phone are still missing |
 | 🔨 | Materials that look real: leather, fabric, brushed metal, wood, skin, rubber, liquid in glass | Side by side with photos |
 | ✅ | Light like in a studio: ready light sets for product, food, night, beauty | A draft picks one that fits |
 | ✅ | No floating or cut-off sets: ground, shadow and background behind every camera path | Named by `check` |
@@ -60,15 +60,15 @@ First what the judges marked down in our own films.
 |---|---|---|
 | 🔨 | Better cut-outs: dark scenes, flying hair, walking people, groups, no person seen where none is ([#111](https://github.com/xhusnain/postyframes/issues/111)) | Next Stepout version passes a fixed set of clips |
 | 🙋 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
-| ✅ | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
+| 🔨 | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
 | ✅ | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
-| 🔨 | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
+| ✅ | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
 | 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
 | ✅ | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
 | ✅ | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
 | 🙋 | A drawn or 3D face moves its mouth to a voice | One flat and one 3D figure |
 
-**Effects, part 2.** 40 more: page turn, shatter, tear, lightning, rain and snow over a picture, ripple, bend, zoom blur, liquid, and 20 new transitions.
+**Effects, part 2.** ✅ 35 more. 20 transitions, see `postyframes guide changes`: page turn, shatter, tear, liquid, burn and more. 15 effects: rain, snow, water rings, liquid, hot air, reeded glass, bend, drifting lights, a bar of light, zoom and spin blur, light rays, sparkle, drops on glass, lightning. `check` tells when words of two scenes lie over each other, and when a film flashes too often.
 
 ## 5. Version 1.5, "for everyone, everywhere"
 

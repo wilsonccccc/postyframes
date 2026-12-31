@@ -303,15 +303,75 @@ pub fn credit(glb: &[u8]) -> Option<String> {
     (doc["asset"]["generator"] == MAKER).then(|| doc["asset"]["copyright"].as_str().map(str::to_string)).flatten()
 }
 
+pub fn full(glb: &[u8]) -> bool {
+    text_of(glb).is_some_and(|t| t["asset"]["extras"]["pictures"] == "all")
+}
+
 type Raw = Option<Arc<Vec<[u8; 3]>>>;
 
-fn raw(img: &gltf::image::Data) -> Raw {
-    let step = match img.format {
-        gltf::image::Format::R8G8B8 => 3,
-        gltf::image::Format::R8G8B8A8 => 4,
+fn dots(img: &gltf::image::Data) -> Option<(Vec<[u8; 3]>, Option<Vec<u8>>)> {
+    use gltf::image::Format::*;
+    let (parts, wide) = match img.format {
+        R8 => (1, 1),
+        R8G8 => (2, 1),
+        R8G8B8 => (3, 1),
+        R8G8B8A8 => (4, 1),
+        R16 => (1, 2),
+        R16G16 => (2, 2),
+        R16G16B16 => (3, 2),
+        R16G16B16A16 => (4, 2),
         _ => return None,
     };
-    Some(Arc::new(crate::world::levels(img.width, img.height, img.pixels.chunks_exact(step).map(|c| [c[0], c[1], c[2]]).collect())))
+    let high = if wide == 2 && cfg!(target_endian = "little") { 1 } else { 0 };
+    let each = || img.pixels.chunks_exact(parts * wide);
+    let color = each().map(|c| [0, 1, 2].map(|i| c[if parts < 3 { 0 } else { i } * wide + high])).collect();
+    Some((color, (parts % 2 == 0).then(|| each().map(|c| c[(parts - 1) * wide + high]).collect())))
+}
+
+fn raw(img: &gltf::image::Data) -> Raw {
+    Some(Arc::new(crate::world::levels(img.width, img.height, dots(img)?.0)))
+}
+
+fn text_of(bytes: &[u8]) -> Option<serde_json::Value> {
+    if !bytes.starts_with(b"glTF") {
+        return serde_json::from_slice(bytes).ok();
+    }
+    let n = u32::from_le_bytes(bytes.get(12..16)?.try_into().ok()?) as usize;
+    serde_json::from_slice(bytes.get(20..20 + n)?).ok()
+}
+
+pub fn left(dir: &Path, src: &str, filmed: bool) -> Vec<String> {
+    let bytes = match src.strip_prefix("object:") {
+        Some(name) => crate::objects::read(dir, name).ok().map(|b| b.to_vec()),
+        None => crate::film::fetch(dir, src).ok().map(|b| b.to_vec()),
+    };
+    let Some(text) = bytes.as_deref().and_then(text_of) else { return vec![] };
+    let all = text["materials"].as_array().cloned().unwrap_or_default();
+    let felt = |m: &serde_json::Value| m["pbrMetallicRoughness"]["metallicRoughnessTexture"].clone();
+    let named = |m: &serde_json::Value, i: usize| m["name"].as_str().filter(|n| !n.is_empty()).map_or(format!("material {}", i + 1), |n| format!("material \"{n}\""));
+    let mut out = vec![];
+    if !filmed && all.iter().any(|m| felt(m).is_object() || m["normalTexture"].is_object()) {
+        out.push(format!("{src} brings pictures of how rough, metallic and uneven its surface is, and this world does not use them: write finish=\"filmed\" on the <world>, then it looks as its maker meant it"));
+    }
+    for (i, m) in all.iter().enumerate() {
+        let lead = crate::light::lead(m);
+        let other = |t: &serde_json::Value| filmed && t.is_object() && Some(crate::light::shift(t)) != lead;
+        let mut lost = vec![];
+        if other(&felt(m)) {
+            lost.push("its picture of roughness and metal lies otherwise than its colours, so one average is used");
+        }
+        if other(&m["normalTexture"]) {
+            lost.push("its picture of the relief lies otherwise than its colours, so the surface is smooth");
+        }
+        if m["emissiveTexture"].is_object() && m["emissiveFactor"].as_array().is_some_and(|v| v.iter().any(|x| x.as_f64().unwrap_or(0.0) > 0.0)) {
+            lost.push("its picture of what glows is not drawn; a <light> at that place helps");
+        }
+        if !filmed && m["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().unwrap_or(0.0) > 0.3 && m["alphaMode"] != "BLEND" {
+            lost.push("it is glass and is drawn solid; finish=\"filmed\" on the <world> makes it clear");
+        }
+        out.extend(lost.into_iter().map(|l| format!("{src}, {}: {l}", named(m, i))));
+    }
+    out
 }
 
 fn texture(img: &gltf::image::Data, kept: &mut Raw, tint: [f32; 4], holes: bool) -> Option<Arc<Tex>> {
@@ -319,22 +379,28 @@ fn texture(img: &gltf::image::Data, kept: &mut Raw, tint: [f32; 4], holes: bool)
         *kept = raw(img);
     }
     let px = Ink::small(kept.clone()?, [tint[0], tint[1], tint[2]]);
-    let a = (holes && img.format == gltf::image::Format::R8G8B8A8).then(|| img.pixels.chunks_exact(4).map(|c| c[3]).collect());
+    let a = if holes { dots(img)?.1 } else { None };
     Some(Arc::new(Tex { w: img.width, h: img.height, px, a }))
 }
 
-pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool) -> Result<(Mesh, Option<Rig>, f32), String> {
+pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, rich: bool) -> Result<(Mesh, Option<Rig>, f32), String> {
     let read = |e: gltf::Error| format!("the model \"{src}\" can't be read: {e}");
+    let text;
     let (doc, buffers, images) = if src.to_ascii_lowercase().ends_with(".gltf") && !cfg!(target_arch = "wasm32") {
         crate::film::took(src.to_string());
-        gltf::import(crate::film::inside(dir, src)?).map_err(read)?
+        let path = crate::film::inside(dir, src)?;
+        text = std::fs::read(&path).ok().and_then(|b| text_of(&b));
+        gltf::import(path).map_err(read)?
     } else {
         let bytes = match src.strip_prefix("object:") {
             Some(name) => crate::objects::read(dir, name)?,
             None => crate::film::fetch(dir, src)?,
         };
+        text = text_of(&bytes);
         gltf::import_slice(bytes).map_err(read)?
     };
+    let text = text.unwrap_or_default();
+    let said = |m: &gltf::Material| m.index().map_or(&serde_json::Value::Null, |i| &text["materials"][i]);
     let ours = doc.as_json().asset.generator.as_deref() == Some(MAKER);
     let mut kept: Vec<Raw> = vec![None; images.len()];
     let mut mats: Vec<Mat> = doc
@@ -343,13 +409,46 @@ pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool) -
             let p = m.pbr_metallic_roughness();
             let f = p.base_color_factor();
             let tint = if ours { f } else { [lin(f[0]), lin(f[1]), lin(f[2]), f[3]] };
+            let said = said(&m);
+            let dense = || p.metallic_factor() * p.metallic_roughness_texture().and_then(|t| dots(images.get(t.texture().source().index())?)).map_or(1.0, |d| d.0.iter().map(|c| c[2] as f32).sum::<f32>() / (d.0.len().max(1) as f32 * 255.0));
+            let pane = rich && crate::light::pane(said) && p.base_color_texture().is_none_or(|t| images.get(t.texture().source().index()).and_then(dots).is_none_or(|d| d.1.is_none_or(|a| a.iter().all(|v| *v > 247))));
+            let through = said["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().filter(|v| rich && *v > 0.3 && m.alpha_mode() != gltf::material::AlphaMode::Blend && dense() < 0.5).or(pane.then_some(1.0));
+            let tint = if pane { [1.0; 4] } else { tint };
             let (cut, blend) = match m.alpha_mode() {
+                _ if through.is_some() => (None, true),
                 gltf::material::AlphaMode::Mask => (Some(m.alpha_cutoff().unwrap_or(0.5)), false),
                 gltf::material::AlphaMode::Blend => (None, true),
                 _ => (None, false),
             };
-            let tex = p.base_color_texture().map(|t| t.texture().source().index()).and_then(|k| texture(images.get(k)?, &mut kept[k], tint, blend || cut.is_some()));
-            Mat { color: [tint[0], tint[1], tint[2]], texture: tex, metal: p.metallic_factor().clamp(0.0, 1.0), rough: p.roughness_factor().clamp(0.0, 1.0), alpha: if blend { tint[3] } else { 1.0 }, cut, blend, glow: ours && m.emissive_factor().iter().any(|v| *v > 0.0), screen: None, feel: None, bump: None }
+            let tex = p.base_color_texture().filter(|_| !pane).map(|t| t.texture().source().index()).and_then(|k| texture(images.get(k)?, &mut kept[k], tint, blend || cut.is_some()));
+            let lead = crate::light::lead(said);
+            let same = |t: &serde_json::Value| Some(crate::light::shift(t)) == lead;
+            let (mut metal, mut rough, mut feel, mut bump) = (p.metallic_factor(), p.roughness_factor(), None, None);
+            if through.is_some() {
+                metal = 0.0;
+            } else if rich || ours {
+                let taken = |k: usize| images.get(k).and_then(|i| Some((i.width, i.height, dots(i)?.0)));
+                let felt = p.metallic_roughness_texture().and_then(|t| taken(t.texture().source().index()));
+                let open = m.occlusion_texture().filter(|_| same(&said["occlusionTexture"])).and_then(|t| taken(t.texture().source().index()));
+                let fits = felt.is_none() || same(&said["pbrMetallicRoughness"]["metallicRoughnessTexture"]);
+                if rich && fits && let Some((w, h, _)) = felt.as_ref().or(open.as_ref()) {
+                    let px = (0..*h).flat_map(|y| (0..*w).map(move |x| (x, y))).map(|(x, y)| {
+                        let near = |(a, b, px): &(u32, u32, Vec<[u8; 3]>)| px[((y as u64 * *b as u64 / *h as u64) * *a as u64 + x as u64 * *a as u64 / *w as u64) as usize];
+                        let q = felt.as_ref().map_or([255; 3], near);
+                        [q[1], q[2], open.as_ref().map_or(255, |o| near(o)[0])]
+                    });
+                    feel = Some(Arc::new(Tex::feel(*w, *h, px.collect(), rough, metal)));
+                }
+                if let Some((.., px)) = &felt {
+                    let n = px.len().max(1) as f64 * 255.0;
+                    let (r, b) = px.iter().fold((0.0, 0.0), |s, c| (s.0 + c[1] as f64, s.1 + c[2] as f64));
+                    (rough, metal) = (rough * (r / n) as f32, metal * (b / n) as f32);
+                }
+                if let Some(t) = m.normal_texture().filter(|_| rich && same(&said["normalTexture"])) {
+                    bump = images.get(t.texture().source().index()).and_then(|i| Some(Arc::new(Tex::bump(i.width, i.height, dots(i)?.0, t.scale()))));
+                }
+            }
+            Mat { color: [tint[0], tint[1], tint[2]], texture: tex, metal: metal.clamp(0.0, 1.0), rough: rough.clamp(0.0, 1.0), alpha: if let Some(v) = through { 1.0 - 0.75 * v.min(1.0) as f32 } else if blend { tint[3] } else { 1.0 }, cut, blend, glow: ours && m.emissive_factor().iter().any(|v| *v > 0.0), screen: None, feel, bump }
         })
         .collect();
     let plain = mats.len();
@@ -416,8 +515,9 @@ pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool) -
                     acc.into_iter().map(unit).collect()
                 }
             };
-            match r.read_tex_coords(0) {
-                Some(t) => mesh.uv.extend(t.into_f32().take(count).chain(std::iter::repeat([0.0, 0.0])).take(count)),
+            let (moved, set) = crate::light::lead(said(&p.material())).unwrap_or(crate::light::UNMOVED);
+            match r.read_tex_coords(set as u32) {
+                Some(t) => mesh.uv.extend(t.into_f32().map(|v| if moved == crate::light::UNMOVED.0 { v } else { crate::light::place(moved, v) }).take(count).chain(std::iter::repeat([0.0, 0.0])).take(count)),
                 None => mesh.uv.extend(std::iter::repeat_n([0.0, 0.0], count)),
             }
             let mi = p.material().index().unwrap_or(plain) as u16;
