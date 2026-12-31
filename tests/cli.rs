@@ -21335,3 +21335,21 @@ fn a_hand_closes_around_what_stands_inside_it() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn subtitles_say_the_same_with_every_look_of_the_captions() {
+    let d = temp("quote-looks");
+    std::fs::write(d.join("words.json"), r#"{"length":6.96,"words":[["这叫做",4.33,4.79],["“",4.79,4.89],["过度扫描”。",4.89,5.61]]}"#).unwrap();
+    let f = d.join("f.html");
+    for look in ["box", "card", "fill"] {
+        std::fs::write(&f, format!(r#"<film width="1080" height="1080" fps="30" lang="zh"><scene id="one" duration="6.96s"><captions look="{look}" words="words.json"/></scene></film>"#)).unwrap();
+        for kind in ["srt", "vtt"] {
+            let to = d.join(format!("o.{kind}"));
+            let (code, text) = run(&["captions", f.to_str().unwrap(), "-o", to.to_str().unwrap()]);
+            assert_eq!(code, 0, "{text}");
+            let made = std::fs::read_to_string(&to).unwrap();
+            assert!(made.contains("这叫做“过度扫描”。"), "{look} {kind}: {made}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

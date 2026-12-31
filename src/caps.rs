@@ -54,13 +54,17 @@ pub fn glued(words: Vec<Word>) -> Vec<Word> {
     let mut open: Option<Word> = None;
     for w in words {
         let w = match open.take() {
-            Some(o) => (format!("{}\u{a0}{}", o.0, w.0), o.1, w.2),
+            Some(o) => {
+                let gap = if w.0.starts_with(crate::lang::close_script) { "" } else { "\u{a0}" };
+                (format!("{}{gap}{}", o.0, w.0), o.1, w.2)
+            }
             None => w,
         };
         if sign(&w.0, "«¿¡(„“") {
             open = Some(w);
         } else if let (true, Some(last)) = (sign(&w.0, "?!:;»…,.)”"), out.last_mut()) {
-            let gap = if sign(&w.0, "?!:;»") { "\u{a0}" } else { "" };
+            let close = last.0.trim_end_matches(['”', '’', '»']).ends_with(crate::lang::close_script);
+            let gap = if sign(&w.0, "?!:;»") && !close { "\u{a0}" } else { "" };
             last.0 = format!("{}{gap}{}", last.0, w.0);
             last.2 = last.2.max(w.2);
         } else {
@@ -164,6 +168,10 @@ mod tests {
         assert_eq!(said(&["Vous", "venez", "?", "«", "Oui", "»"]), ["Vous", "venez\u{a0}?", "«\u{a0}Oui\u{a0}»"]);
         assert_eq!(said(&["Hello", ",", "you", "."]), ["Hello,", "you."]);
         assert_eq!(said(&["We", "bake"]), ["We", "bake"]);
+        assert_eq!(said(&["这叫做", "“", "过度扫描”。"]), ["这叫做", "“过度扫描”。"]);
+        assert_eq!(said(&["他说", "“", "过度", "”", "了"]), ["他说", "“过度”", "了"]);
+        assert_eq!(said(&["过度", "!"]), ["过度!"]);
+        assert_eq!(said(&["“", "Hello", "”"]), ["“\u{a0}Hello”"]);
         let small = paired([("焼きたて", 0.0), ("の", 0.5), ("パン", 1.0), ("を", 1.5)].map(|(w, t)| (w.to_string(), t, t + 0.4)).to_vec());
         assert_eq!(small.iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["焼きたての", "パンを"]);
     }
