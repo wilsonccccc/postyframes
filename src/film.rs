@@ -5404,6 +5404,10 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
                     },
                 }
             }
+            if over < 0.0 || (over == 0.0 && turn.is_some()) {
+                l.fail("attribute", &name, format!("enter=\"{v}\": a scene change takes some time, like 0.5s. For none at all write enter=\"cut\""));
+                over = 0.5;
+            }
             if let Some((t, _)) = turn {
                 let word = first.unwrap_or_default();
                 let all = |f: fn(crate::turns::Turn) -> bool| crate::turns::ALL.iter().filter(|a| f(a.1)).map(|a| a.0).collect::<Vec<_>>().join(", ");

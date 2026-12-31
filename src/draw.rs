@@ -365,6 +365,23 @@ fn ground(s: &Style) -> Option<Tint> {
     s.fills.iter().find_map(|f| if let Fill::Solid(c) = f { Some(*c) } else { None })
 }
 
+fn behind(s: &Scene, full: Rect, t: f64) -> Option<Tint> {
+    let whole = |r: Rect| r.x0 <= full.x0 + 1.0 && r.y0 <= full.y0 + 1.0 && r.x1 >= full.x1 - 1.0 && r.y1 >= full.y1 - 1.0;
+    for (i, n) in s.nodes.iter().enumerate().skip(1).rev().filter(|(_, n)| whole(n.rect)) {
+        match &n.kind {
+            Kind::Image(..) | Kind::Clip(_) => return None,
+            Kind::Drawing(d) if !d.pieces.is_empty() && part_rect(&s.nodes, i, 0, 1, t).is_some_and(whole) => return None,
+            Kind::Box if !n.style.fills.is_empty() => match ground(&n.style) {
+                Some(c) if c.components[3] > 0.99 => return Some(c),
+                Some(_) => {}
+                None => return None,
+            },
+            _ => {}
+        }
+    }
+    ground(&s.nodes[0].style)
+}
+
 fn cut_between(a: Cut, b: Cut, p: f64, size: (f64, f64)) -> Cut {
     let mix = |x: Len, y: Len, full: f64| Len::Px(x.of(full) + (y.of(full) - x.of(full)) * p);
     match (a, b) {
@@ -1882,13 +1899,27 @@ fn plain_at(film: &Film, t: f64, frame: f64) -> Shot {
                         let k1 = most.powf(e);
                         let m = r.center() + (mid - r.center()) * ((k1 - 1.0) / (most - 1.0));
                         a.0 = Affine::translate(m.to_vec2()) * Affine::scale(k1) * Affine::translate(-r.center().to_vec2());
-                        let z = bw.min(bh) * k1;
-                        b.0 = Affine::translate(m.to_vec2()) * Affine::scale(z) * Affine::translate(-mid.to_vec2());
+                        let plain = behind(s, full, s.dur * 0.5);
+                        let (mut z, mut at) = (bw.min(bh) * k1, m);
+                        if plain.is_none() {
+                            let far = (bw.max(bh) * most).ln();
+                            let soft = (far / 4.0).clamp(1e-6, 0.15);
+                            let short = |x: f64| soft * (-x / soft).exp().ln_1p();
+                            let x = (bw.max(bh) * k1).ln();
+                            let grown = x.min(0.0) - soft * (-x.abs() / soft).exp().ln_1p() + soft * 2f64.ln() * (1.0 - e.powi(4)) + short(far) * e;
+                            z = grown.exp().max(x.min(0.0).exp());
+                            let seen = a.0.transform_rect_bbox(r).intersect(full);
+                            let (hw, hh) = (w * z / 2.0, h * z / 2.0);
+                            at.x = at.x.min(seen.x0 + hw).max(seen.x1 - hw);
+                            at.y = at.y.min(seen.y0 + hh).max(seen.y1 - hh);
+                        }
+                        b.0 = Affine::translate(at.to_vec2()) * Affine::scale(z) * Affine::translate(-mid.to_vec2());
                         let door = RoundedRect::from_rect(a.0.transform_rect_bbox(r), k * k1 * (1.0 - e)).to_path(0.1);
                         let seen = (raw / 0.12).min(1.0);
-                        let words = if ground(&s.nodes[0].style).is_some() { ((raw - 0.1) / 0.12).clamp(0.0, 1.0) } else { seen };
+                        let words = if plain.is_some() { ((raw - 0.1) / 0.12).clamp(0.0, 1.0) } else { seen };
                         b.2 = vec![Op::Layer(words as f32), Op::Clip(door.clone(), Affine::IDENTITY)];
-                        if let Some(g) = ground(&s.nodes[0].style) {
+                        if let Some(g) = plain {
+                            b.2.push(Op::Clip(b.0.transform_rect_bbox(full).inset(-1.0).to_path(0.1), Affine::IDENTITY));
                             between = vec![Op::Draw(Shape2::Path(door.clone()), Paint::Solid(g), Affine::IDENTITY, seen as f32)];
                         }
                         after = vec![dark(door, 0.35 * seen * (1.0 - io(raw as f32) as f64))];

@@ -80,6 +80,35 @@ fn every_scene_change_draws_both_scenes() {
 }
 
 #[test]
+fn a_picture_fills_the_opening_it_is_seen_through_and_a_plain_scene_keeps_its_words() {
+    let d = temp("through");
+    let f = d.join("f.html");
+    let shot = |scene: &str, enter: &str, t: f64| {
+        std::fs::write(&f, format!("<film width=\"480\" height=\"270\"><scene duration=\"2s\" style=\"background: #20c040\"><div id=\"door\" style=\"position: absolute; left: 250px; top: 100px; width: 60px; height: 130px; background: #000000\"></div></scene><scene duration=\"2s\" enter=\"{enter}\" {scene}</scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", &t.to_string(), "--big", "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    let gradient = "><div style=\"position: absolute; inset: 0px; background: linear-gradient(90deg, #1030c0, #3010c0)\"></div>";
+    let solid = "><div style=\"position: absolute; inset: 0px; background: #1030c0\"></div>";
+    for (scene, enter) in [(gradient, "through #door 1s"), (solid, "through #door 1s")] {
+        for t in [1.3, 1.45, 1.6, 1.75, 1.9] {
+            let p = shot(scene, enter, t);
+            let pale = p.pixels().filter(|c| c.0[0] > 60).count();
+            assert!(pale == 0, "{pale} pixels of the bare scene show at {t}");
+        }
+    }
+    let words = "style=\"background: #ffffff\"><div style=\"position: absolute; left: 4px; top: 125px; width: 20px; height: 20px; background: #ff0000\"></div>";
+    let red = shot(words, "through #door 1s", 1.5).pixels().filter(|c| c.0[0] > 120 && c.0[1] < 60 && c.0[2] < 60).count();
+    assert!(red > 20, "the edge of a plain scene is cut off: {red}");
+    std::fs::write(&f, "<film><scene duration=\"2s\"><p>A</p></scene><scene duration=\"2s\" enter=\"liquid -1s\"><p>B</p></scene><scene duration=\"2s\" enter=\"fade -0.2s\"><p>B</p></scene><scene duration=\"2s\" enter=\"spin 0s\"><p>B</p></scene></film>").unwrap();
+    let said = run(&["check", f.to_str().unwrap()]).1;
+    assert_eq!(said.matches("a scene change takes some time").count(), 3, "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_film_that_shows_off_its_changes_is_told_so() {
     let d = temp("sample-reel");
     let f = d.join("f.html");
