@@ -13733,6 +13733,8 @@ fn a_model_can_keep_the_size_and_origin_of_its_file() {
     let (code, text) = check("<model id=\"big\" src=\"mm.glb\" fit=\"none\"/>");
     assert!(code == 1 && text.contains("#big keeps the size of its file with fit=\"none\", 2000 units, and is far too large for this camera") && text.contains("scale=\"0.000500\""), "{text}");
     assert_eq!(text.matches("model-size").count(), 1, "{text}");
+    let (_, text) = run(&["render", f.to_str().unwrap(), "-o", d.join("big.mp4").to_str().unwrap()]);
+    assert!(text.contains("This film has 1 error. Run: postyframes check"), "the check beside the drawing counts what check counts: {text}");
     let (code, text) = check("<model src=\"dot.glb\" fit=\"none\"/><mesh shape=\"box\" pos=\"0 0.5 0\"/>");
     assert!(code == 1 && text.contains("0.001 units, and covers") && text.contains("scale=\"1000\""), "{text}");
     assert!(!check("<model src=\"mm.glb\" fit=\"none\" scale=\"0.0005\"/>").1.contains("model-size"));

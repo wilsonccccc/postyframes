@@ -4627,6 +4627,11 @@ struct Fixed {
     corners: Vec<V3>,
     fan: Vec<[u32; 3]>,
     spans: Vec<std::ops::Range<usize>>,
+    boxes: Vec<[V3; 2]>,
+}
+
+fn boxed(points: &[V3]) -> [V3; 2] {
+    points.iter().fold([[f32::MAX; 3], [f32::MIN; 3]], |[lo, hi], p| [[0, 1, 2].map(|c| lo[c].min(p[c])), [0, 1, 2].map(|c| hi[c].max(p[c]))])
 }
 
 fn joined(lits: &[Lit], corners: &mut Vec<V3>, fan: &mut Vec<[u32; 3]>) {
@@ -4982,7 +4987,8 @@ impl World {
                 joined(run, &mut corners, &mut fan);
                 spans[run[0].who] = start..corners.len();
             }
-            Fixed { lits, parts, corners, fan, spans }
+            let boxes = spans.iter().map(|s| boxed(&corners[s.clone()])).collect();
+            Fixed { lits, parts, corners, fan, spans, boxes }
         });
         let all = self.laid(t, false, Some(fixed), &|who| fades[who] > 0.0 && self.things[who].fur.is_none());
         if furry { self.haired(t, all, fades) } else { all }
@@ -5627,10 +5633,19 @@ impl World {
             let c = seen(p);
             (c, screen(c), codes(c))
         };
+        let outside = |[lo, hi]: &[V3; 2]| {
+            let ends = [0, 1, 2, 3, 4, 5, 6, 7].map(|k: usize| seen([0, 1, 2].map(|c| if k >> c & 1 == 1 { hi[c] } else { lo[c] })));
+            let loose = ends.iter().flatten().fold(1.0f32, |a, v| a.max(v.abs())) * 1e-4;
+            let all = |past: &dyn Fn(&V3) -> bool| ends.iter().all(past);
+            all(&|c| c[2] < near - loose) || all(&|c| c[2] > near + loose) && [(0, side), (1, edge)].iter().any(|(i, k)| all(&|c| c[*i] > c[2] * k + loose * (1.0 + k)) || all(&|c| -c[*i] > c[2] * k + loose * (1.0 + k)))
+        };
         for run in &tris.runs {
             match run {
                 Run::Fixed(r) => {
                     let Some(f) = tris.shared else { continue };
+                    if outside(&f.boxes[f.lits[r.start].who]) {
+                        continue;
+                    }
                     spots.clear();
                     spots.extend(f.corners[f.spans[f.lits[r.start].who].clone()].iter().map(|p| spot(*p)));
                     let (common, some) = spots.iter().fold((u8::MAX, 0), |(a, o), s| (a & s.2, o | s.2));
@@ -8244,6 +8259,30 @@ mod tests {
         drop(w);
         assert!(gone.upgrade().is_none());
         assert_eq!(Tex::shared(&one).unwrap().w, 96);
+    }
+
+    #[test]
+    fn still_things_outside_the_picture_are_left_out_and_nothing_else() {
+        let ring: String = (0..90).map(|i| {
+            let (turn, far) = (i as f32 * 2.399, 1.2 + (i % 9) as f32 * 1.3);
+            let shape = ["box", "sphere", "cone", "cylinder"][i % 4];
+            format!(r##"<mesh shape="{shape}" size="{} {} 0.7" pos="{} {} {}" turn="{} {} 0" color="#{:02x}8{:x}5a"/>"##, 0.3 + (i % 5) as f32 * 0.5, 0.4 + (i % 7) as f32 * 0.6, turn.sin() * far, (i % 11) as f32 * 0.7 - 2.5, turn.cos() * far, i * 17 % 90, i * 31 % 360, 60 + i * 2, i % 16)
+        }).collect();
+        let page = scraper::Html::parse_fragment(&format!("<world camera=\"{{1.5*sin(t*2)}} {{1+t}} {{1.5*cos(t*3)}}\" look=\"{{4*sin(t*5)}} {{2*sin(t*4)}} {{4*cos(t*5)}}\" fov=\"{{35+t*20}}\"><mesh shape=\"plane\" size=\"40 1 40\" pos=\"0 -3 0\" color=\"#b9b2a4\"></mesh>{}</world>", ring.replace("/>", "></mesh>")));
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let mut w = read(e, Path::new("."), 3.0, (360, 200, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        let times: Vec<f64> = (0..24).map(|k| k as f64 * 0.12).collect();
+        let draw = |w: &World| times.iter().map(|t| w.paint(*t, 360, 200, false, None, None)).collect::<Vec<_>>();
+        let left_out = draw(&w);
+        let fixed = w.fixed.get_mut().expect("the still things are kept");
+        assert!(fixed.boxes.len() == 91 && fixed.lits.len() > 1000);
+        fixed.boxes.fill([[-1e6; 3], [1e6; 3]]);
+        let all = draw(&w);
+        for ((t, a), b) in times.iter().zip(&left_out).zip(&all) {
+            assert!(a.chunks_exact(4).any(|p| p != &a[..4]), "nothing to see at {t}");
+            let n = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p != q).count();
+            assert_eq!(n, 0, "{n} points differ at {t}");
+        }
     }
 
     const MIXED: &str = r##"<mesh shape="plane" size="20 1 20" color="#dddddd"/><mesh shape="box" size="1 1 1" pos="-2 0.5 0"/><mesh shape="sphere" size="1" pos="{t} 0.5 0"/><group pos="2 0 0" turn="0 {t*40} 0"><mesh shape="box" size="1 2 1" pos="0 1 0"/></group><group pos="0 1 -2"><mesh shape="cone" size="1 1 1"/></group>"##;
