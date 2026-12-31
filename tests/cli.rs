@@ -18118,7 +18118,12 @@ fn steam_rises_from_the_thing_begins_ends_and_hides_behind_what_is_nearer() {
     let draft = d.join("loaf.html");
     let (code, said) = run(&["start", d.join("brief.md").to_str().unwrap(), "--film", "1", "-o", draft.to_str().unwrap()]);
     let told = run(&["check", draft.to_str().unwrap()]).1;
-    assert!(code == 0 && said.contains("the steam on #loaf hardly shows on this ground") && told.contains("the steam on #loaf hardly shows on this ground"), "{said}{told}");
+    assert!(code == 0 && !said.contains("hardly shows") && !told.contains("hardly shows"), "the light for food lets the steam be seen: {said}{told}");
+    let pale = std::fs::read_to_string(&draft).unwrap();
+    assert!(pale.contains("light=\"food\""), "{pale}");
+    std::fs::write(&draft, pale.replace("light=\"food\"", "light=\"soft\"")).unwrap();
+    let told = run(&["check", draft.to_str().unwrap()]).1;
+    assert!(told.contains("the steam on #loaf hardly shows on this ground"), "{told}");
     let machine = |steam: &str| draw(&film("#1c1410", r##"<thing name="espresso-machine" id="bar" pos="0 0 -2"/>"##, steam), "2");
     assert!(changed(&machine(""), &machine(r##"<steam on="#bar"/>"##)).len() > 200, "parts that are still of no width do not hold the steam");
     let candle = |lit: &str, smoke: &str| draw(&film("#1c1410", &format!(r##"<thing name="candle" id="wax" pos="-0.8 0 0" lit="{lit}"/>"##), smoke), "2");
