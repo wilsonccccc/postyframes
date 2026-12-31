@@ -16714,6 +16714,45 @@ fn brushed_metal_has_scratches_along_the_face_when_filmed() {
 }
 
 #[test]
+fn a_cup_is_filled_from_a_jug_and_the_level_follows_the_volume() {
+    let d = temp("pour");
+    let f = d.join("p.html");
+    let cup = r##"<mesh id="cup" shape="lathe" profile="0 0, 0.5 0, 0.5 1, 0.45 1, 0.45 0.05, 0 0.05" glass="1.3"/>"##;
+    let jug = r##"<mesh id="jug" shape="lathe" profile="0 0, 0.5 0, 0.6 0.6, 0.4 1.3, 0.46 1.45, 0.41 1.45, 0.35 1.3, 0.54 0.6, 0.44 0.08, 0 0.08" pos="1.65 1.75 0" turn="0 0 {75 * ramp(t, 0.2, 1)}" color="#ffffff"/>"##;
+    let pour = r##"<pour id="juice" from="#jug" into="#cup" at="1s" over="2s" color="#ff0000"/>"##;
+    let film = |inner: &str| std::fs::write(&f, format!(r##"<film width="600" height="600" fps="30"><scene duration="4s" style="padding:0px"><world light="soft" background="#ffffff" camera="0 0.9 9" look="0 0.9 0" fov="24" style="position:absolute;inset:0px">{inner}</world></scene></film>"##)).unwrap();
+    film(&format!("{cup}{jug}{pour}"));
+    let red = |at: &str, way: &str, x: std::ops::Range<u32>| {
+        let png = d.join("p.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_rgb8();
+        let (w, h) = p.dimensions();
+        (0..h).filter(|y| x.clone().any(|x| { let c = p.get_pixel(x * w / 600, *y).0; c[0] as i32 > c[1] as i32 + 70 })).count() as f32 * 600.0 / h as f32
+    };
+    for way in ["processor", "chip", "shared"] {
+        let (none, half, full, rest) = (red("0.9", way, 262..268), red("2.35", way, 262..268), red("3.4", way, 262..268), red("3.9", way, 262..268));
+        assert!(none == 0.0 && half > 0.35 * full && half < 0.7 * full && (full - rest).abs() < 6.0 && rest > 60.0, "{way}: {none} {half} {full} {rest}");
+        assert!(red("2", way, 280..330) > full + 20.0, "{way}: no stream above the cup");
+    }
+    let shut = cup.replace("0.45 1, 0.45 0.05, 0 0.05", "0 1");
+    let low = jug.replace("1.65 1.75 0", "1.65 0.6 0");
+    let far = jug.replace("1.65 1.75 0", "3.6 1.75 0");
+    for (inner, want) in [
+        (format!("{shut}{jug}{pour}"), "is closed at the top"),
+        (format!("{cup}{low}{pour}"), "Lift it"),
+        (format!("{cup}{far}{pour}"), "it would run past"),
+        (format!("{cup}{jug}{}", pour.replace("#cup", "#mug")), "is not in this world. It has"),
+        (format!("{cup}{jug}{}", pour.replace(r#" at="1s""#, "")), "needs at"),
+    ] {
+        film(&inner);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(want), "{want}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_cushion_takes_the_shape_of_what_presses_it_and_comes_back() {
     let d = temp("press");
     let film = |more: &str| {

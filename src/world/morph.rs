@@ -769,7 +769,7 @@ fn seen_through(all: &[Thing], who: &[usize]) -> f32 {
     sum[1] / (sum[0] + sum[1]).max(1e-9)
 }
 
-fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Option<Surface>) -> Thing {
+pub(super) fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Option<Surface>) -> Thing {
     let (a, b) = box_of(th.mesh.pos.iter().copied());
     let pos: Vec<V3> = (0..8).map(|i| std::array::from_fn(|c| if i >> c & 1 == 0 { a[c] } else { b[c] })).collect();
     Thing {
@@ -828,6 +828,7 @@ fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Option<Surface>
         night: false,
         pourable: false,
         dent: false,
+        flow: None,
         liquid: false,
     }
 }

@@ -2055,7 +2055,7 @@ impl Loader<'_> {
                     continue;
                 }
                 let takes = match key {
-                    "at" => ["shot", "mood", "morph", "coat"].contains(&name),
+                    "at" => ["shot", "mood", "morph", "coat", "pour"].contains(&name),
                     "from" => name == "light" || THINGS.contains(&name),
                     "to" => THINGS.contains(&name),
                     _ => false,
