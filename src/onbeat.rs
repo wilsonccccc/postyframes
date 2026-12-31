@@ -189,8 +189,8 @@ pub fn fit(src: &str, dir: &Path, bad: &mut Notes) -> (String, Notes) {
             }
         }
     }
-    if auto && !led && late == 0.0 {
-        begin = skip + p.first + strong(&level, &p) * p.period;
+    if auto && !led {
+        begin = skip + (p.first + strong(&level, &p) * p.period + late).rem_euclid(4.0 * p.period);
     }
     if (begin - skip).abs() > 1e-3 {
         match tags[song].attrs.iter().find(|a| a.name == "skip") {

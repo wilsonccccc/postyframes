@@ -396,6 +396,7 @@ pub struct Film {
     pub name: Option<String>,
     pub posts: Vec<&'static str>,
     pub loud: bool,
+    pub led: bool,
 }
 
 pub const PACKED: [&[u8]; 5] = [
@@ -5105,7 +5106,7 @@ impl Film {
     }
 
     fn none() -> Film {
-        Film { loud: false, w: 1080, h: 1920, fps: 30, dur: 0.0, back: 0.0, scenes: vec![], cues: vec![], songs: vec![], said: vec![], captioned: vec![], grain: 0.0, shutter: None, clear: false, notes: vec![], moments: vec![], falls: vec![], causes: vec![], pledges: vec![], credits: vec![], retired: None, lang: String::new(), name: None, posts: vec![] }
+        Film { loud: false, led: false, w: 1080, h: 1920, fps: 30, dur: 0.0, back: 0.0, scenes: vec![], cues: vec![], songs: vec![], said: vec![], captioned: vec![], grain: 0.0, shutter: None, clear: false, notes: vec![], moments: vec![], falls: vec![], causes: vec![], pledges: vec![], credits: vec![], retired: None, lang: String::new(), name: None, posts: vec![] }
     }
 }
 
@@ -5597,7 +5598,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         }
         songs.extend(l.songs(e, opens, opens + scenes.get(i).map_or(0.0, |s| s.dur)));
     }
-    let mut film = Film { loud, songs, w: w as u16, h: h as u16, fps, dur: l.total, back: 0.0, scenes, cues: l.cues, said: spoken, captioned: std::mem::take(&mut l.captioned), grain, shutter, clear, notes: vec![], moments: crate::cause::moments(&l.falls), falls: std::mem::take(&mut l.falls), causes: vec![], pledges: vec![], credits: std::mem::take(&mut l.credits), retired: None, lang: root.value().attr("lang").unwrap_or("").to_string(), name: None, posts };
+    let mut film = Film { loud, led: root.value().attr("beat") == Some("auto"), songs, w: w as u16, h: h as u16, fps, dur: l.total, back: 0.0, scenes, cues: l.cues, said: spoken, captioned: std::mem::take(&mut l.captioned), grain, shutter, clear, notes: vec![], moments: crate::cause::moments(&l.falls), falls: std::mem::take(&mut l.falls), causes: vec![], pledges: vec![], credits: std::mem::take(&mut l.credits), retired: None, lang: root.value().attr("lang").unwrap_or("").to_string(), name: None, posts };
     if !draft {
         let dir = path.parent().unwrap_or(Path::new(""));
         film.credits.extend(crate::objects::owed(dir, &src));

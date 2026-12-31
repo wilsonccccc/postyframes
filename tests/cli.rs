@@ -13038,11 +13038,12 @@ fn a_film_follows_its_music_by_itself() {
     ff("anoisesrc=c=pink:a=0.3:r=48000:d=30:seed=7", "noise.wav");
     let f = d.join("f.html");
     let p = f.to_str().unwrap();
-    let scenes = "<scene id=\"a\" duration=\"2.2s\"><h1 at=\"0.6s\" style=\"animation: fade 0.1s\">One</h1><h2 at=\"1.4s\" style=\"animation: fade 0.1s\">Two</h2></scene><scene id=\"b\" duration=\"3.7s\"><h1>Three</h1></scene><scene id=\"c\" duration=\"2.4s\" enter=\"fade 0.3s\"><h1>Four</h1></scene>";
+    let scenes = "<scene id=\"a\" duration=\"2.2s\"><h1 at=\"0.6s\" style=\"animation: fade 0.1s\">One</h1><h2 at=\"1.4s\" style=\"animation: fade 0.1s\">Two</h2></scene><scene id=\"b\" duration=\"3.7s\" style=\"background: #400\"><h1>Three</h1></scene><scene id=\"c\" duration=\"2.4s\" enter=\"fade 0.3s\"><h1>Four</h1></scene>";
     let write = |film: &str, music: &str| std::fs::write(&f, format!("<film width=\"320\" height=\"568\" fps=\"30\"{film}>{music}{scenes}</film>")).unwrap();
     let line = |facts: &str, what: &str| facts.lines().find(|l| l.trim_start().starts_with(what)).unwrap_or_else(|| panic!("{what}: {facts}")).to_string();
     let off = |l: &str| -> Vec<f64> { l.split(' ').filter(|x| x.starts_with(['+', '-'])).map(|x| x.parse().unwrap()).collect() };
     write("", "<audio src=\"even.wav\"/>");
+    assert!(run(&["check", p]).1.contains("hard-cut"));
     let loose = line(&run(&["facts", p]).1, "cuts:");
     assert!(off(&loose).iter().any(|o| o.abs() > 60.0), "without the word nothing moves: {loose}");
     write(" beat=\"auto\"", "<audio src=\"even.wav\"/>");
@@ -13050,6 +13051,10 @@ fn a_film_follows_its_music_by_itself() {
     let (cuts, seen) = (line(&facts, "cuts:"), line(&facts, "first seen:"));
     assert!(off(&cuts).len() == 2 && off(&cuts).iter().all(|o| o.abs() < 20.0) && cuts.contains("b 2.00 s") && cuts.contains("c fully there at 6."), "{cuts}");
     assert!(off(&seen)[..2].iter().all(|o| (-1.0..70.0).contains(o)), "{seen}");
+    assert!(!run(&["check", p]).1.contains("hard-cut"), "a cut on the beat is meant");
+    write(" beat=\"auto\"", "<audio src=\"even.wav\" start=\"1.3s\"/>");
+    let late = line(&run(&["facts", p]).1, "cuts:");
+    assert!(off(&late).len() == 2 && off(&late).iter().all(|o| o.abs() < 20.0), "music that begins later: {late}");
     write(" beat=\"auto\"", "<audio src=\"build.wav\" drop=\"#b\"/>");
     let json = run(&["hear", p]).1;
     assert!(json.contains("build.wav"), "{json}");

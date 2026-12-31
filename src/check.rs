@@ -1331,7 +1331,7 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
         let (a, b) = (&pair[0], &pair[1]);
         let ground = |s: &crate::film::Scene| s.nodes.first().map(|n| n.style.fills.clone()).unwrap_or_default();
         let carried = b.nodes.iter().filter_map(|n| n.join.as_ref()).any(|j| a.nodes.iter().any(|n| n.join.as_ref() == Some(j)) || j.starts_with('#'));
-        if matches!(b.enter, crate::film::Enter::Cut) && ground(a) != ground(b) && b.dur > 0.5 && !carried {
+        if matches!(b.enter, crate::film::Enter::Cut) && ground(a) != ground(b) && b.dur > 0.5 && !carried && !film.led {
             out.push(Problem { error: false, code: "hard-cut", text: format!("scene \"{}\" jumps in on a new background with a plain cut. Let it come out of the picture: enter=\"open #thing 0.6s\" (a circle grows from it), or wipe, push or zoom", b.id), place: b.id.clone(), time: Some((b.start, b.start)) });
         }
     }
