@@ -1032,14 +1032,23 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
     let home = Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes");
     render::measure(film);
     beat::now(format!("checking {file}"));
-    let errors = {
+    let faults = || {
         let _small = clip::Small::on();
         clear::BARE.set(true);
         let errors = check::check(film).into_iter().filter(|p| p.error).count();
         clear::BARE.set(false);
         errors
     };
-    let d = render::render(film, Path::new(out), &home, &render::Set { blur: a.blur, draft: a.draft, small: a.small, light: a.light, part: a.part, only: None, plain: false })?;
+    let draw = || render::render(film, Path::new(out), &home, &render::Set { blur: a.blur, draft: a.draft, small: a.small, light: a.light, part: a.part, only: None, plain: false });
+    let (errors, d) = match render::hands_beside(film, a.light) {
+        Some(hands) => std::thread::scope(|s| {
+            let errors = s.spawn(move || hands.install(faults));
+            let d = draw();
+            (errors.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), d)
+        }),
+        None => (faults(), draw()),
+    };
+    let d = d?;
     let why = world::chip::why();
     let way = match d.chip {
         Some(true) => ", 3D by the graphics chip".to_string(),
@@ -1078,7 +1087,7 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
     if errors > 0 {
         println!("This film has {errors} error{}. Run: postyframes check {file}", if errors == 1 { "" } else { "s" });
     }
-    println!("The sheet shows {} s, left to right, then down. One moment larger: postyframes still {file} --at {:.1} -o a.png", render::moments(film).iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" "), (film.dur * 5.0).floor() / 10.0);
+    println!("The sheet shows {} s, left to right, then down. One moment larger: postyframes still {file} --at {:.1} -o a.png", d.moments.iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" "), (film.dur * 5.0).floor() / 10.0);
     println!("{}", d.tested);
     println!("Look at the whole film before you hand it over: {}", overview(film, out, &home, d.looks)?.display());
     Ok(())

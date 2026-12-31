@@ -251,8 +251,13 @@ fn apart<T>(make: impl FnOnce() -> T) -> T {
 #[cfg(not(target_arch = "wasm32"))]
 fn apart<T: Send>(make: impl FnOnce() -> T + Send) -> T {
     let many = rayon::current_num_threads();
+    let rough = crate::clip::rough();
+    let ready = move |_: usize| {
+        crate::world::chip::pass();
+        crate::clip::sketches(rough);
+    };
     let work = move || {
-        let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).stack_size(8 * MB).start_handler(|_| crate::world::chip::pass()).exit_handler(|_| settle()).build();
+        let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).stack_size(8 * MB).start_handler(ready).exit_handler(|_| settle()).build();
         let hands = pool(many).or_else(|_| pool(1)).expect("the system gives no more threads");
         hands.install(|| {
             let before = HERE.get();

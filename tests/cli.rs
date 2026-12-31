@@ -7688,6 +7688,30 @@ fn little_memory_draws_fewer_frames_at_a_time_and_the_same_film() {
 }
 
 #[test]
+fn a_check_beside_the_drawing_changes_neither_the_film_nor_its_errors() {
+    let d = temp("beside");
+    let f = d.join("f.html");
+    let balls: String = (0..60).map(|i| format!(r##"<mesh shape="sphere" size="0.7" pos="{} {} {}" color="#7048e8" surface="wood"/>"##, (i % 12) as f32 * 0.8 - 4.4, 0.4 + (i / 12) as f32 * 0.7, (i % 3) as f32 * 0.5)).collect();
+    let words: String = (0..12).map(|i| format!(r##"<h2 at="{}s" style="position: absolute; left: 60px; top: {}px; font-size: 44px; color: #f4f4f4">Nobody reads line {i}</h2>"##, i, 40 + i * 52)).collect();
+    std::fs::write(&f, format!(r##"<film width="720" height="720" fps="30"><scene duration="14s" style="padding: 0px"><world light="soft" camera="{{3*sin(t)}} 1.6 6" look="0 0.8 0" background="#ffffff" style="position: absolute; inset: 0px"><mesh shape="plane" size="30 1 30" color="#ffffff"/>{balls}</world>{words}</scene></film>"##)).unwrap();
+    let make = |name: &str, set: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(d.join(".postyframes"));
+        let (code, text) = with(&["render", f.to_str().unwrap(), "-o", d.join(name).to_str().unwrap(), "--draft"], set);
+        assert_eq!(code, 0, "{text}");
+        let errors = text.lines().find(|l| l.starts_with("This film has")).map(str::to_string);
+        (errors, std::fs::read(d.join(name)).unwrap())
+    };
+    let after = make("a.mp4", &[("PF_CORES", "3")]);
+    assert!(after.0.is_some(), "the film should have an error");
+    for name in ["b.mp4", "c.mp4", "d.mp4"] {
+        let beside = make(name, &[("PF_CORES", "8")]);
+        assert_eq!(after.0, beside.0);
+        assert!(after.1 == beside.1, "{name} is another video");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn old_pieces_make_room_and_other_files_stay() {
     let d = temp("tidy");
     let f = d.join("f.html");
