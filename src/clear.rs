@@ -745,7 +745,7 @@ pub fn brinks(film: &Film) -> Vec<String> {
 const STANDS: [&str; 52] = ["cup", "desk-lamp", "plant", "pot", "succulent", "cardboard-box", "chair", "armchair", "table", "stool", "bed", "vase", "candle", "clock", "gift", "suitcase", "kettle", "scooter", "car", "van", "truck", "bus", "bicycle", "tree", "pine", "palm", "bush", "house", "shop", "tower", "street-lamp", "traffic-light", "bench", "parasol", "deck-chair", "tent", "trophy", "bowl", "jar", "telescope", "campfire", "wineglass", "birthday-cake", "washing-machine", "espresso-machine", "sofa", "piggy-bank", "watering-can", "lighthouse", "brick-oven", "loaf", "food-truck"];
 const HANGS: f64 = 0.8;
 const GAP: f32 = 0.05;
-const LARGE: f32 = 0.15;
+const SEEN: f32 = 0.05;
 
 pub fn hanging(film: &Film) -> Vec<Problem> {
     let mut out = vec![];
@@ -754,10 +754,39 @@ pub fn hanging(film: &Film) -> Vec<Problem> {
             let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
             let held = spots.world.get();
             let Some(world) = held.as_ref().as_ref().filter(|w| w.holds(&STANDS) && w.has_floor()) else { continue };
-            for l in world.resting(film.reads(s)).0.into_iter().filter(|l| l.to - l.from.max(l.free) > HANGS && l.seen >= LARGE && STANDS.contains(&l.kind.as_str())) {
+            for l in world.resting(film.reads(s)).0.into_iter().filter(|l| l.to - l.from.max(l.free) > HANGS && l.seen >= SEEN && STANDS.contains(&l.kind.as_str())) {
                 let Some((gap, on)) = l.gap.filter(|g| g.0 >= GAP) else { continue };
                 let text = format!("{} hangs in the air for {:.1} s: it stands still {gap:.2} above {on} and touches nothing. Set it down with {gap:.2} less in pos y. If it is meant to float, let it move a little: pos y {{{gap:.2} + 0.04*sin(t*2)}}", l.who, l.to - l.from);
                 out.push(Problem { error: false, code: "hangs-3d", text, place: s.id.clone(), time: Some((s.start + l.from, s.start + l.to)) });
+            }
+        }
+    }
+    out
+}
+
+const ROOTED: [&str; 11] = ["tree", "pine", "palm", "bush", "house", "shop", "tower", "street-lamp", "traffic-light", "tent", "campfire"];
+
+pub fn grounded(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            let held = spots.world.get();
+            let Some(world) = held.as_ref() else { continue };
+            let long = film.reads(s);
+            if world.holds(&STANDS) {
+                for l in world.sunk(long).into_iter().filter(|l| l.to - l.from > HANGS && l.seen >= SEEN && STANDS.contains(&l.kind.as_str()) && !ROOTED.contains(&l.kind.as_str())) {
+                    let (code, text) = match l.deep {
+                        Some(d) => ("sunk-3d", format!("{} stands {d:.2} deep in the floor, so its foot is cut off. Lift it: {d:.2} more in pos y", l.who)),
+                        None => ("no-floor", format!("{} stands on nothing: this world has no floor, so there is no shadow either and it looks cut out. Lay <mesh shape=\"plane\" size=\"40 1 40\" color=\"the background\"/> under it. If it is meant to float, let it move a little: pos y {{0.04*sin(t*2)}}", l.who)),
+                    };
+                    out.push(Problem { error: false, code, text, place: s.id.clone(), time: Some((s.start + l.from, s.start + l.to)) });
+                }
+            }
+            if let Some((a, b, q)) = world.corner(long, n.rect.width(), n.rect.height()) {
+                let side = if q[0] < 0.34 { "on the left" } else if q[0] > 0.66 { "on the right" } else { "in the middle" };
+                let text = format!("a corner of the floor is in the picture {side}, and behind it there is nothing: it looks like a set that ends. Make the plane larger, size=\"80 1 80\", or show all of it as an island");
+                out.push(Problem { error: false, code: "floor-ends", text, place: s.id.clone(), time: Some((s.start + a, s.start + b)) });
             }
         }
     }

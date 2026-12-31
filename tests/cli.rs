@@ -2254,7 +2254,9 @@ fn a_shape_of_absurd_size_is_an_answer_and_never_a_hang() {
         let (ok, told) = still(shape);
         assert!(!ok && told.contains("far too large for a drawing"), "{shape}: {told}");
     }
-    for shape in [r##"<path d="M0 100L1e12 100" stroke="#c33" stroke-width="9" stroke-dasharray="1 1"/>"##, r##"<circle cx="100" cy="100" r="80" fill="none" stroke="#c33" stroke-width="9" stroke-dasharray="20 10"/>"##] {
+    let (ok, told) = still(r##"<path d="M0 100L1e12 100" stroke="#c33" stroke-width="9" stroke-dasharray="1 1"/>"##);
+    assert!(!ok && told.contains("more than 200,000 dashes"), "{told}");
+    for shape in [r##"<circle cx="100" cy="100" r="80" fill="none" stroke="#c33" stroke-width="9" stroke-dasharray="20 10"/>"##] {
         let (ok, told) = still(shape);
         assert!(ok, "{shape}: {told}");
     }
@@ -15423,6 +15425,30 @@ fn check_names_a_standing_thing_that_hangs_in_the_air() {
     for fine in ["<thing name=\"gift\" id=\"g\" pos=\"0 0 0\"/>", "<thing name=\"gift\" id=\"g\" pos=\"0 {0.12 + 0.04*sin(t*2)} 0\"/>", "<thing name=\"balloon\" id=\"g\" pos=\"0 0.5 0\"/>", "<thing name=\"gift\" id=\"g\" pos=\"0 {0.4 + 0.3*sin(t*3)} 0\"/>"] {
         let out = check(fine);
         assert!(!out.contains("hangs-3d") && out.contains("frames checked"), "{fine}: {out}");
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn check_names_what_stands_in_the_floor_on_nothing_or_where_the_floor_ends() {
+    let d = temp("stands-on");
+    let film = d.join("f.html");
+    let check = |world: &str, inside: &str| {
+        std::fs::write(&film, format!("<film width=\"960\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"3s\"><world {world} style=\"position:absolute; inset:0px\">{inside}</world></scene></film>")).unwrap();
+        run(&["check", film.to_str().unwrap()]).1
+    };
+    let says = |out: &str| ["sunk-3d", "no-floor", "floor-ends"].into_iter().filter(|c| out.contains(&format!("warning {c}"))).collect::<Vec<_>>();
+    let near = "light=\"soft\" camera=\"0 1.4 4\" look=\"0 0.6 0\"";
+    let field = "<mesh shape=\"plane\" size=\"60 1 60\" color=\"#8a9a6a\"/>";
+    let deep = check(near, &format!("{field}<thing name=\"chair\" id=\"c\" pos=\"0 -0.3 0\"/>"));
+    assert!(says(&deep) == ["sunk-3d"] && deep.contains("#c stands 0.30 deep in the floor") && deep.contains("0.30 more in pos y"), "{deep}");
+    let bare = check(near, "<thing name=\"chair\" id=\"c\" turn=\"0 {40*t} 0\"/>");
+    assert!(says(&bare) == ["no-floor"] && bare.contains("#c stands on nothing"), "{bare}");
+    let room = check("light=\"soft\" camera=\"{-3 + 2*t} 1.4 6\" look=\"0 0.8 0\"", "<mesh shape=\"plane\" size=\"8 1 8\" color=\"#c9a27a\"/><thing name=\"chair\" id=\"c\"/>");
+    assert!(says(&room) == ["floor-ends"], "{room}");
+    for fine in [format!("{field}<thing name=\"chair\" id=\"c\"/>"), "<thing name=\"chair\" id=\"c\" pos=\"0 {0.06*sin(t*2)} 0\"/>".to_string(), "<mesh shape=\"plane\" size=\"2 1 2\" color=\"#c9a27a\"/><thing name=\"chair\" id=\"c\"/>".to_string()] {
+        let out = check(near, &fine);
+        assert!(says(&out).is_empty() && out.contains("frames checked"), "{fine}: {out}");
     }
     std::fs::remove_dir_all(d).unwrap();
 }

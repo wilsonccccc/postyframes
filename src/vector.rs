@@ -480,8 +480,7 @@ fn points(v: &str) -> Vec<Point> {
 const HUGE: f64 = 1e9;
 const DASHES: f64 = 200_000.0;
 
-pub fn dashed(line: BezPath, from: f64, gaps: &[f64]) -> BezPath {
-    let one: f64 = gaps.iter().sum();
+pub fn endless(line: &BezPath, gaps: &[f64]) -> bool {
     let (mut long, mut at, mut start) = (0.0, Point::ZERO, Point::ZERO);
     for e in line.elements() {
         use vello_cpu::kurbo::PathEl::*;
@@ -500,8 +499,12 @@ pub fn dashed(line: BezPath, from: f64, gaps: &[f64]) -> BezPath {
             at = *p;
         }
     }
-    let many = long / one * gaps.len() as f64;
-    if one <= 1e-6 || many.is_nan() || many > DASHES { line } else { vello_cpu::kurbo::dash(line.iter(), from, gaps).collect() }
+    let many = long / gaps.iter().sum::<f64>() * gaps.len() as f64;
+    many.is_nan() || many > DASHES
+}
+
+pub fn dashed(line: BezPath, from: f64, gaps: &[f64]) -> BezPath {
+    if gaps.iter().sum::<f64>() <= 1e-6 || endless(&line, gaps) { line } else { vello_cpu::kurbo::dash(line.iter(), from, gaps).collect() }
 }
 
 pub fn shape(tag: &str, a: &Attrs) -> Result<BezPath, String> {

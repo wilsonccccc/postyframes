@@ -25,6 +25,15 @@ pub struct Inside {
     pub way: V3,
 }
 
+pub struct Sunk {
+    pub from: f64,
+    pub to: f64,
+    pub who: String,
+    pub deep: Option<f32>,
+    pub seen: f32,
+    pub kind: String,
+}
+
 pub struct Edge {
     pub from: f64,
     pub to: f64,
@@ -173,6 +182,49 @@ impl World {
             let same = own > 0.0 && (given - own).abs() <= 0.07 * own && (given - 1.0).abs() > 0.02;
             same.then(|| format!("{}: profile is {own:.2} wide already, and size=\"{size}\" multiplies that, so it is drawn {:.2} wide. Leave size out to get {own:.2}", self.told(&[k], false), own * given))
         }).collect()
+    }
+
+    pub fn sunk(&self, long: f64) -> Vec<Sunk> {
+        let units = self.units();
+        let times: Vec<f64> = (0..(long / PACE).ceil() as usize).map(|k| k as f64 * PACE + 0.02).filter(|t| *t < long).collect();
+        let all: Vec<Vec<Option<Bounds>>> = times.iter().map(|t| self.bodies(&units, *t)).collect();
+        let dry = |u: &Unit| u.who.iter().all(|k| self.things[*k].ground && self.things[*k].sea.is_none() && self.things[*k].kind == "plane");
+        let flat = |b: &Bounds| b.1[1] - b.0[1] < 0.06 * (b.1[0] - b.0[0]).min(b.1[2] - b.0[2]);
+        let bare = !units.iter().any(|u| u.solid || u.ready) && !all.iter().flatten().flatten().any(flat);
+        let mut out = vec![];
+        for (u, unit) in units.iter().enumerate().filter(|(_, u)| u.told && !u.solid) {
+            let kind = self.kind_of(&unit.who);
+            if kind.is_empty() {
+                continue;
+            }
+            let mut run: Option<Sunk> = None;
+            for (i, t) in times.iter().enumerate() {
+                let calm = |k: usize| all.get(k).is_none_or(|o| o[u].zip(all[i][u]).is_none_or(|(a, b)| (a.0[1] - b.0[1]).abs() < 0.002 * size(&b)));
+                let deep = all[i][u].filter(|_| calm(i + 1) && (i == 0 || calm(i - 1))).and_then(|b| {
+                    if bare {
+                        return Some(None);
+                    }
+                    let mid = [0, 2].map(|c| (b.0[c] + b.1[c]) / 2.0);
+                    let top = units.iter().zip(&all[i]).filter(|(x, _)| x.solid && dry(x)).filter_map(|(_, o)| *o).filter(|o| flat(o) && o.0[0] < mid[0] && o.1[0] > mid[0] && o.0[2] < mid[1] && o.1[2] > mid[1]).map(|o| o.1[1]).fold(f32::MIN, f32::max);
+                    let (deep, tall) = (top - b.0[1], b.1[1] - b.0[1]);
+                    (deep > tall * 0.05 && deep < tall * 0.95).then_some(Some(deep))
+                });
+                match (deep, run.as_mut()) {
+                    (Some(d), Some(r)) if r.deep.is_none() == d.is_none() => (r.to, r.deep) = (*t, r.deep.zip(d).map(|(a, b)| a.max(b))),
+                    (d, _) => {
+                        out.extend(run.take());
+                        run = d.map(|d| Sunk { from: *t - 0.02, to: *t, who: unit.name.clone(), deep: d, seen: 0.0, kind: kind.clone() });
+                    }
+                }
+                if let Some(r) = run.as_mut() {
+                    let (view, at) = (self.view_by(*t, 1000, (1000.0 / self.wide).round() as usize, &Default::default()), self.at_all(*t));
+                    let b = unit.who.iter().filter_map(|k| World::frame_of(&view, &self.corners(*k, *t, &at))).map(|b| b.0).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+                    r.seen = r.seen.max(b.map_or(0.0, |b| (b[2].min(1.0) - b[0].max(0.0)).max(0.0) * (b[3].min(1.0) - b[1].max(0.0)).max(0.0)));
+                }
+            }
+            out.extend(run);
+        }
+        out
     }
 
     pub fn resting(&self, long: f64) -> (Vec<Loose>, Vec<Inside>, Vec<Edge>) {

@@ -2622,7 +2622,11 @@ impl Loader<'_> {
                     let dash = own.get("data-pf-dash").cloned();
                     let slide = (dash.is_some() || own.contains_key("data-pf-slide")).then(|| Attrs::from([("dash".to_string(), dash.unwrap_or_default()), ("slide".to_string(), own.get("data-pf-slide").cloned().unwrap_or("0".into()))])).map(|m| Live::still(&m, &["dash", "slide"]));
                     let even = own.contains_key("data-pf-rule");
-                    out.pieces.push(Piece { path, fill, stroke, width, round, opacity: (see("fill-opacity"), see("stroke-opacity")), groups: chain.clone(), level, live, pen, word, dash: a.get("stroke-dasharray").map(|v| v.split([' ', ',']).filter_map(|x| x.trim_end_matches("px").parse::<f64>().ok()).filter(|x| *x >= 0.0).collect()).filter(|d: &Vec<f64>| d.iter().sum::<f64>() > 0.0).unwrap_or_default(), even, inks, slide, under: own.contains_key("data-pf-under") })
+                    let cut: Vec<f64> = a.get("stroke-dasharray").map(|v| v.split([' ', ',']).filter_map(|x| x.trim_end_matches("px").parse::<f64>().ok()).filter(|x| *x >= 0.0).collect()).filter(|d: &Vec<f64>| d.iter().sum::<f64>() > 0.0).unwrap_or_default();
+                    if !cut.is_empty() && vector::endless(&path, &cut) {
+                        self.fail("svg", place, format!("stroke-dasharray=\"{}\" cuts this line into more than 200,000 dashes. Make the dashes longer, or let the line end near the picture", a.get("stroke-dasharray").map_or("", String::as_str)));
+                    }
+                    out.pieces.push(Piece { path, fill, stroke, width, round, opacity: (see("fill-opacity"), see("stroke-opacity")), groups: chain.clone(), level, live, pen, word, dash: cut, even, inks, slide, under: own.contains_key("data-pf-under") })
                 }
                 Err(m) => self.fail("svg", place, m),
             }
