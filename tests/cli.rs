@@ -13030,6 +13030,52 @@ fn time_goes_by_the_beat_of_the_music() {
 }
 
 #[test]
+fn a_film_follows_its_music_by_itself() {
+    let d = temp("onbeat");
+    let ff = |filter: &str, out: &str| assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", filter]).arg(d.join(out)).status().unwrap().success());
+    ff("aevalsrc='(0.08+0.72*gte(t,16.1))*sin(2*PI*1000*t)*exp(-60*mod(t+0.4,0.5))*gte(t,0.1)':s=48000:d=40", "build.wav");
+    ff("aevalsrc='0.8*sin(2*PI*1000*t)*exp(-60*mod(t+0.4,0.5))*gte(t,0.1)':s=48000:d=30", "even.wav");
+    ff("anoisesrc=c=pink:a=0.3:r=48000:d=30:seed=7", "noise.wav");
+    let f = d.join("f.html");
+    let p = f.to_str().unwrap();
+    let scenes = "<scene id=\"a\" duration=\"2.2s\"><h1 at=\"0.6s\" style=\"animation: fade 0.1s\">One</h1><h2 at=\"1.4s\" style=\"animation: fade 0.1s\">Two</h2></scene><scene id=\"b\" duration=\"3.7s\"><h1>Three</h1></scene><scene id=\"c\" duration=\"2.4s\" enter=\"fade 0.3s\"><h1>Four</h1></scene>";
+    let write = |film: &str, music: &str| std::fs::write(&f, format!("<film width=\"320\" height=\"568\" fps=\"30\"{film}>{music}{scenes}</film>")).unwrap();
+    let line = |facts: &str, what: &str| facts.lines().find(|l| l.trim_start().starts_with(what)).unwrap_or_else(|| panic!("{what}: {facts}")).to_string();
+    let off = |l: &str| -> Vec<f64> { l.split(' ').filter(|x| x.starts_with(['+', '-'])).map(|x| x.parse().unwrap()).collect() };
+    write("", "<audio src=\"even.wav\"/>");
+    let loose = line(&run(&["facts", p]).1, "cuts:");
+    assert!(off(&loose).iter().any(|o| o.abs() > 60.0), "without the word nothing moves: {loose}");
+    write(" beat=\"auto\"", "<audio src=\"even.wav\"/>");
+    let facts = run(&["facts", p]).1;
+    let (cuts, seen) = (line(&facts, "cuts:"), line(&facts, "first seen:"));
+    assert!(off(&cuts).len() == 2 && off(&cuts).iter().all(|o| o.abs() < 20.0) && cuts.contains("b 2.00 s") && cuts.contains("c fully there at 6."), "{cuts}");
+    assert!(off(&seen)[..2].iter().all(|o| (-1.0..70.0).contains(o)), "{seen}");
+    write(" beat=\"auto\"", "<audio src=\"build.wav\" drop=\"#b\"/>");
+    let json = run(&["hear", p]).1;
+    assert!(json.contains("build.wav"), "{json}");
+    let wav = d.join("out.mp4");
+    let (code, text) = run(&["render", p, "-o", wav.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let raw = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&wav).args(["-ac", "1", "-ar", "8000", "-f", "f32le", "-"]).output().unwrap().stdout;
+    let x: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let top = |a: f64, b: f64| x[(a * 8000.0) as usize..(b * 8000.0) as usize].iter().fold(0f32, |m, v| m.max(v.abs()));
+    assert!(top(1.97, 2.2) > top(0.1, 1.9) * 3.0, "the rise is not on the cut: {} {}", top(1.97, 2.2), top(0.1, 1.9));
+    write("", "<audio src=\"even.wav\" drop=\"#b\"/>");
+    let (code, text) = run(&["check", p]);
+    assert!(text.contains("does not get clearly stronger") && !text.contains("error   beat"), "{code} {text}");
+    write("", "<audio src=\"build.wav\" drop=\"#nix\"/>");
+    assert!(run(&["check", p]).1.contains("There are: a, b, c"));
+    write(" beat=\"auto\"", "<audio src=\"noise.wav\"/>");
+    let (code, text) = run(&["check", p]);
+    assert!(code == 1 && text.contains("beat=\"auto\" can't follow \"noise.wav\""), "{text}");
+    write(" beat=\"auto\"", "");
+    assert!(run(&["check", p]).1.contains("beat=\"auto\" needs music"));
+    write(" beat=\"yes\"", "<audio src=\"even.wav\"/>");
+    assert!(run(&["check", p]).1.contains("write beat=\"auto\""));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_placed_inline_element_is_a_box_also_with_a_class() {
     let d = temp("inline-box");
     let (f, p) = (d.join("f.html"), d.join("s.png"));

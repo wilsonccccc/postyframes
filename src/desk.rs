@@ -651,10 +651,10 @@ fn high(data: &[Pair]) -> Option<f64> {
             continue;
         }
         let like = |lag: usize| { let (a, b) = (0..2048).fold((0.0, 1e-9), |(a, b), i| (a + x[i] * x[i + lag], b + x[i + lag] * x[i + lag])); a / (own * b).sqrt() };
-        let of: Vec<f32> = (0..1000).map(|lag| if lag < 96 { 0.0 } else { like(lag) }).collect();
+        let of: Vec<f32> = (0..1000).map(|lag| if lag < 23 { 0.0 } else { like(lag) }).collect();
         let top = of.iter().copied().fold(0.0, f32::max);
         if top > 0.75 {
-            all.extend((97..999).find(|l| of[*l] > top * 0.93 && of[*l] >= of[l - 1] && of[*l] >= of[l + 1]).map(|l| RATE / l as f64));
+            all.extend((24..999).find(|l| of[*l] > top * 0.93 && of[*l] >= of[l - 1] && of[*l] >= of[l + 1]).map(|l| { let (a, b, c) = (of[l - 1] as f64, of[l] as f64, of[l + 1] as f64); RATE / (l as f64 + 0.5 * (a - c) / (a - 2.0 * b + c).min(-1e-9)) }));
         }
     }
     all.sort_by(f64::total_cmp);
@@ -735,8 +735,9 @@ mod tests {
 
     #[test]
     fn a_pitch_moves_the_tone_and_keeps_the_length() {
-        for (half, want) in [(12.0, 440.0), (-5.0, 164.8), (3.0, 261.6)] {
-            let out = run(&desk(&[("pitch", &half.to_string())]), tone(220.0, 2.0, 0.3));
+        for (half, want) in [(12.0, 440.0), (-5.0, 164.8), (3.0, 261.6), (12.0, 880.0), (3.0, 523.2)] {
+            let from = if want > 500.0 { 440.0 } else { 220.0 };
+            let out = run(&desk(&[("pitch", &half.to_string())]), tone(from, 2.0, 0.3));
             let got = high(&out).unwrap();
             assert!(out.len() == 96000 && (got / want - 1.0).abs() < 0.02 && (level(&out[9600..86400]) - level(&tone(220.0, 1.0, 0.3))).abs() < 1.5, "{half}: {got} {} {}", out.len(), level(&out[9600..86400]));
         }

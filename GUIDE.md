@@ -887,6 +887,8 @@ It plays normally, slows down from 0.8 to 1.2 s, stays slow until 2.4 s and is b
 </film>
 ```
 
+**Let the film follow the music.** Write your seconds roughly and add `beat="auto"`: `<film beat="auto"><audio src="music.mp3"/>…`. Every scene becomes a whole number of beats, whole bars when that is near; `at` and `until` inside move to the closest beat or half beat and keep their order; a slow change such as `enter="fade 0.5s"` is finished on the beat; the music starts on a strong beat. Beats you wrote yourself stay, and so do voice, captions and CSS delays. `<audio drop="#reveal">` starts the music so that its strongest rise falls on the scene with that id; without a clear rise `check` says so and names the second of the best one. Looped music and scenes as long as a voice work too, only `drop` needs fixed seconds before its scene.
+
 `facts` names the tempo, how steady it is, the second of every beat, and how many ms each cut and each first sight lies from one. When no beat is certain the film stops with the reason: write seconds or take other music. When a piece can be counted at two tempos, `<audio tempo="80">` says which.
 
 **Music under a voice** lies 14 dB under it, whatever its `volume`. `<audio under="louder">` is 8 dB, `under="quieter"` 20 dB, or write the number: `under="10"`. `hear` measures it in the finished sound.

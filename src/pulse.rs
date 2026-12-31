@@ -97,7 +97,7 @@ impl Song {
         if let Some(p) = KNOWN.lock().ok().and_then(|k| k.as_ref()?.get(&key).cloned()) {
             return p;
         }
-        let made = raw(&self.file, self.skip).and_then(|x| find(&x, self.tempo));
+        let made = raw(&self.file, self.skip, LISTEN).and_then(|x| find(&x, self.tempo));
         if let Ok(mut k) = KNOWN.lock() {
             k.get_or_insert_default().insert(key, made.clone());
         }
@@ -123,8 +123,12 @@ impl Song {
     }
 }
 
-fn raw(file: &Path, skip: f64) -> Result<Vec<f64>, String> {
-    let o = Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-format_whitelist", crate::sound::MEDIA, "-i"]).arg(file).args(["-vn", "-af", &format!("aresample=async=1:first_pts=0,atrim=start={skip:.4},asetpts=PTS-STARTPTS"), "-t", &format!("{LISTEN}"), "-ac", "1", "-ar", "11025", "-f", "f32le", "-"]).output().map_err(|_| "ffmpeg was not found")?;
+pub fn level(file: &Path, skip: f64) -> Result<Vec<f64>, String> {
+    Ok(raw(file, skip, 1200.0)?.chunks((RATE * 0.05) as usize).map(|c| c.iter().map(|v| v * v).sum::<f64>() / c.len() as f64).collect())
+}
+
+fn raw(file: &Path, skip: f64, long: f64) -> Result<Vec<f64>, String> {
+    let o = Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-format_whitelist", crate::sound::MEDIA, "-i"]).arg(file).args(["-vn", "-af", &format!("aresample=async=1:first_pts=0,atrim=start={skip:.4},asetpts=PTS-STARTPTS"), "-t", &format!("{long}"), "-ac", "1", "-ar", "11025", "-f", "f32le", "-"]).output().map_err(|_| "ffmpeg was not found")?;
     let x: Vec<f64> = o.stdout.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b) as f64).collect();
     if x.is_empty() { Err("it has no sound that can be read".into()) } else { Ok(x) }
 }
@@ -277,7 +281,10 @@ pub fn find(x: &[f64], tempo: Option<f64>) -> Seen {
     let mut off: Vec<f64> = (0..n.saturating_sub(most).max(1)).step_by((most / 2).max(1)).map(|i| {
         let sum = |k: i64| (i..(i + most).min(n)).map(|b| value(&o, first + b as f64 * p + k as f64)).sum::<f64>();
         let close = (-5..=5).map(sum).fold(0.0, f64::max);
-        lost += usize::from(close / ((i + most).min(n) - i) as f64 <= score * 0.45);
+        let each = close / ((i + most).min(n) - i) as f64;
+        let (a, b) = ((first + i as f64 * p) as usize, ((first + (i + most).min(n) as f64 * p) as usize).min(o.len()));
+        let around = o[a.min(b)..b].iter().sum::<f64>() / b.saturating_sub(a).max(1) as f64;
+        lost += usize::from(each <= score * 0.45 && each < around * 3.0);
         let top = (-reach..=reach).map(|k| (sum(k), k)).max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.abs().cmp(&a.1.abs())));
         top.filter(|x| x.1.abs() <= 5 || x.0 > close * 1.3).map_or(0.0, |x| x.1 as f64 * STEP)
     }).collect();

@@ -1451,6 +1451,9 @@ impl Loader<'_> {
         let end = if repeat { end } else { end.min(start + at + long) };
         let (volume, desk) = self.desk(e, &place, Some(0.35));
         let volume = volume.unwrap_or(0.35);
+        if let Some(p) = desk.as_ref().and_then(|d| d.level.last()).filter(|p| p[0] > end - start - at + 0.05) {
+            self.heed(&place, format!("volume: its point at {} s is never reached, because \"{src}\" is heard for only {:.1} s here. The seconds count from its start", tidy(p[0]), end - start - at));
+        }
         let under = match e.value().attr("under").map(|v| (v, v.trim().trim_end_matches("dB").trim().parse::<f64>())) {
             None => Some(sound::UNDER.max(-2.0 - 20.0 * volume.max(1e-6).log10())),
             Some(("louder", _)) => Some(8.0),
@@ -5159,6 +5162,8 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     let draft = crate::cause::draft();
     let mut src = story::expand(src);
     src = crate::moves::expand(&src, &mut bad);
+    let (fitted, offbeat) = crate::onbeat::fit(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
+    src = fitted;
     let doubled = crate::parts::doubled(&src);
     src = crate::parts::expand(&src, &mut bad, &mut 0, wide);
     src = crate::alive::expand(&src);
@@ -5285,6 +5290,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     };
     bad.into_iter().for_each(|(p, m)| l.fail("part", p, m));
     l.problems.extend(doubled.into_iter().map(|(place, text)| Problem { error: false, code: "part", text, place, time: None }));
+    l.problems.extend(offbeat.into_iter().map(|(place, text)| Problem { error: false, code: "beat", text, place, time: None }));
     lone.into_iter().for_each(|(n, m)| l.fail("style", format!("line {n}"), m));
     l.problems.extend(figures::UNCLEAR.take().into_iter().chain(crate::truth::SAID.with_borrow(Vec::clone)).map(|(place, text)| Problem { error: false, code: "number", text, place, time: None }));
     for s in dom.select(&pick("style")?) {

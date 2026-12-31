@@ -229,6 +229,22 @@ pub fn pulse(song: &crate::pulse::Song) -> Result<crate::pulse::Pulse, String> {
     known(|| song.pulse(), |p| json!([p.period, p.first, p.loose]), |v| Some(crate::pulse::Pulse { period: v[0].as_f64()?, first: v[1].as_f64()?, loose: v[2].as_f64()? }))
 }
 
+pub fn level(file: &Path, tag: u64, skip: f64) -> Result<Vec<f64>, String> {
+    static HELD: std::sync::Mutex<Vec<(u64, u64, Vec<f64>)>> = std::sync::Mutex::new(vec![]);
+    let key = (tag, (skip * 1000.0) as u64);
+    let make = || {
+        if let Some(l) = HELD.lock().ok().and_then(|h| h.iter().find(|h| (h.0, h.1) == key).map(|h| h.2.clone())) {
+            return Ok(l);
+        }
+        let l: Vec<f64> = crate::pulse::level(file, skip)?.into_iter().map(|v| (v * 1e7).round() / 1e7).collect();
+        if let Ok(mut h) = HELD.lock() {
+            h.push((key.0, key.1, l.clone()));
+        }
+        Ok(l)
+    };
+    known(make, |l| json!(l), |v| v.as_array()?.iter().map(Value::as_f64).collect())
+}
+
 pub fn own(dir: &Path, src: &str, words: Option<&str>) -> Result<Speech, String> {
     known(|| own_now(dir, src, words), said, told)
 }
