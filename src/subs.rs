@@ -20,7 +20,9 @@ fn joined(words: &[Word]) -> String {
     let mut out = String::new();
     for w in words {
         let close = |c: Option<char>| c.is_some_and(lang::close_script);
-        if !out.is_empty() && !(close(out.chars().last()) && close(w.0.chars().next())) {
+        let before = out.trim_end_matches(['”', '’']).chars().last();
+        let after = w.0.trim_start_matches(['“', '‘']).chars().next();
+        if !out.is_empty() && !(close(before) && close(after)) {
             out.push(' ');
         }
         out += w.0.trim();
@@ -251,5 +253,26 @@ mod tests {
         let all = cues(&words, 30.0);
         fits(&all, 32);
         assert!(all.iter().any(|c| c.lines.iter().any(|l| l.contains(' '))));
+    }
+
+    #[test]
+    fn quotes_keep_the_same_spacing_after_a_cut() {
+        for (a, b, want) in [
+            ("她说：", "“再见。”", "她说：“再见。”"),
+            ("“走吧，”", "她说。", "“走吧，”她说。"),
+            ("‘走吧，’", "她说。", "‘走吧，’她说。"),
+            ("她说：", "‘再见。’", "她说：‘再见。’"),
+            ("“好，”", "“走吧。”", "“好，”“走吧。”"),
+            ("Say", "“go.”", "Say “go.”"),
+            ("“Go,”", "she said.", "“Go,” she said."),
+            ("He:", "“走”", "He: “走”"),
+            ("她说", "“go”", "她说 “go”"),
+        ] {
+            let pair = [(a.to_string(), 0.0, 1.0), (b.to_string(), 1.0, 2.0)];
+            let one = [(want.to_string(), 0.0, 2.0)];
+            for vtt in [false, true] {
+                assert_eq!(text(&cues(&pair, 3.0), vtt), text(&cues(&one, 3.0), vtt), "{a} + {b}");
+            }
+        }
     }
 }
