@@ -5169,7 +5169,8 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     src = crate::moves::expand(&src, &mut bad);
     let (fitted, offbeat) = crate::onbeat::fit(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
     src = fitted;
-    src = crate::around::expand(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
+    let mut lost = vec![];
+    src = crate::around::expand(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad, &mut lost);
     let doubled = crate::parts::doubled(&src);
     src = crate::parts::expand(&src, &mut bad, &mut 0, wide);
     src = crate::alive::expand(&src);
@@ -5296,6 +5297,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     };
     bad.into_iter().for_each(|(p, m)| l.fail("part", p, m));
     l.problems.extend(doubled.into_iter().map(|(place, text)| Problem { error: false, code: "part", text, place, time: None }));
+    l.problems.extend(lost.into_iter().map(|text| Problem { error: false, code: "face-cut", text, place: "<around>".into(), time: None }));
     l.problems.extend(offbeat.into_iter().map(|(place, text)| Problem { error: false, code: "beat", text, place, time: None }));
     lone.into_iter().for_each(|(n, m)| l.fail("style", format!("line {n}"), m));
     l.problems.extend(figures::UNCLEAR.take().into_iter().chain(crate::truth::SAID.with_borrow(Vec::clone)).map(|(place, text)| Problem { error: false, code: "number", text, place, time: None }));

@@ -24,6 +24,10 @@ mod face {
         pub w: f64,
         pub h: f64,
     }
+    pub fn each(_: &std::path::Path, _: f64, _: f64) -> Vec<Face> {
+        vec![]
+    }
+
     pub fn main(_: &std::path::Path, _: f64, _: f64) -> Option<Face> {
         None
     }

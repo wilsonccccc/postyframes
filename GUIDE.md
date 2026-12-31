@@ -420,7 +420,7 @@ Two steps: `postyframes cutout talk.mp4 -o person.webm` cuts the person out on y
 <around src="talk.mp4" person="person.webm" volume="1" look="color sticker word" colors="#1d2bff, #6a5cff" text="Listen up" at="1s" until="4s"/>
 ```
 
-It fills the frame, lays both clips exactly on each other, keeps the person in the middle when an upright film cuts a wide clip (`focus="40% 50%"` chooses yourself), and measures where they stand from `at` to `until`: words go where the person covers a part of them and it still reads: no digit, no first letter and no short word is hidden. When nothing fits, the error says where the person stands. Before `at` and after `until` the plain clip shows. `style="left: 0px; top: 200px; width: 1080px; height: 1200px"` for a smaller place.
+It fills the frame, lays both clips exactly on each other, keeps the whole face, a little aside when a word needs the room, when an upright film cuts a wide clip (`focus="40% 50%"` chooses yourself; with two people who do not both fit, the error names the focus of each), and measures where they stand from `at` to `until`: words go where the person covers a part of them and it still reads: no number with its sign, no first or last letter and no short word is hidden. When nothing fits, the error says where the person stands. Before `at` and after `until` the plain clip shows. `style="left: 0px; top: 200px; width: 1080px; height: 1200px"` for a smaller place.
 
 One look of each group, together in one `look`:
 
