@@ -863,6 +863,12 @@ fn twenty_looks_behind_and_around_a_person_draw_without_a_mistake() {
         let (code, text) = film((640, 360), more);
         assert!(code != 0 && text.contains(said), "{more}: {text}");
     }
+    for value in ["3.5 km", "24/7", "12 000"] {
+        for size in [(640, 360), (540, 960)] {
+            let (code, text) = film(size, &format!("look=\"number\" value=\"{value}\""));
+            assert!(code == 0, "{value} in {size:?}: {text}");
+        }
+    }
     stander(&d, (640, 360), (0, 0, 640, 360));
     let (code, text) = film((640, 360), "look=\"word\" text=\"LISTEN\"");
     assert!(code != 0 && text.contains("can't be read behind this person: they stand at left 0"), "{text}");
