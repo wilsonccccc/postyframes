@@ -8398,11 +8398,20 @@ fn filmed_leather_has_no_lone_bright_specks_where_it_turns_away() {
 #[test]
 fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
     let d = temp("ways");
+    image::RgbImage::from_fn(1024, 512, |x, y| {
+        let (a, b) = (x as f64 / 1024.0 * std::f64::consts::TAU, y as f64 / 512.0);
+        let hill = b > 0.52 + 0.05 * (a * 3.0).sin() + 0.02 * (a * 11.0).cos();
+        let tree = hill && (a * 24.0).sin() * (b * 90.0).sin() > 0.5;
+        image::Rgb(if tree { [38, 74, 30] } else if hill { [96, 134, 60] } else { [(90.0 + 150.0 * b + 30.0 * a.sin()) as u8, (130.0 + 150.0 * b) as u8, 235] })
+    }).save(d.join("pano.png")).unwrap();
     let ground = r##"<mesh shape="plane" size="30 1 30" color="#4a5a48" surface="grass"/>"##;
     let films = [
         ("day", r#"light="day""#, format!(r##"{ground}<mesh shape="box" size="1 1 1" pos="-1.2 0.5 0" color="#a5502f" surface="brick"/><mesh shape="sphere" size="1.2" pos="0.8 0.6 0" color="#d0d4da" metal="1" shine="0.9"/>"##)),
         ("night", r#"light="night""#, format!(r##"{ground}<flame pos="-1.2 0.3 0" size="0.7"/><light pos="0 4 2" to="0.6 0 0" cone="36" beam="0.5" power="2" reach="9"/><light pos="1.5 1.4 0.6" color="#ffb060" reach="5"/><mesh shape="sphere" size="0.6" pos="0.8 0.4 0" color="#ffffff"/><particles pos="0 0.2 0.6" rate="30" life="1.6" speed="0 1 0" spread="0.5" size="0.06" color="#ffb040" glow/>"##)),
         ("glass", r#"light="studio""#, r##"<mesh shape="plane" size="30 1 30" color="#3a3340"/><mesh shape="box" size="3 1.8 0.1" pos="0 0.9 -1" color="#e86f3c"/><mesh shape="sphere" size="1.2" pos="0 0.7 0.4" color="#cfe8ff" opacity="0.25" shine="0.95"/>"##.to_string()),
+        ("around", r#"background="sky:pano.png" sky-turn="200""#, r##"<mesh shape="plane" size="6 1 6" color="#8a8178"/><mesh shape="sphere" size="1.3" pos="-0.9 0.65 0" color="#d0d4da" metal="1" shine="0.95"/><mesh shape="sphere" size="1.2" pos="0.6 0.6 0.3" color="#e4572e" metal="1" shine="0.6"/><mesh shape="sphere" size="0.9" pos="0 1.9 0" color="#ffffff" glass/>"##.to_string()),
+        ("around-turning", r#"background="sky:pano.png" haze="20""#, format!(r##"{ground}<mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#d0d4da" metal="1" shine="0.9"/><mood at="0s" over="1s" sky-turn="120"/>"##)),
+        ("around-changing", r#"background="sky:pano.png""#, r##"<mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#d0d4da" metal="1" shine="0.9"/><mood at="0s" over="1.2s" background="#20304a"/>"##.to_string()),
         ("sea", r#"light="golden""#, r##"<mesh shape="sea" size="60 1 60" color="#1f6f8f" wave="0.35" length="4"/>"##.to_string()),
         ("clear", r#"background="none""#, r##"<mesh shape="torus" size="1.4" pos="0 0.6 0" color="#d8b040" metal="1" shine="0.8"/>"##.to_string()),
         ("falls", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.7" pos="0 1.6 0" turn="20 30 0" color="#e4572e" falls="0.1s"/><mesh shape="box" size="0.7" pos="0.2 0.35 0" color="#2f6fed" falls/>"##.to_string()),

@@ -192,8 +192,9 @@ pub struct SScene {
 
 impl SAir {
     pub fn new(a: &Air) -> SAir {
-        let has = f32::from_bits(a.back.is_some() as u32 | (a.zenith.is_some() as u32) << 1);
-        SAir([(a.sun, has), (a.sky, 0.0), (a.sunlight, 0.0), (a.ground, 0.0), (a.back.unwrap_or([0.0; 3]), 0.0), (a.zenith.unwrap_or([0.0; 3]), 0.0), (a.horizon, 0.0)].map(four))
+        let has = f32::from_bits(a.back.is_some() as u32 | (a.zenith.is_some() as u32) << 1 | (a.pano.is_some() as u32) << 2);
+        let (pano, turn) = a.pano.map_or((0, 0.0), |p| (p.0 as u32, p.1.to_radians()));
+        SAir([(a.sun, has), (a.sky, f32::from_bits(pano)), (a.sunlight, turn), (a.ground, 0.0), (a.back.unwrap_or([0.0; 3]), 0.0), (a.zenith.unwrap_or([0.0; 3]), 0.0), (a.horizon, 0.0)].map(four))
     }
 }
 
@@ -274,7 +275,7 @@ pub fn baked(world: &World) -> Baked {
     let mut all = vec![];
     bytes(&mut all, super::super::shades());
     let mats_at = all.len();
-    let many: usize = world.things.iter().map(|t| t.mesh.mats.len()).sum();
+    let many: usize = world.panos.len() + world.things.iter().map(|t| t.mesh.mats.len()).sum::<usize>();
     let mut more: Vec<Arc<Tex>> = vec![];
     if world.felt() {
         world.things.iter().flat_map(|t| &t.mesh.mats).flat_map(|m| [&m.feel, &m.bump]).flatten().for_each(|x| { super::chipdata::kept(&mut more, x); });
@@ -308,6 +309,11 @@ pub fn baked(world: &World) -> Baked {
         known.push((p, [tex, holes, ink]));
         [tex, holes, ink]
     };
+    for p in &world.panos {
+        let at = lay(&mut all, &p.tex);
+        all[mats_at + k * 16..][..16].copy_from_slice(&words(&Mat { texture: Some(p.tex.clone()), ..Mat::plain([0.0; 3]) }, at, false));
+        k += 1;
+    }
     for th in &world.things {
         first.push(k as u32);
         for m in &th.mesh.mats {

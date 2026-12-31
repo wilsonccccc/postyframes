@@ -4,7 +4,7 @@ alias P2 = array<f32, 2>;
 struct Tri { scr: array<P3, 3>, p: array<P3, 3>, n: array<P3, 3>, rest: array<P3, 3>, uv: array<P2, 3>, area: f32, who: u32, mat_id: u32 }
 struct Thing { flags: u32, shine: f32, fade: f32, loud: f32, tint: P3, keep: u32, skin: u32, along: u32, grain: f32, snow: f32, top: f32, amp: f32, wave: f32, speed: f32, deep: f32, shore: u32, wet: f32, air: f32 }
 struct Mat { color: vec3f, metal: f32, rough: f32, alpha: f32, cut: f32, flags: u32, tex: u32, holes: u32, w: u32, h: u32, ink: u32, feel: u32, bump: u32 }
-struct Air { sun: vec3f, has: u32, sky: vec3f, x1: f32, sunlight: vec3f, x2: f32, ground: vec3f, x3: f32, back: vec3f, x4: f32, zenith: vec3f, x5: f32, horizon: vec3f, x6: f32 }
+struct Air { sun: vec3f, has: u32, sky: vec3f, pano: u32, sunlight: vec3f, turn: f32, ground: vec3f, x3: f32, back: vec3f, x4: f32, zenith: vec3f, x5: f32, horizon: vec3f, x6: f32 }
 struct Lamp { p: P3, reach: f32, c: P3, flags: u32, aim: P3, out: f32, full: f32, beam: f32, right: P3, up: P3, dir: P3, k: f32, size: u32, at: u32 }
 struct Scene {
     eye: vec3f, f: f32,
@@ -41,7 +41,7 @@ struct Scene {
 
 const LEAFY = 1u; const GROUND = 2u; const ENDLESS = 4u; const EMIT = 8u; const SOFT = 16u; const MIRROR = 32u; const FLAME = 64u; const SKIN = 128u; const SEA = 256u; const TINT = 512u; const SHINE = 1024u; const SNOW = 2048u; const POOL = 4096u; const BLOCK = 8192u; const BEVEL = 16384u; const NIGHT = 32768u; const LIQUID = 65536u; const THIN = 131072u; const WOOD = 262144u;
 const BLEND = 1u; const GLOW = 2u; const CUT = 4u; const TEX = 8u; const HOLES = 16u; const SMALL = 32u; const WORN = 64u; const SCREEN = 128u;
-const BACK = 1u; const ZENITH = 2u;
+const BACK = 1u; const ZENITH = 2u; const PANO = 4u;
 const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u; const FILMED = 32768u; const TRUE_TO = 65536u;
 const AIMED = 1u; const SHADED = 2u;
 const NONE = 0xFFFFFFFFu;
@@ -504,6 +504,7 @@ fn ripple(x: f32, z: f32, t: f32, blur: f32) -> vec2f {
 
 fn toward(a: u32, way: vec3f) -> vec4f {
     let bits = s.airs[a].has;
+    if (has(bits, PANO)) { return vec4f(pano(a, way, 0.0), 1.0); }
     if (!has(bits, ZENITH)) { return vec4f(s.airs[a].back, select(0.0, 1.0, has(bits, BACK))); }
     let d = unit(way);
     let up = d.y;
@@ -919,6 +920,7 @@ fn bar(angle: f32, w: f32, up: f32, tall: f32) -> f32 {
 }
 fn studio(r: vec3f, shine: f32) -> vec3f {
     let blur = clamp(1.0 - shine, 0.0, 1.0);
+    if (has(s.airs[0].has, PANO)) { return pano(0u, r, blur); }
     let up = r.y;
     let soft = 0.04 + 0.25 * blur;
     let horizon = ease(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
@@ -1005,6 +1007,12 @@ fn tex_seen(m: Mat, uv: vec2f, wide: f32) -> vec3f {
     let a = tex_level(m, uv, u32(level));
     if (part < 0.02) { return a; }
     return a + (tex_level(m, uv, u32(level) + 1u) - a) * part;
+}
+fn pano(a: u32, way: vec3f, blur: f32) -> vec3f {
+    let m = mat_of(s.airs[a].pano);
+    let d = unit(way);
+    let uv = vec2f(0.5 + (atan2(d.x, -d.z) + s.airs[a].turn) / TURN, min(acos(clamp(d.y, -1.0, 1.0)) / (TURN / 2.0), 0.99999));
+    return unroll3(tex_seen(m, uv, blur * blur * f32(m.w) / 4.0) * 0.995);
 }
 fn tex_sharp(m: Mat, id: u32, uv: vec2f, e1: vec3f, e2: vec3f, n: vec3f, view: vec3f, px: f32) -> vec3f {
     let g = cross(e1, e2);

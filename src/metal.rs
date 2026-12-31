@@ -182,11 +182,13 @@ struct GAir {
     zenith: V3,
     horizon: V3,
     has: u32,
+    pano: u32,
+    turn: f32,
 }
 
 impl GAir {
     fn new(a: &Air) -> GAir {
-        GAir { sun: a.sun, sky: a.sky, sunlight: a.sunlight, ground: a.ground, back: a.back.unwrap_or([0.0; 3]), zenith: a.zenith.unwrap_or([0.0; 3]), horizon: a.horizon, has: a.back.is_some() as u32 | (a.zenith.is_some() as u32) << 1 }
+        GAir { sun: a.sun, sky: a.sky, sunlight: a.sunlight, ground: a.ground, back: a.back.unwrap_or([0.0; 3]), zenith: a.zenith.unwrap_or([0.0; 3]), horizon: a.horizon, has: a.back.is_some() as u32 | (a.zenith.is_some() as u32) << 1 | (a.pano.is_some() as u32) << 2, pano: a.pano.map_or(0, |p| p.0 as u32), turn: a.pano.map_or(0.0, |p| p.1.to_radians()) }
     }
 }
 
@@ -572,12 +574,16 @@ impl Drop for Lent<'_> {
     }
 }
 
+fn pictured(x: &super::super::Tex, [tex, holes, ink]: [u32; 3]) -> GMat {
+    GMat { color: [0.0; 3], metal: 0.0, rough: 0.0, alpha: 1.0, cut: 0.0, flags: 1 << 3 | (matches!(x.px, super::super::Ink::Small(..)) as u32) << 5, tex, holes, w: x.w, h: x.h, ink, feel: 0, bump: 0 }
+}
+
 fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
     use super::super::Ink;
     let (mut mats, mut tex, mut holes, mut first) = (vec![], Vec::<V3>::new(), Vec::<u8>::new(), vec![]);
     let mut known: Vec<(*const super::super::Tex, [u32; 3])> = vec![];
     let mut inks: Vec<(*const Vec<[u8; 3]>, u32)> = vec![];
-    let total = world.things.iter().map(|t| t.mesh.mats.len()).sum::<usize>() as u32;
+    let total = (world.panos.len() + world.things.iter().map(|t| t.mesh.mats.len()).sum::<usize>()) as u32;
     let mut more: Vec<Arc<super::super::Tex>> = vec![];
     let mut lay = |x: &Arc<super::super::Tex>| -> [u32; 3] {
         let p = Arc::as_ptr(x);
@@ -605,6 +611,10 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
         known.push((p, [from, hole, ink]));
         [from, hole, ink]
     };
+    for p in &world.panos {
+        let at = lay(&p.tex);
+        mats.push(pictured(&p.tex, at));
+    }
     for th in &world.things {
         first.push(mats.len() as u32);
         for m in &th.mesh.mats {
@@ -629,8 +639,8 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
         }
     }
     for x in &more {
-        let [at, hole, ink] = lay(x);
-        mats.push(GMat { color: [0.0; 3], metal: 0.0, rough: 0.0, alpha: 1.0, cut: 0.0, flags: 1 << 3 | (matches!(x.px, Ink::Small(..)) as u32) << 5, tex: at, holes: hole, w: x.w, h: x.h, ink, feel: 0, bump: 0 });
+        let at = lay(x);
+        mats.push(pictured(x, at));
     }
     let mut f = Fixed { mats: Buffer::new(), tex: Buffer::new(), holes: Buffer::new(), first };
     f.mats.put(chip, &mats)?;

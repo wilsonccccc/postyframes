@@ -5358,9 +5358,10 @@ impl World {
             skins[who].as_ref().filter(|_| i == 0).unwrap_or(&ms[i])
         };
         let (air, sides) = self.air(t);
+        let sides = sides.filter(|s| s.0.pano.zip(s.1.pano).is_none_or(|(a, b)| a.0 != b.0));
         let flat = air.back.map(|c| c.map(unroll));
         let back_dir = |d: V3| -> Option<V3> {
-            let Some((from, to, k)) = sides.filter(|s| air.zenith.is_some() && s.0.pano.zip(s.1.pano).is_none_or(|(a, b)| a.0 != b.0)) else { return if air.zenith.is_none() { flat } else { air.toward(d, &self.panos) } };
+            let Some((from, to, k)) = sides.filter(|_| air.zenith.is_some()) else { return if air.zenith.is_none() { flat } else { air.toward(d, &self.panos) } };
             let [a, b] = [&from, &to].map(|s| s.toward(d, &self.panos).map(|c| if s.zenith.is_none() { c.map(unroll) } else { c }));
             a.zip(b).map(|(a, b)| [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * k)).or(a).or(b)
         };
@@ -5500,7 +5501,7 @@ impl World {
         let lens = if rough || under.is_some() { None } else { self.focused(t, eye, look, fwd, h) };
         let near = 0.05f32;
         let mut subs: Vec<Sub> = Vec::with_capacity(tris.runs.iter().map(|r| tris.count(r)).sum::<usize>() / 2);
-        let lean = !rough && self.panos.is_empty() && chip::on() && self.things.iter().all(|th| chip::draws(th.glass.is_some(), th.live.is_some()));
+        let lean = !rough && chip::on() && self.things.iter().all(|th| chip::draws(th.glass.is_some(), th.live.is_some()));
         let mut extra: Vec<Lit> = Vec::with_capacity(if lean { 64 } else { tris.runs.iter().filter(|r| !matches!(r, Run::Fixed(_))).map(|r| tris.count(r)).sum::<usize>() / 2 });
         let screen = |c: V3| [(c[0] * f / aspect / c[2] + 1.0) * 0.5 * bw as f32, (1.0 - c[1] * f / c[2]) * 0.5 * bh as f32, c[2]];
         let (edge, side) = (1.0 / f, aspect / f);
