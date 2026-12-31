@@ -214,7 +214,8 @@ Begin
                                     site/ beside the film. No script of it runs. With a free piece of music that
                                     suits it: --no-music leaves it out. A saved page works too: start page.html
           talk.mp4                  a first film of a clip in which someone speaks: the long pauses are out, with captions
-                                    --short 45: an upright short of its best part, up to 45 s, with a title and a clean voice
+                                    --short 45: an upright short of its best part, up to 45 s, with a clean voice and
+                                    --title 'your words' over its start, clear of the face
           cut.otio                  the timeline of another program as a film: .otio, .fcpxml (Final Cut), .xml (Premiere), .edl
                                     when its words are known. The clip itself stays as it is. --size 1080x1920: upright
   style   [name]                    finished films in three styles, to learn from
@@ -400,6 +401,7 @@ struct Args {
     over: f64,
     marks: bool,
     short: Option<f64>,
+    title: Option<String>,
     languages: Option<String>,
     language: Option<String>,
     all: bool,
@@ -410,7 +412,7 @@ struct Args {
 
 impl Args {
     fn none() -> Args {
-        Args { short: None, files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, setup: false, public: false, parts: None, repo: None, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false }
+        Args { short: None, title: None, files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, setup: false, public: false, parts: None, repo: None, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false }
     }
 }
 
@@ -448,6 +450,7 @@ fn args() -> Result<Args, String> {
             "--around" => a.around = Some(it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).ok_or("--around needs a time in seconds, like --around 3.2")?),
             "--over" => a.over = it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).filter(|v| *v > 0.0).ok_or("--over needs a length in seconds, like --over 0.5")?,
             "--marks" => a.marks = true,
+            "--title" => a.title = Some(it.pop_front().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| (1..=60).contains(&t.chars().count())).ok_or("--title needs the words over the first seconds, 3 to 7 of them, like --title 'Why lids stick'")?),
             "--short" => {
                 let own = it.front().and_then(|v| v.trim_end_matches('s').parse::<f64>().ok());
                 if own.is_some() {
@@ -1754,7 +1757,7 @@ fn run() -> Result<bool, String> {
             return Ok(true);
         }
         if talk::is(file) {
-            print!("{}", talk::start(&a.files.iter().map(std::path::PathBuf::from).collect::<Vec<_>>(), a.out.as_deref(), a.size, a.short)?);
+            print!("{}", talk::start(&a.files.iter().map(std::path::PathBuf::from).collect::<Vec<_>>(), a.out.as_deref(), a.size, a.short, a.title.clone())?);
             return Ok(true);
         }
         let text = std::fs::read_to_string(file).map_err(|e| format!("can't read {file}: {e}"))?;

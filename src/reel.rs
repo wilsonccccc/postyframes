@@ -136,6 +136,12 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], speakers: &[(
     best
 }
 
+pub fn telling(words: &[Word]) -> Vec<String> {
+    let mut all: Vec<&[Word]> = lines(words).into_iter().filter(|l| ends(&words[l.j].0)).map(|l| &words[l.i..=l.j]).filter(|p| p.len() > 3).collect();
+    all.sort_by(|a, b| opens(b).total_cmp(&opens(a)).then(a[0].1.total_cmp(&b[0].1)));
+    all.into_iter().take(3).map(|p| p.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" ")).collect()
+}
+
 pub fn title(words: &[Word], cut: &[(f64, f64, String)]) -> Option<String> {
     let start = words.first()?.1;
     let whole = lines(words).into_iter().filter(|l| ends(&words[l.j].0) && (l.i == 0 || ends(&words[l.i - 1].0))).map(|l| &words[l.i..=l.j]);

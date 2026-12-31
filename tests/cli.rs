@@ -19135,6 +19135,13 @@ fn a_raw_clip_becomes_a_short_in_one_command() {
     let gone: Vec<(f64, f64)> = page.split("drop=\"").nth(1).unwrap().split('"').next().unwrap().split('|').map(|p| p.trim().split_once('-').unwrap()).map(|(a, b)| (a.trim_end_matches('s').parse().unwrap(), b.trim_end_matches('s').parse().unwrap())).collect();
     assert!(gone.iter().any(|g| g.0 <= 4.0 && g.1 >= 4.3 && g.1 <= 4.5) && gone.iter().all(|g| g.1 <= 4.5 || g.0 >= 5.7), "{gone:?}");
     assert_eq!(run(&["check", out.to_str().unwrap()]).0, 0);
+    assert!(text.contains("again with --title") && text.contains("What the clip says most plainly:\n  \""), "{text}");
+    let named = d.join("named.html");
+    let (code, text) = run(&["start", clip, "--short", "--title", "Three <b> lids", "-o", named.to_str().unwrap()]);
+    let titled = std::fs::read_to_string(&named).unwrap();
+    assert!(code == 0 && !text.contains("No title") && titled.contains("<div id=\"title\" until=\"3.4s\"") && titled.contains("Three &lt;b") , "{text} {titled}");
+    assert_eq!(run(&["check", named.to_str().unwrap()]).0, 0);
+    assert!(run(&["start", clip, "--title", " ", "-o", d.join("y.html").to_str().unwrap()]).1.contains("--title needs"));
     let words = "{\"words\": [[\"And\", 0.6, 0.9], [\"so\", 1.0, 1.4], [\"he\", 1.5, 1.7], [\"left.\", 1.8, 2.3], [\"Why\", 2.6, 2.8], [\"do\", 2.9, 3.0], [\"most\", 3.1, 3.4], [\"lids\", 3.5, 3.7], [\"stick?\", 3.8, 4.3], [\"Never\", 4.5, 4.8], [\"twist\", 4.9, 5.2], [\"them\", 5.3, 5.7], [\"cold.\", 5.8, 6.2], [\"Warm\", 6.4, 6.7], [\"it\", 6.8, 7.0], [\"first.\", 7.1, 7.6], [\"Done.\", 8.0, 8.6]], \"length\": 10}";
     talker(&d, "640x360", "0.06*(random(0)-0.5)", "", Some(words));
     let out = d.join("part.html");
