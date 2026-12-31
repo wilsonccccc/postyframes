@@ -620,7 +620,8 @@ impl Tag<'_> {
             if let Some(s) = other {
                 return format!("\"{words}\" can't be read behind this person with focus=\"{:.0}% {:.0}%\". focus=\"{:.0}% {:.0}%\" leaves room for it", seen.focus.0 * 100.0, seen.focus.1 * 100.0, s.focus.0 * 100.0, s.focus.1 * 100.0);
             }
-            format!("\"{words}\" can't be read behind this person: they stand at left {:.0} to {:.0} px, top {:.0} to {:.0} px of {:.0} x {:.0}. Take a shorter word, a wider clip, or another moment with at and until", b.x0, b.x1, b.y0, b.y1, seen.size.width, seen.size.height)
+            let front = seen.face().map(|f| f.y1 + f.height() * 0.3).filter(|y| *y < seen.size.height * 0.75).map_or(String::new(), |y| format!(". Or put it in front, under the chin: <h1 style=\"position: absolute; left: 0px; top: {y:.0}px; width: {:.0}px; text-align: center\"> after the <around>", seen.size.width));
+            format!("\"{words}\" can't be read behind this person: they stand at left {:.0} to {:.0} px, top {:.0} to {:.0} px of {:.0} x {:.0}. Take a shorter word, a wider clip, or another moment with at and until{front}", b.x0, b.x1, b.y0, b.y1, seen.size.width, seen.size.height)
         })?;
         Ok((put, ways.swap_remove(k)))
     }
