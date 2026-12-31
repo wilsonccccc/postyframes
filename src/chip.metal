@@ -149,6 +149,47 @@ static float3 hide(float3 q) {
 
 constant float2 SMEAR[7] = {{-0.45f, 0.054f}, {-0.3f, 0.123f}, {-0.15f, 0.203f}, {0.0f, 0.24f}, {0.15f, 0.203f}, {0.3f, 0.123f}, {0.45f, 0.054f}};
 
+static float yarn(float a, float b, float z) {
+    float v = noise(float3(a * 150.0f, b * 5.0f, z));
+    return v * 0.07f + smooth(0.28f, 0.5f, v) * 0.1f;
+}
+
+static float slub(float x, float y, float b) {
+    float k = fine(b, 150.0f), far = fine(b, 46.0f);
+    float near = k > 0.0f ? (yarn(x, y, 3.0f) + yarn(y, x, 9.0f)) * k : 0.0f;
+    return far > 0.0f ? near + (noise(float3(x * 46.0f, y * 3.0f, 5.0f)) + noise(float3(x * 3.0f, y * 46.0f, 7.0f))) * far * 0.045f : near;
+}
+
+static float grain(float3 q, float b) {
+    float k = fine(b, 128.0f);
+    return k > 0.0f ? smooth(0.2f, 0.5f, noise(float3(q.x * 8.0f + 2.0f, q.y * 128.0f, q.z * 128.0f))) * k : 0.0f;
+}
+
+static float crease(float3 q, float b) {
+    float k = fine(b, 18.0f);
+    if (k <= 0.0f) return 0.0f;
+    float3 h = hide(q);
+    float bend = noise(h * 0.028f + 9.3f) * 13.0f;
+    return noise((h + float3(0.0f, bend, -bend)) * float3(0.05f, 0.24f, 0.24f)) * k;
+}
+
+static float cracks(float3 q) {
+    float3 h = hide(q);
+    float calm = noise(h * 0.11f + 3.7f);
+    float3 p = h * float3(0.66f, 1.1f, 1.1f) + calm * float3(1.2f, -2.0f, 2.0f);
+    float3 b = floor(p), f = p - b;
+    int3 i = int3(b);
+    float one = 9.0f, two = 9.0f;
+    for (int k = 0; k < 27; k++) {
+        int3 d = int3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1), c = i + d;
+        float3 far = float3(d) + 0.5f + 0.42f * float3(dice(c.x, c.y, c.z), dice(c.x + 57, c.y, c.z), dice(c.x + 114, c.y, c.z)) - f;
+        float e = dot(far, far);
+        two = min(two, max(e, one));
+        one = min(one, e);
+    }
+    return 1.0f - (1.0f - smooth(-0.04f, 0.4f, sqrt(two) - sqrt(one))) * (0.68f + 0.32f * smooth(-0.5f, 0.4f, calm));
+}
+
 static uint scratched(uint along, float3 n) {
     return abs(n[along]) > 0.985f ? (along + 1) % 3 : along;
 }
@@ -213,6 +254,15 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             float w = sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f);
             return float3(0.96f + w * 0.09f + cloud(q * 3.0f, 3, b * 3.0f) * 0.1f);
         }
+        case 19: {
+            float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
+            return float3(0.99f + sin(u.x * 460.0f) * sin(u.y * 460.0f) * fine(b, 180.0f) * 0.08f + slub(u.x, u.y, b) + cloud(q * 3.0f, 3, b * 3.0f) * 0.05f);
+        }
+        case 20: {
+            float k = fine(b, 76.0f);
+            float fold = k > 0.0f ? (cracks(q) - 0.86f) * k : 0.0f;
+            return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.1f + fold * 0.5f + crease(q, b) * 0.07f);
+        }
         case 10: {
             float h = 0.51f + (stitch(q, n) - 0.51f) * fine(b, 36.0f);
             return float3(0.66f + h * 0.46f + hair(q * 120.0f, b, 120.0f) * 0.07f + cloud(q * 3.0f, 3, b * 3.0f) * 0.08f);
@@ -238,7 +288,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             r += cloud(float3(r * 0.45f, 7.3f, 3.1f), 1, 0.0f) * 1.1f;
             float year = floor(r), f = r - year, seen = fine(b, 22.0f);
             float late = smooth(0.42f, 0.93f, f) * (1.0f - smooth(0.93f, 1.0f, f)) * seen + 0.27f * (1.0f - seen);
-            float v = 1.03f - late * (0.11f + 0.08f * dice(int(year), 3, 9)) + dice(int(year), 1, 4) * 0.025f + sway * 0.1f + hair(float3(l * 2.4f, a * 130.0f, c * 130.0f), b, 130.0f) * 0.13f + hair(float3(l * 1.3f, a * 38.0f, c * 38.0f), b, 38.0f) * 0.08f + close(float3(l, a, c), b);
+            float v = 1.03f - late * (0.17f + 0.1f * dice(int(year), 3, 9)) + dice(int(year), 1, 4) * 0.025f + sway * 0.1f + hair(float3(l * 2.4f, a * 130.0f, c * 130.0f), b, 130.0f) * 0.13f + hair(float3(l * 1.3f, a * 38.0f, c * 38.0f), b, 38.0f) * 0.08f + close(float3(l, a, c), b) - grain(float3(l, a, c), b) * 0.17f;
             return float3(v, v * (1.0f - late * 0.06f), v * (0.98f - late * 0.12f));
         }
         case 16: {
@@ -250,8 +300,8 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 17: { return float3(0.98f + cloud(q * 3.0f, 3, b * 3.0f) * 0.12f + hair(q * 150.0f, b, 150.0f) * 0.08f); }
         case 18: {
-            float big = cloud(q * 7.0f, 3, b * 7.0f), v = 1.0f + big * 0.03f + hair(q * 90.0f, b, 90.0f) * 0.05f;
-            return float3(v, v * (0.99f - big * 0.05f), v * (0.99f - big * 0.04f));
+            float big = cloud(q * 7.0f, 3, b * 7.0f), v = 1.0f + big * 0.05f + hair(q * 90.0f, b, 90.0f) * 0.09f;
+            return float3(v, v * (0.98f - big * 0.08f), v * (0.98f - big * 0.07f));
         }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
@@ -273,7 +323,7 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 15: return hair(float3(l * 2.4f, a * 130.0f, c * 130.0f), b, 130.0f) * 0.0004f - pore(float3(l, a, c), b) * 0.0005f;
         case 17: return hair(q * 150.0f, b, 150.0f) * 0.0005f;
-        case 18: return cloud(q * 60.0f, 2, b * 60.0f) * 0.0012f;
+        case 18: return cloud(q * 60.0f, 2, b * 60.0f) * 0.002f;
         case 2: return cloud(q * 24.0f, 2, b * 24.0f) * 0.004f;
         case 4: return hair(float3(l * 1.4f, a * 90.0f, c * 90.0f), b, 90.0f) * 0.0012f;
         case 5: return cloud(q * 3.0f, 3, b * 3.0f) * 0.03f + cloud(q * 19.0f, 2, b * 19.0f) * 0.014f;
@@ -285,6 +335,14 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
             return smooth(0.07f - soft * 0.5f, 0.07f + soft, min(min(fx, 1.0f - fx) * 2.33f, min(fy, 1.0f - fy))) * 0.015f;
         }
         case 7: return hair(float3(q.x * 38.0f, q.y * 8.0f, q.z * 38.0f), b, 38.0f) * 0.012f;
+        case 20: {
+            float k = fine(b, 140.0f);
+            return (k > 0.0f ? cracks(q) * k * 0.0042f : 0.0f) + crease(q, b) * 0.009f;
+        }
+        case 19: {
+            float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
+            return sin(u.x * 460.0f) * sin(u.y * 460.0f) * fine(b, 180.0f) * 0.0006f + slub(u.x, u.y, b) * 0.004f;
+        }
         case 8: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
             return sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f) * 0.002f;
@@ -848,7 +906,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         }
         n = unit(n - (t1 * s1 + t2 * s2));
         bool filmed = s.flags & FILMED;
-        if (th.skin == 11 || (filmed && (th.skin == 8 || th.skin == 10))) {
+        if (th.skin == 11 || (filmed && (th.skin == 8 || th.skin == 10 || th.skin == 19))) {
             float r = 1.0f - min(abs(dot(n, view)), 1.0f);
             float3 kind = !filmed ? float3(0.5f, 1.9f, 0.05f) : th.skin == 11 ? float3(0.36f, 3.1f, 0.1f) : float3(0.9f, 0.7f, 0.05f);
             base = clamp(base * (kind.x + kind.y * r * r) + kind.z * r * r, 0.0f, 1.0f);
@@ -856,6 +914,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if (th.skin == 13) {
             float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
             g /= max(length(g), 1e-6f);
+            if (filmed) across = cross(n, g);
             float one = fan(g, n, view, float3(s.air.sun)), two = fan(g, n, view, float3(s.fill));
             base = base * (0.48f + 0.85f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal);
             base /= max(max(base.x, max(base.y, base.z)), 1.0f);
@@ -946,7 +1005,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float gleam = 8.0f + 120.0f * shine;
     float3 mid = unit(sun + view);
     float slim = 1.0f;
-    if (th.flags & WOOD) {
+    if ((th.flags & WOOD) || ((th.flags & SKIN) && th.skin == 13 && (s.flags & FILMED))) {
         mid = unit(mid - across * (dot(mid, across) * 0.8f));
         slim = 1.0f - 0.3f * dot(across, across);
     }
@@ -963,7 +1022,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float3 col, bounce = n * (2.0f * dot(n, view)) - view;
     if (metal > 0.0f || shine > 0.55f) {
         float3 env = 0.0f;
-        if ((th.flags & SKIN) && th.skin == 14) {
+        if ((th.flags & SKIN) && (th.skin == 14 || (th.skin == 13 && (s.flags & FILMED)))) {
             for (uint i = 0; i < 7; i++) {
                 float3 m = unit(n + across * SMEAR[i].x);
                 env += studio(s, m * (2.0f * dot(m, view)) - view, shine) * SMEAR[i].y;

@@ -4310,6 +4310,29 @@ fn check_names_a_still_camera_and_a_small_or_cut_main_object() {
 }
 
 #[test]
+fn check_names_a_product_without_an_id_that_is_cut_at_the_close_but_no_table() {
+    let d = temp("shorn3d");
+    let f = d.join("f.html");
+    let text = |inside: &str| {
+        std::fs::write(&f, format!(r##"<film width="360" height="360" fps="10"><scene duration="7s" style="padding:0px"><world camera="{{3*cos(t*0.2)}} 1.6 {{6 - 0.2*t}}" look="0 0.8 0" fov="40" background="#101010" style="position:absolute; inset:0px"><mesh shape="plane" size="40 1 40" color="#334433"/>{inside}</world></scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let ball = |x: f64, y: &str| format!(r##"<mesh shape="sphere" size="1 1 1" pos="{x} {y} 0" color="#e4572e"/>"##);
+    let falls = "{0.5 + 3*(1 - ramp(t, 0, 2))}";
+    let cut = text(&ball(-1.75, falls));
+    assert!(cut.contains("cut-close") && cut.contains("give it an id") && cut.contains("left edge"), "{cut}");
+    let trees = (0..5).map(|i| ball([-1.75, -0.4, 0.8, 0.2, 0.6][i], falls)).collect::<String>();
+    assert!(!text(&trees).contains("cut-close"));
+    let glass = text(r##"<mesh shape="cylinder" size="1.2 3 1.2" pos="0 1.5 0" color="#e8f6ff" opacity="0.28" shine="1"/>"##);
+    assert!(glass.contains("cut-close") && glass.contains("top edge"), "{glass}");
+    for whole in [ball(0.0, falls), format!(r##"<mesh shape="box" size="9 0.2 2" pos="0 0.1 0" color="#8a5a33"/>{}"##, ball(0.0, falls)), r##"<mesh shape="cylinder" size="0.8 1.2 0.8" pos="0 0.6 0" color="#e8f6ff" opacity="0.28" shine="1"/>"##.to_string()] {
+        let said = text(&whole);
+        assert!(!said.contains("cut-close"), "{whole}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn start_drafts_the_whole_3d_film_of_a_brief() {
     let d = temp("draft3d");
     let (b, f) = (d.join("brief.md"), d.join("f.html"));
@@ -8220,6 +8243,45 @@ fn figures_that_walk_look_alike_on_the_chip_and_the_processor() {
 const SOLID: &str = r##"<film width="320" height="320" fps="10"><scene duration="3s" style="padding:0px"><world light="day" camera="{t*0.2} 1.6 6" look="0 0.6 0" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30" color="#b98a5a" surface="planks"/><mesh shape="sphere" size="1.2" pos="0 0.6 0" color="#d9a441" metal="1" shine="0.9"/><mesh shape="box" size="0.8 0.8 0.8" pos="1.4 0.4 {t*0.3}" color="#c0392b"/></world></scene></film>"##;
 
 #[test]
+fn filmed_leather_cloth_and_round_metal_look_worked_and_plain_ones_stay() {
+    let d = temp("worked");
+    let steps = |name: &str, world: &str, body: &str, x: std::ops::Range<u32>| {
+        let (f, png) = (d.join(format!("{name}.html")), d.join(format!("{name}.png")));
+        std::fs::write(&f, format!(r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world fov="26" camera="0 0.5 4" look="0 0.5 0" light="product" {world} style="position:absolute; inset:0px">{body}</world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let img = image::open(&png).unwrap().to_luma8();
+        let at = |x: u32, y: u32| img.get_pixel(x, y)[0] as f64;
+        let all: Vec<(f64, f64)> = (150..250).flat_map(|y| x.clone().map(move |x| (x, y))).map(|(x, y)| ((at(x, y + 2) - 2.0 * at(x, y) + at(x, y - 2)).abs(), (at(x + 2, y) - 2.0 * at(x, y) + at(x - 2, y)).abs())).collect();
+        let mean = |f: fn(&(f64, f64)) -> f64| all.iter().map(f).sum::<f64>() / all.len() as f64;
+        let rows: Vec<f64> = (150..250).map(|y| x.clone().map(|x| at(x, y)).sum::<f64>() / x.len() as f64).collect();
+        (mean(|v| v.0), mean(|v| v.1), rows.windows(5).map(|r| (r[0] - 2.0 * r[2] + r[4]).abs()).sum::<f64>())
+    };
+    let cup = r##"<mesh shape="cylinder" size="1.2 1 1.2" pos="0 0.5 0" color="#8d9094" metal="1" surface="brushed"/>"##;
+    let (down, across, _) = steps("cup", r#"finish="filmed""#, cup, 120..160);
+    assert!(down > across * 2.6, "scratches run around a round thing: {down} {across}");
+    let cloth = r##"<mesh shape="box" size="1.6 1.6 0.6" pos="0 0.5 0" color="#cfc3ae" surface="fabric"/>"##;
+    let (filmed, plain) = (steps("linen", r#"finish="filmed""#, cloth, 100..280).2, steps("weave", r#"finish="plain""#, cloth, 100..280).2);
+    assert!(filmed > plain * 1.3, "threads of linen differ in thickness: {filmed} {plain}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn filmed_leather_has_no_lone_bright_specks_where_it_turns_away() {
+    let d = temp("grains");
+    let (f, png) = (d.join("hide.html"), d.join("hide.png"));
+    std::fs::write(&f, r##"<film width="700" height="700" fps="10"><scene duration="1s"><world light="product" finish="filmed" shadows fov="26" camera="0.4 2.2 3.4" look="0 0.5 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#e4e7ec"/><mesh shape="box" size="1.6 1 1.2" pos="0 0.5 0" round="0.16" color="#9a5a34" surface="leather"/></world></scene></film>"##).unwrap();
+    let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let img = image::open(&png).unwrap().to_luma8();
+    assert_eq!(img.width(), 700);
+    let at = |x: u32, y: u32| img.get_pixel(x, y)[0] as i32;
+    let lone = (561..689).flat_map(|x| (331..559).map(move |y| (x, y))).filter(|&(x, y)| at(x, y) - at(x - 1, y).max(at(x + 1, y)).max(at(x, y - 1)).max(at(x, y + 1)) > 14).count();
+    assert!(lone < 220, "{lone}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
     let d = temp("ways");
     let ground = r##"<mesh shape="plane" size="30 1 30" color="#4a5a48" surface="grass"/>"##;
@@ -8233,6 +8295,7 @@ fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
         ("avoid", r#"light="day""#, r##"<mesh shape="plane" size="30 1 30" color="#c9b79c"/><mesh shape="sphere" size="0.7" pos="{t*0.4 - 0.4} 1.5 0" color="#e4572e" avoid="words"/><mesh shape="box" size="0.8" pos="0 0.4 0" color="#2f6fed"/>"##.to_string()),
         ("real-glass", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.6 2 0.6" pos="-0.6 1 -1.4" color="#e4572e"/><mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#ffffff" glass/>"##.to_string()),
         ("filmed", r#"light="product""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d6d0"/><mesh shape="box" size="1.2 0.8 0.8" pos="-1.3 0.4 0" color="#c99a62" surface="wood"/><mesh shape="sphere" size="1" pos="0 0.5 0" color="#efece6" surface="marble"/><mesh shape="sphere" size="0.8" pos="1.1 0.4 0" color="#222224" surface="rubber"/><mesh shape="sphere" size="0.6" pos="0.6 0.3 1.2" color="#dca184" surface="skin"/><mesh shape="cylinder" size="0.7 0.9 0.7" pos="-0.7 0.45 1.2" color="#c9ccd2" metal="1" surface="brushed"/>"##.to_string()),
+        ("cloth", r#"light="product" finish="filmed""#, r##"<mesh shape="box" size="1.2 0.9 0.9" pos="-1.4 0.45 0" round="0.12" color="#8a4b2a" surface="leather"/><mesh shape="box" size="1.2 0.9 0.9" pos="0 0.45 0" round="0.12" color="#cfc3ae" surface="fabric"/><mesh shape="cylinder" size="1.1 0.8 1.1" pos="1.4 0.4 0" color="#8d9094" metal="1" surface="brushed"/><mesh shape="box" size="1 0.5 0.6" pos="-0.7 0.25 1.4" color="#a9713f" surface="wood"/><mesh shape="sphere" size="0.6" pos="0.7 0.3 1.4" color="#d9a07e" surface="skin"/>"##.to_string()),
         ("fur", r#"light="day""#, format!(r##"{ground}<group pos="{{t*0.2}} 0 0" scale="{{1 + t*0.2}}"><mesh shape="sphere" size="1.6 1.4 1.5" pos="0 0.8 0" turn="0 {{t*40}} 0" color="#f8e6c6" fur="0.08" tones="#dcc19a #cfae84" bare="0.3 0.2 0.6 0.2"/></group>"##)),
     ];
     for (name, world, body) in films {
@@ -21066,5 +21129,91 @@ fn a_drawn_and_a_3d_mouth_close_on_every_p_and_open_on_every_a() {
     assert!(told(&solid("face.glb", r#"says="3s-3.5s""#)).contains("nobody speaks at that time"));
     assert!(told(&solid("face.glb", r#"says="loud""#)).contains("write says=\"voice\""));
     assert!(told(&solid("face.glb", "")).contains(" 0 errors"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_hand_in_a_world_bends_its_fingers_and_is_there_at_its_second() {
+    let d = temp("palm");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let film = |hands: &str| std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30" style="background:#ffffff"><scene duration="4s"><world light="soft" fov="30" camera="0 0.45 4" look="0 0.45 0" style="position:absolute;inset:0">{hands}</world></scene></film>"##)).unwrap();
+    let still = |t: &str| {
+        let (code, text) = run(&["still", &s("f.html"), "--at", t, "--big", "-o", &s("p.png")]);
+        assert_eq!(code, 0, "{text}");
+        image::open(d.join("p.png")).unwrap().to_rgb8()
+    };
+    let top = |p: &image::RgbImage| p.enumerate_pixels().filter(|(_, _, c)| c.0.iter().any(|v| *v < 200)).map(|(_, y, _)| y).min().unwrap();
+    let apart = |a: &image::RgbImage, b: &image::RgbImage| a.pixels().zip(b.pixels()).filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24)).count();
+    film(r##"<hand does="open, point at 1s, fist at 2s, thumb at 3s"/>"##);
+    let poses = ["0.3", "1.0", "2.0", "3.0"].map(still);
+    assert!(top(&poses[0]) + 90 < top(&poses[2]) && top(&poses[1]) + 60 < top(&poses[2]), "{:?}", poses.each_ref().map(top));
+    assert!(poses.windows(2).all(|w| apart(&w[0], &w[1]) > 3000));
+    assert_eq!(apart(&poses[2], &still("2.4")), 0);
+    film(r##"<hand does="fist"/>"##);
+    assert_eq!(apart(&poses[2], &still("1.0")), 0);
+    film(r##"<hand/>"##);
+    let right = still("1.0");
+    film(r##"<hand side="left"/>"##);
+    let left = still("1.0");
+    let side = |p: &image::RgbImage| p.enumerate_pixels().filter(|(_, y, c)| *y < 420 && c.0.iter().any(|v| *v < 200)).map(|(x, _, _)| x as i64 - 320).sum::<i64>();
+    assert!(side(&right).signum() == -side(&left).signum(), "{} {}", side(&right), side(&left));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_hand_in_a_world_says_what_is_wrong_and_when_its_arm_ends_in_the_picture() {
+    let d = temp("palm-words");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let check = |hands: &str| {
+        std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30"><scene duration="3s"><world light="soft" fov="30" camera="0 0.45 4" look="0 0.45 0" style="position:absolute;inset:0">{hands}</world></scene></film>"##)).unwrap();
+        run(&["check", &s("f.html")]).1
+    };
+    for (hand, says) in [
+        (r##"<hand does="fst"/>"##, "Did you mean fist?"),
+        (r##"<hand does="tap #buy at 1s"/>"##, "does=\"point\""),
+        (r##"<hand does="open, fist"/>"##, "needs its time, like fist at 1s"),
+        (r##"<hand does="open at 1s, fist at 1.05s"/>"##, "0.15s or more"),
+        (r##"<hand side="up"/>"##, "write left or right"),
+        (r##"<hand x="3"/>"##, "its wrist stands at pos="),
+        (r##"<hand size="big"/>"##, "from the wrist to the tip"),
+        (r##"<hand skin="no"/>"##, "from 1, light, to 6, dark"),
+        (r##"<hand does="hold" thick="0.9"/>"##, "closes around things 0.06 to 0.42 thick"),
+        (r##"<hand does="point" thick="0.3"/>"##, "without does=\"hold\""),
+        (r##"<hand does="point"><mesh shape="box"/></hand>"##, "only a hand that holds has something inside"),
+    ] {
+        let text = check(hand);
+        assert!(text.contains("error") && text.contains("<hand>") && text.contains(says), "{hand}: {text}");
+    }
+    let fine = check(r##"<hand does="open, point at 1s"/>"##);
+    assert!(fine.contains(" 0 errors") && !fine.contains("cut-arm"), "{fine}");
+    let small = check(r##"<hand id="arm" size="0.3"/>"##);
+    assert!(small.contains("warning cut-arm") && small.contains("sleeve"), "{small}");
+    let (code, told) = run(&["things", "hand"]);
+    assert!(code == 0 && told.contains("In a <world>") && told.contains("pinch, hold"), "{told}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_hand_closes_around_what_stands_inside_it() {
+    let d = temp("palm-hold");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let seen = |side: &str, thick: &str, color: &str| {
+        let turn = if side == "left" { "-90" } else { "90" };
+        std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30" style="background:#ffffff"><scene duration="2s"><world light="soft" fov="30" camera="0 0 4" look="0 0 0" style="position:absolute;inset:0"><hand turn="0 0 {turn}" side="{side}" skin="#c08060" sleeve="#c08060" does="hold" thick="{thick}"><mesh shape="cylinder" size="{thick} 1.2" color="{color}"/></hand></world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", &s("f.html"), "--at", "1", "--big", "-o", &s("p.png")]);
+        assert_eq!(code, 0, "{text}");
+        image::open(d.join("p.png")).unwrap().to_rgb8()
+    };
+    for (side, thick) in [("right", "0.2"), ("right", "0.4"), ("left", "0.3")] {
+        let p = seen(side, thick, "#0040ff");
+        let blue: Vec<(u32, u32)> = p.enumerate_pixels().filter(|(_, _, c)| c[2] as i32 > c[0] as i32 + 60).map(|(x, y, _)| (x, y)).collect();
+        let (left, right) = (blue.iter().map(|b| b.0).min().unwrap(), blue.iter().map(|b| b.0).max().unwrap());
+        let tall = blue.iter().map(|b| b.1).max().unwrap() - blue.iter().map(|b| b.1).min().unwrap();
+        assert!(tall > (right - left) * 2, "{side} {thick}: {tall} high, {} wide", right - left);
+        let skin = |from: u32, to: u32| (from..to).flat_map(|x| (0..640).map(move |y| (x, y))).filter(|(x, y)| { let c = p.get_pixel(*x, *y); c[0] as i32 > c[2] as i32 + 30 }).count();
+        let beyond = if side == "left" { skin(right + 4, right + 24) } else { skin(left - 24, left - 4) };
+        let on = skin(left + 6, right - 6);
+        assert!(beyond > 300 && on > 300, "{side} {thick}: fingers {beyond} beyond it, thumb {on} on it");
+    }
     let _ = std::fs::remove_dir_all(d);
 }

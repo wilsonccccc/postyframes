@@ -47,7 +47,7 @@ pub const THING: [&str; 42] = ["screen", "screen-start", "screen-skip", "screen-
 const READY: [Row; 3] = [("name", Free), ("colors", Free), ("float", Flag)];
 const MESH: [Row; 3] = [("shape", Free), ("size", Size), ("night", Flag)];
 const MOVES: [Row; 2] = [("name", Free), ("values", Free)];
-const SHAPED: [(Row, &str); 43] = [
+const SHAPED: [(Row, &str); 45] = [
     (("round", Plain), "box cut sweep body"),
     (("tube", Number), "torus pipe rope chain"),
     (("arc", Plain), "torus"),
@@ -55,6 +55,8 @@ const SHAPED: [(Row, &str); 43] = [
     (("air", Plain), "sphere"),
     (("detail", Whole), "sphere cylinder cone capsule torus disc lathe body pipe mountain"),
     (("profile", Free), "lathe"),
+    (("does", Free), "hand"),
+    (("side", Free), "hand sleeve"),
     (("cuts", Free), "body"),
     (("path", Free), "pipe rope chain"),
     (("sharp", Flag), "pipe"),
@@ -90,7 +92,7 @@ const SHAPED: [(Row, &str); 43] = [
     (("part", Plain), "sphere capsule body lathe"),
     (("lie", Free), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
     (("bare", Free), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
-    (("thick", Plain), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
+    (("thick", Plain), "hand sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
 ];
 
 const MEANT: [(&str, &str); 46] = [

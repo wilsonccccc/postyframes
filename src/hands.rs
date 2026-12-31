@@ -317,8 +317,9 @@ pub fn told() -> String {
         Praise: <hand does=\"thumb at 1s\" x=\"540\" y=\"900\" size=\"500\"/>. x and y are the middle of the fist.\n\
         Phone: <hand does=\"hold at 0.8s\" x=\"540\" y=\"900\" size=\"1200\"> your shapes </hand>. x and y are the middle of the phone, size its height. The shapes inside are the screen, {} wide and {} high from its top left corner, and move with the hand.\n\
         size of a tapping hand or a thumb: from the wrist to the fingertip. skin: 1, light, to 6, dark, or a colour. sleeve: a colour, the ring has it too. from=\"left\", \"right\" or \"below\" says where the arm comes from.\n\
-        One hand does one kind: two <hand> for a phone and a finger that taps on it.",
-        SCREEN.0, SCREEN.1
+        One hand does one kind: two <hand> for a phone and a finger that taps on it.\n\
+        In a <world>: a 3D hand with bones. <hand pos=\"0 0 0\" does=\"open, point at 1s, fist at 2.4s\" skin=\"4\" sleeve=\"#1b2a41\"/>. Poses: {}. The first is there from the start, each other one is reached exactly at its second (`at 1s for 0.8s` moves slower). pos is the wrist, the fingers point up and the palm looks at the camera; turn=\"0 180 0\" shows the back, turn=\"0 0 -90\" lets the arm come from the left. size: from the wrist to the tip of the middle finger, in units, 1 without it. side=\"left\" is the other hand. Something inside a hand with does=\"hold\" lies in its grip: <hand does=\"hold\" thick=\"0.3\" turn=\"0 0 90\"><mesh shape=\"cylinder\" size=\"0.3 0.9\"/></hand>. thick is how thick it is there, 0.06 to 0.42 for size 1; 0 0 0 is the middle of the grip, up is the side of the thumb. path, scale, from and to work as on a <group>.",
+        SCREEN.0, SCREEN.1, crate::palm::POSES.join(", ")
     )
 }
 

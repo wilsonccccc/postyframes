@@ -148,8 +148,99 @@ fn lost(film: &Film) -> Vec<Problem> {
     out
 }
 
+fn stumps(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for x in s.nodes.iter().filter_map(|n| if let Kind::Clip(c) = &n.kind { c.spots.as_ref() } else { None }) {
+            let held = x.world.get();
+            let Some(world) = held.as_ref().as_ref().filter(|w| w.has_arms()) else { continue };
+            let seen = (0..=24).map(|k| s.dur * k as f64 / 24.0).find_map(|t| world.stumps(t.min(s.dur - 0.01), film.w as usize, film.h as usize).first().cloned().map(|n| (t, n)));
+            if let Some((t, name)) = seen {
+                out.push(Problem { error: false, code: "cut-arm", text: format!("the arm of a <hand> ends inside the picture{}, and the viewer sees the closed end of its sleeve. Turn the hand so that the arm runs out of the picture, like turn=\"0 0 -90\" for an arm from the left, move it nearer to that edge, or make it larger", if name.starts_with('#') { format!(" ({name})") } else { String::new() }), place: s.id.clone(), time: Some((s.start + t, s.start + s.dur)) });
+            }
+        }
+    }
+    out
+}
+
+struct Cut {
+    name: String,
+    named: bool,
+    seen: f64,
+    sides: Vec<&'static str>,
+    share: f64,
+}
+
+fn shorn(film: &Film) -> Option<Cut> {
+    let (w, h, fps) = (film.w as f64, film.h as f64, film.fps as f64);
+    let s = film.scenes.last()?;
+    let mut worlds = s.nodes.iter().filter_map(|n| match &n.kind {
+        Kind::Clip(c) => c.spots.as_ref().filter(|_| c.size == (film.w as u16, film.h as u16)),
+        _ => None,
+    });
+    let (Some(x), None) = (worlds.next(), worlds.next()) else { return None };
+    let held = x.world.get();
+    let world = held.as_ref().as_ref()?;
+    let echo = world.reflections();
+    let until = ((film.reads(s) * fps).round() as usize).clamp(1, x.at.len().max(1)).min(x.at.len());
+    let from = until.saturating_sub((fps * 0.5).ceil() as usize);
+    let inside = |b: &[f32; 4]| {
+        let b = b.map(f64::from);
+        ((b[2].min(w) - b[0].max(0.0)).max(0.0) * (b[3].min(h) - b[1].max(0.0)).max(0.0), (b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0))
+    };
+    let middle = |i: usize, t: f64| {
+        let all = world.clouds(i, t).concat();
+        let n = all.len().max(1) as f64;
+        let c = [0, 1, 2].map(|k| all.iter().map(|p| p[k]).sum::<f64>() / n);
+        let big = [0, 1, 2].map(|k| all.iter().fold((f64::MAX, f64::MIN), |r, p| (r.0.min(p[k]), r.1.max(p[k])))).map(|r| r.1 - r.0).into_iter().fold(0.0, f64::max);
+        (c, big)
+    };
+    let travels = |i: usize| {
+        let long = until as f64 / fps;
+        let steps: Vec<_> = (0..=8).map(|k| middle(i, long * k as f64 / 8.0)).collect();
+        let big = steps.iter().map(|s| s.1).fold(0.0, f64::max);
+        let far = steps.iter().flat_map(|a| steps.iter().map(move |b| (0..3).map(|k| (a.0[k] - b.0[k]).powi(2)).sum::<f64>().sqrt())).fold(0.0, f64::max);
+        far >= big * 0.3
+    };
+    let crowd = std::cell::OnceCell::new();
+    let crowded = || *crowd.get_or_init(|| (0..x.names.len()).filter(|i| !x.names[*i].1 && !echo.contains(i) && travels(*i)).take(4).count() > 3);
+    let mut best: Option<Cut> = None;
+    for (i, (name, named)) in x.names.iter().enumerate().filter(|(i, _)| !echo.contains(i)) {
+        let last = x.at[from..until].iter().map(|f| inside(&f[i])).collect::<Vec<_>>();
+        let bad = last.iter().filter(|(v, a)| *a > 1.0 && v / a < 0.95 && *v > w * h * 0.025).count();
+        if last.is_empty() || (bad as f64) < last.len() as f64 * 0.6 {
+            continue;
+        }
+        let b = x.at[until - 1][i].map(f64::from);
+        let central = (b[0] + b[2]) / 2.0 > w * 0.3 && (b[0] + b[2]) / 2.0 < w * 0.7;
+        let (v, a) = inside(&x.at[until - 1][i]);
+        if !travels(i) || v < a * 0.4 || !central && v < a * 0.8 && crowded() {
+            continue;
+        }
+        let sides = [(b[0] < 0.0, "left"), (b[2] > w, "right"), (b[1] < 0.0, "top"), (b[3] > h, "bottom")].iter().filter(|x| x.0).map(|x| x.1).collect();
+        if best.as_ref().is_none_or(|o| v / w / h > o.share) {
+            best = Some(Cut { name: name.clone(), named: *named, seen: v / a.max(1.0), sides, share: v / w / h });
+        }
+    }
+    if best.is_some() {
+        return best;
+    }
+    let end = (until.max(1) - 1) as f64 / fps;
+    world.see_through(&[(end - 0.4).max(0.0), end], film.w as usize, film.h as usize).into_iter().filter_map(|(name, at)| {
+        let b = at[1].map(f64::from);
+        let stands = |b: &[f32; 4]| {
+            let (v, a) = inside(b);
+            let b = b.map(f64::from);
+            b[0] >= 0.0 && b[2] <= w && (b[2] - b[0]) < w * 0.6 && ((b[0] + b[2]) / 2.0 - w / 2.0).abs() < w * 0.2 && (b[1] < 0.0) != (b[3] > h) && v > w * h * 0.06 && v < a * 0.95 && v > a * 0.4
+        };
+        let (v, a) = inside(&at[1]);
+        at.iter().all(stands).then(|| Cut { named: name.starts_with('#'), name, seen: v / a, sides: vec![if b[1] < 0.0 { "top" } else { "bottom" }], share: v / w / h })
+    }).max_by(|a, b| a.share.total_cmp(&b.share))
+}
+
 pub fn problems(film: &Film) -> Vec<Problem> {
     let mut out = lost(film);
+    out.extend(stumps(film));
     if film.dur <= 3.0 {
         return out;
     }
@@ -185,6 +276,13 @@ pub fn problems(film: &Film) -> Vec<Problem> {
                 say("cut-close", format!("{main} {} at the close. End on the product, whole, together with the brand name: <shot at=\"{:.1}s\" on=\"{name}\" move=\"lower\" clear=\"top 30%\"/>", state(v), (s.dur - 3.2).max(0.0)), from as f64 / l.fps, s.dur);
             }
         }
+    }
+    if !out.iter().any(|p| p.code == "cut-close")
+        && let Some(c) = shorn(film)
+    {
+        let s = &film.scenes[last];
+        let how = if c.named { format!("<shot at=\"{:.1}s\" on=\"{}\" move=\"lower\" clear=\"top 30%\"/>", (s.dur - 3.2).max(0.0), c.name.trim_start_matches('#')) } else { "give it an id, and end with <shot at=\"…\" on=\"that id\" move=\"lower\" clear=\"top 30%\"/>".to_string() };
+        out.push(Problem { error: false, code: "cut-close", text: format!("{} is cut off by the {} edge at the close, only {} of it shows. End on the product, whole, together with the brand name: {how}", c.name, c.sides.join(" and "), show(c.seen)), place: s.id.clone(), time: Some((s.start + (film.reads(s) - 1.2).max(0.0), s.start + s.dur)) });
     }
     out
 }

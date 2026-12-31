@@ -82,6 +82,7 @@ mod moves;
 mod note;
 mod around;
 mod parts;
+mod palm;
 mod people;
 mod hands;
 mod outline;

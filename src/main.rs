@@ -86,6 +86,7 @@ mod site;
 mod fetch;
 mod fonts;
 mod parts;
+mod palm;
 mod people;
 mod hands;
 mod outline;

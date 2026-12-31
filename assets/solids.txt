@@ -692,6 +692,12 @@ note: A clear glass bottle with a printed paper label and a ribbed screw cap, 1.
 <repeat n="30">
 <mesh shape="box" size="0.008 0.1 0.01" pos="{0.137*sin(i*0.2094)} 1.675 {0.137*cos(i*0.2094)}" turn="0 {i*12} 0" color="$d" shine="0.5"/>
 </repeat>
+= glass-of-water | clear water tumbler real glass refraction drink
+colors: #ffffff #e4f4f7
+joints: fill=0.7
+note: A tumbler of real glass with clear water, 0.8 high and 0.6 wide: what stands behind it is seen bent. fill is how full it is, 0 to 1. Colours: glass tint, water. For milk or juice take drinking-glass.
+<mesh shape="lathe" color="$a" glass profile="0 0, 0.24 0, 0.262 0.02, 0.3 0.79, 0.293 0.8, 0.282 0.79, 0.246 0.07, 0 0.07" detail="96"/>
+<group pos="0 0.066 0" scale="{(@fill > 0.02) + 0} {max(0.02, min(1, @fill))} {(@fill > 0.02) + 0}"><mesh shape="lathe" color="$b" glass profile="0 0, 0.25 0, 0.284 0.69, 0 0.69" detail="96"/></group>
 = drinking-glass | glass water tumbler drink juice milk
 colors: #d6eef2 #5cb6e6
 joints: fill=0.6

@@ -2091,6 +2091,19 @@ impl Loader<'_> {
                     }
                     continue;
                 }
+                if (name, key) == ("mesh", "does") {
+                    let mut from = 0;
+                    while let Some(i) = html[a.value.clone()][from..].find(" at ").map(|i| from + i + 4) {
+                        let here = &html[a.value.clone()];
+                        let to = here[i..].find([',', ';']).map_or(here.len(), |k| i + k);
+                        let said = crate::tree::plain(&here[i..to]);
+                        if seconds(said.trim()).is_err() {
+                            times.push((a.value.start + i..a.value.start + to, self.heard(key, &words, &said, 0.1, &on).map(|t| format!("{t:.3}s"))));
+                        }
+                        from = to;
+                    }
+                    continue;
+                }
                 let takes = match key {
                     "at" => ["shot", "mood", "morph", "coat", "pour"].contains(&name),
                     "from" => name == "light" || THINGS.contains(&name),
@@ -5237,6 +5250,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     src = crate::parts::expand(&src, &mut bad, &mut 0, wide);
     src = crate::alive::expand(&src);
     src = crate::sets::expand(&src, &mut bad);
+    src = crate::palm::expand(&src, &mut bad);
     src = crate::things::expand(&src, &mut bad);
     src = crate::icons::expand(&src);
     src = crate::marks::expand(&close_tags(&src));

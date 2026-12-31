@@ -382,6 +382,11 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let w = wave(s, x * 180.0) * wave(s, y * 180.0) * fine(75.0);
             [0.96 + w * 0.09 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.1; 3]
         }
+        Skin::Linen => {
+            let (x, y) = cloth(q, n);
+            let w = wave(s, x * 460.0) * wave(s, y * 460.0) * fine(180.0);
+            [0.99 + w * 0.08 + slub(s, x, y, fine(150.0), fine(46.0)) + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.05; 3]
+        }
         Skin::Rock => {
             let big = fog(times(q, [2.2; 3]), 5, b * 2.2);
             let layer = wave(s, q[1] * 9.0 + big * 4.0) * fine(3.0);
@@ -399,6 +404,11 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (ramp(s, 0.0, 0.42, noise(s, hide(q), &mut None).abs()) - 0.6) * k };
             [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.22 + fold * 0.15; 3]
         }
+        Skin::Worn => {
+            let k = fine(76.0);
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (cracks(s, q) - 0.86) * k };
+            [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.1 + fold * 0.5 + crease(s, q, fine(18.0), &mut None) * 0.07; 3]
+        }
         Skin::Turned => {
             let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
             [0.97 + hair([r * 110.0, q[1] * 110.0, all(s, 0.5)], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, all(s, 7.5)], 26.0) * 0.08; 3]
@@ -412,7 +422,7 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let f = r - year;
             let seen = fine(22.0);
             let late = ramp(s, 0.42, 0.93, f) * (1.0 - ramp(s, 0.93, 1.0, f)) * seen + 0.27 * (1.0 - seen);
-            let v = 1.03 - late * (0.11 + 0.08 * cell(s, year, Err(3), 9)) + cell(s, year, Err(1), 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close(s, [l, a, c], b);
+            let v = 1.03 - late * (0.17 + 0.1 * cell(s, year, Err(3), 9)) + cell(s, year, Err(1), 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close(s, [l, a, c], b) - grain(s, [l, a, c], fine(128.0)) * 0.17;
             [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
         }
         Skin::Vein => {
@@ -426,8 +436,8 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
         Skin::Rubber => [0.98 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.12 + hair(times(q, [150.0; 3]), 150.0) * 0.08; 3],
         Skin::Flesh => {
             let big = fog(times(q, [7.0; 3]), 3, b * 7.0);
-            let v = 1.0 + big * 0.03 + hair(times(q, [90.0; 3]), 90.0) * 0.05;
-            [v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04)]
+            let v = 1.0 + big * 0.05 + hair(times(q, [90.0; 3]), 90.0) * 0.09;
+            [v, v * (0.98 - big * 0.08), v * (0.98 - big * 0.07)]
         }
         Skin::Satin => {
             let end = n[sf.long].abs().simd_gt(0.985);
@@ -449,6 +459,59 @@ fn fan<S: Simd>(s: S, groove: V<S>, n: V<S>, toward: V<S>, light: V3) -> F<S> {
 #[inline(always)]
 fn hide<S: Simd>(q: V<S>) -> V<S> {
     times([q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48], [76.0; 3])
+}
+
+fn slub<S: Simd>(s: S, x: F<S>, y: F<S>, k: F<S>, far: F<S>) -> F<S> {
+    let thread = |a: F<S>, b: F<S>, z: f32| {
+        let v = noise(s, [a * 150.0, b * 5.0, all(s, z)], &mut None);
+        v * 0.07 + ramp(s, 0.28, 0.5, v) * 0.1
+    };
+    let near = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (thread(x, y, 3.0) + thread(y, x, 9.0)) * k };
+    if far.simd_le(0.0).all_true() { near } else { near + (noise(s, [x * 46.0, y * 3.0, all(s, 5.0)], &mut None) + noise(s, [x * 3.0, y * 46.0, all(s, 7.0)], &mut None)) * far * 0.045 }
+}
+
+fn grain<S: Simd>(s: S, q: V<S>, k: F<S>) -> F<S> {
+    if k.simd_le(0.0).all_true() { all(s, 0.0) } else { ramp(s, 0.2, 0.5, noise(s, [q[0] * 8.0 + 2.0, q[1] * 128.0, q[2] * 128.0], &mut None)) * k }
+}
+
+#[inline(always)]
+fn cracks<S: Simd>(s: S, q: V<S>) -> F<S> {
+    let h = hide(q);
+    let calm = noise(s, [h[0] * 0.11 + 3.7, h[1] * 0.11 + 3.7, h[2] * 0.11 + 3.7], &mut None);
+    let p = [h[0] * 0.66 + calm * 1.2, h[1] * 1.1 - calm * 2.0, h[2] * 1.1 + calm * 2.0];
+    let b = [p[0].floor(), p[1].floor(), p[2].floor()];
+    let f = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
+    let key = tie(#[inline(always)] |v: F<S>, k: u32| {
+        let a = v.to_int::<i32x8<S>>().bitcast::<u32x8<S>>() * u32x8::splat(s, k);
+        [a - u32x8::splat(s, k), a, a + u32x8::splat(s, k)]
+    });
+    let (x, y, z) = (key(b[0], 0x9E3779B1), key(b[1], 0x85EBCA77), key(b[2], 0xC2B2AE3D));
+    let step = u32x8::splat(s, 57u32.wrapping_mul(0x9E3779B1));
+    let (mut one, mut two) = (all(s, 9.0), all(s, 9.0));
+    for (k, z) in z.into_iter().enumerate() {
+        for (j, y) in y.into_iter().enumerate() {
+            for (i, x) in x.into_iter().enumerate() {
+                let yz = y ^ z;
+                let u = hash(s, x ^ yz) * 0.42 + (i as f32 - 0.5) - f[0];
+                let v = hash(s, (x + step) ^ yz) * 0.42 + (j as f32 - 0.5) - f[1];
+                let w = hash(s, (x + step + step) ^ yz) * 0.42 + (k as f32 - 0.5) - f[2];
+                let e = u * u + v * v + w * w;
+                two = two.min(e.max(one));
+                one = one.min(e);
+            }
+        }
+    }
+    1.0 - (1.0 - ramp(s, -0.04, 0.4, two.sqrt() - one.sqrt())) * (ramp(s, -0.5, 0.4, calm) * 0.32 + 0.68)
+}
+
+#[inline(always)]
+fn crease<S: Simd>(s: S, q: V<S>, k: F<S>, held: &mut Option<Cube<S>>) -> F<S> {
+    if k.simd_le(0.0).all_true() {
+        return all(s, 0.0);
+    }
+    let h = hide(q);
+    let bend = noise(s, [h[0] * 0.028 + 9.3, h[1] * 0.028 + 9.3, h[2] * 0.028 + 9.3], &mut None) * 13.0;
+    noise(s, [h[0] * 0.05, (h[1] + bend) * 0.24, (h[2] - bend) * 0.24], held) * k
 }
 
 #[inline(always)]
@@ -493,12 +556,16 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Marble | Skin::Turned | Skin::Satin | Skin::Vein => all(s, 0.0),
         Skin::Timber => hair([l * 2.4, a * 130.0, c * 130.0], 130.0, 0.0004) - pore(s, [l, a, c], b, &mut held[1]) * 0.0005,
         Skin::Rubber => hair(times(q, [150.0; 3]), 150.0, 0.0005),
-        Skin::Flesh => cloud(s, times(q, [60.0; 3]), 2, b * 60.0, held) * 0.0012,
+        Skin::Flesh => cloud(s, times(q, [60.0; 3]), 2, b * 60.0, held) * 0.002,
         Skin::Stone => cloud(s, times(q, [24.0; 3]), 2, b * 24.0, held) * 0.004,
         Skin::Brushed => hair([l * 1.4, a * 90.0, c * 90.0], 90.0, 0.0012),
         Skin::Crust => cloud(s, times(q, [3.0; 3]), 3, b * 3.0, held) * 0.03 + cloud(s, times(q, [19.0; 3]), 2, b * 19.0, &mut held[3..]) * 0.014,
         Skin::Brick => brick(s, q, n, b)[0] * 0.015,
         Skin::Grass => hair(times(q, [38.0, 8.0, 38.0]), 38.0, 0.012),
+        Skin::Linen => {
+            let (x, y) = cloth(q, n);
+            wave(s, x * 460.0) * wave(s, y * 460.0) * fine(180.0) * 0.0006 + slub(s, x, y, fine(150.0), fine(46.0)) * 0.004
+        }
         Skin::Fabric => {
             let (x, y) = cloth(q, n);
             wave(s, x * 180.0) * wave(s, y * 180.0) * fine(75.0) * 0.002
@@ -506,6 +573,11 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Rock => cloud(s, times(q, [2.2; 3]), 4, b * 2.2, held) * 0.07,
         Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
         Skin::Velvet => hair(times(q, [70.0; 3]), 70.0, 0.0006),
+        Skin::Worn => {
+            let k = fine(140.0);
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { cracks(s, q) * k * 0.0042 };
+            fold + crease(s, q, fine(18.0), &mut held[0]) * 0.009
+        }
         Skin::Leather => {
             let k = fine(76.0);
             if k.simd_le(0.0).all_true() { all(s, 0.0) } else { ramp(s, 0.0, 0.46, noise(s, hide(q), &mut held[0]).abs()) * k * 0.0015 }
@@ -976,6 +1048,9 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
                 let g = [q[2], all(s, 0.0), -q[0]];
                 let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
                 let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
+                if d.job.rig.filmed {
+                    (across, satin) = (Some(cross(n, g)), true);
+                }
                 let (one, two) = (fan(s, g, n, toward, d.job.air.sun), fan(s, g, n, toward, d.job.fill));
                 base = three!(c, base[c] * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal));
                 let top = base[0].max(base[1]).max(base[2]).max(1.0);

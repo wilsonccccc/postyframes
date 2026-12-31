@@ -34,7 +34,7 @@ First what the judges marked down in our own films.
 | ✅ | No dead middle: `check` says how much of the picture changes and names the calmest two seconds | It names the two seconds both judges named in the savings film of round 40 |
 | ✅ | Things that travel never cross words or each other by accident | The to-do film of round 40, its list made again with `<transfer>`, is clean |
 | 🔨 | People and hands, flat: one line and a drawn person walks, runs, waves, points and talks; a large hand taps a button by its name, holds a phone, praises | A blind viewer names them, and nobody calls them crude |
-| 🙋 | Fingers and hands in 3D, in five poses | The same |
+| ✅ | Fingers and hands in 3D, in six poses, also around a thing they hold | The same |
 | 🔨 | Cards turn in real depth: `flip` in drawings, and `check` names a flat squeeze | No flat squash in the next ten films |
 | 🙋 | Closes that hold still, with the product in its best pose | Column "close" at 8.0 |
 | 🔨 | A release never waits for a Mac at GitHub: built on our own Mac when none is free, with the same checks | 1.2 comes out that way once |

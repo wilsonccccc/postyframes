@@ -213,6 +213,54 @@ fn fan(groove: vec3f, n: vec3f, view: vec3f, light: vec3f) -> f32 {
 fn hide(q: vec3f) -> vec3f {
     return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
 }
+fn thread(a: f32, b: f32, z: f32) -> f32 {
+    let v = noise(vec3f(a * 150.0, b * 5.0, z));
+    return v * 0.07 + ease(0.28, 0.5, v) * 0.1;
+}
+
+fn slub(x: f32, y: f32, b: f32) -> f32 {
+    let k = fine(b, 150.0);
+    let far = fine(b, 46.0);
+    var sum = 0.0;
+    if (k > 0.0) { sum = (thread(x, y, 3.0) + thread(y, x, 9.0)) * k; }
+    if (far > 0.0) { sum += (noise(vec3f(x * 46.0, y * 3.0, 5.0)) + noise(vec3f(x * 3.0, y * 46.0, 7.0))) * far * 0.045; }
+    return sum;
+}
+
+fn pores(q: vec3f, b: f32) -> f32 {
+    let k = fine(b, 128.0);
+    if (k <= 0.0) { return 0.0; }
+    return ease(0.2, 0.5, noise(vec3f(q.x * 8.0 + 2.0, q.y * 128.0, q.z * 128.0))) * k;
+}
+
+fn crease(q: vec3f, b: f32) -> f32 {
+    let k = fine(b, 18.0);
+    if (k <= 0.0) { return 0.0; }
+    let h = hide(q);
+    let bend = noise(h * 0.028 + 9.3) * 13.0;
+    return noise((h + vec3f(0.0, bend, -bend)) * vec3f(0.05, 0.24, 0.24)) * k;
+}
+
+fn cracks(q: vec3f) -> f32 {
+    let h = hide(q);
+    let calm = noise(h * 0.11 + 3.7);
+    let p = h * vec3f(0.66, 1.1, 1.1) + calm * vec3f(1.2, -2.0, 2.0);
+    let b = floor(p);
+    let f = p - b;
+    let i = vec3i(b);
+    var one = 9.0;
+    var two = 9.0;
+    for (var k = 0; k < 27; k++) {
+        let d = vec3i(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1);
+        let c = i + d;
+        let far = vec3f(d) + 0.5 + 0.42 * vec3f(dice(c.x, c.y, c.z), dice(c.x + 57, c.y, c.z), dice(c.x + 114, c.y, c.z)) - f;
+        let e = dot(far, far);
+        two = min(two, max(e, one));
+        one = min(one, e);
+    }
+    return 1.0 - (1.0 - ease(-0.04, 0.4, sqrt(two) - sqrt(one))) * (0.68 + 0.32 * ease(-0.5, 0.4, calm));
+}
+
 fn scratched(along: u32, n: vec3f) -> u32 {
     return select(along, (along + 1u) % 3u, abs(n[along]) > 0.985);
 }
@@ -284,6 +332,16 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             let w = sin(u.x * 180.0) * sin(u.y * 180.0) * fine(b, 75.0);
             return vec3f(0.96 + w * 0.09 + cloud(q * 3.0, 3, b * 3.0) * 0.1);
         }
+        case 19u: {
+            let u = weave(q, n);
+            return vec3f(0.99 + sin(u.x * 460.0) * sin(u.y * 460.0) * fine(b, 180.0) * 0.08 + slub(u.x, u.y, b) + cloud(q * 3.0, 3, b * 3.0) * 0.05);
+        }
+        case 20u: {
+            let k = fine(b, 76.0);
+            var fold = 0.0;
+            if (k > 0.0) { fold = (cracks(q) - 0.86) * k; }
+            return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.1 + fold * 0.5 + crease(q, b) * 0.07);
+        }
         case 10u: {
             let h = 0.51 + (stitch(q, n) - 0.51) * fine(b, 36.0);
             return vec3f(0.66 + h * 0.46 + hair(q * 120.0, b, 120.0) * 0.07 + cloud(q * 3.0, 3, b * 3.0) * 0.08);
@@ -314,7 +372,7 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             let f = r - year;
             let seen = fine(b, 22.0);
             let late = ease(0.42, 0.93, f) * (1.0 - ease(0.93, 1.0, f)) * seen + 0.27 * (1.0 - seen);
-            let v = 1.03 - late * (0.11 + 0.08 * dice(i32(year), 3, 9)) + dice(i32(year), 1, 4) * 0.025 + sway * 0.1 + hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.13 + hair(vec3f(l * 1.3, a * 38.0, c * 38.0), b, 38.0) * 0.08 + close(vec3f(l, a, c), b);
+            let v = 1.03 - late * (0.17 + 0.1 * dice(i32(year), 3, 9)) + dice(i32(year), 1, 4) * 0.025 + sway * 0.1 + hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.13 + hair(vec3f(l * 1.3, a * 38.0, c * 38.0), b, 38.0) * 0.08 + close(vec3f(l, a, c), b) - pores(vec3f(l, a, c), b) * 0.17;
             return vec3f(v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12));
         }
         case 16u: {
@@ -328,8 +386,8 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
         case 17u: { return vec3f(0.98 + cloud(q * 3.0, 3, b * 3.0) * 0.12 + hair(q * 150.0, b, 150.0) * 0.08); }
         case 18u: {
             let big = cloud(q * 7.0, 3, b * 7.0);
-            let v = 1.0 + big * 0.03 + hair(q * 90.0, b, 90.0) * 0.05;
-            return vec3f(v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04));
+            let v = 1.0 + big * 0.05 + hair(q * 90.0, b, 90.0) * 0.09;
+            return vec3f(v, v * (0.98 - big * 0.08), v * (0.98 - big * 0.07));
         }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
@@ -355,7 +413,7 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
         }
         case 15u: { return hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.0004 - pore(vec3f(l, a, c), b) * 0.0005; }
         case 17u: { return hair(q * 150.0, b, 150.0) * 0.0005; }
-        case 18u: { return cloud(q * 60.0, 2, b * 60.0) * 0.0012; }
+        case 18u: { return cloud(q * 60.0, 2, b * 60.0) * 0.002; }
         case 2u: { return cloud(q * 24.0, 2, b * 24.0) * 0.004; }
         case 4u: { return hair(vec3f(l * 1.4, a * 90.0, c * 90.0), b, 90.0) * 0.0012; }
         case 5u: { return cloud(q * 3.0, 3, b * 3.0) * 0.03 + cloud(q * 19.0, 2, b * 19.0) * 0.014; }
@@ -369,6 +427,16 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
             return ease(0.07 - soft * 0.5, 0.07 + soft, min(min(fx, 1.0 - fx) * 2.33, min(fy, 1.0 - fy))) * 0.015;
         }
         case 7u: { return hair(vec3f(q.x * 38.0, q.y * 8.0, q.z * 38.0), b, 38.0) * 0.012; }
+        case 20u: {
+            let k = fine(b, 140.0);
+            var fold = 0.0;
+            if (k > 0.0) { fold = cracks(q) * k * 0.0042; }
+            return fold + crease(q, b) * 0.009;
+        }
+        case 19u: {
+            let u = weave(q, n);
+            return sin(u.x * 460.0) * sin(u.y * 460.0) * fine(b, 180.0) * 0.0006 + slub(u.x, u.y, b) * 0.004;
+        }
         case 8u: {
             let u = weave(q, n);
             return sin(u.x * 180.0) * sin(u.y * 180.0) * fine(b, 75.0) * 0.002;
@@ -1113,7 +1181,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         }
         n = unit(n - (t1 * s1 + t2 * s2));
         let filmed = has(s.flags, FILMED);
-        if (things[who].skin == 11u || (filmed && (things[who].skin == 8u || things[who].skin == 10u))) {
+        if (things[who].skin == 11u || (filmed && (things[who].skin == 8u || things[who].skin == 10u || things[who].skin == 19u))) {
             let r = 1.0 - min(abs(dot(n, view)), 1.0);
             var kind = vec3f(0.5, 1.9, 0.05);
             if (filmed) { kind = select(vec3f(0.9, 0.7, 0.05), vec3f(0.36, 3.1, 0.1), things[who].skin == 11u); }
@@ -1123,6 +1191,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             let o = vec3f(q.z, 0.0, -q.x);
             var g = t1 * dot(o, o1) + t2 * dot(o, o2);
             g /= max(length(g), 1e-6);
+            if (filmed) { across = cross(n, g); }
             let one = fan(g, n, view, s.airs[air].sun);
             let two = fan(g, n, view, s.fill);
             base = base * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - m.metal);
@@ -1236,7 +1305,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     var spec = 0.0;
     if (beam * shine > 0.0) {
         let mid = unit(sun + view);
-        if (has(bits, WOOD)) {
+        if (has(bits, WOOD) || (has(bits, SKIN) && things[who].skin == 13u && has(s.flags, FILMED))) {
             spec = power(max(dot(n, unit(mid - across * (dot(mid, across) * 0.8))), 0.0), gleam) * shine * 0.6 * beam * (1.0 - 0.3 * dot(across, across));
         } else { spec = power(max(dot(n, mid), 0.0), gleam) * shine * 0.6 * beam; }
         if (has(s.flags, FILMED)) { spec *= ease(0.8, 0.5, shine); }
@@ -1256,7 +1325,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     let bounce = n * (2.0 * dot(n, view)) - view;
     if (metal > 0.0 || shine > 0.55) {
         var env = vec3f(0.0);
-        if (has(bits, SKIN) && things[who].skin == 14u) {
+        if (has(bits, SKIN) && (things[who].skin == 14u || (things[who].skin == 13u && has(s.flags, FILMED)))) {
             for (var i = -3; i <= 3; i++) {
                 let far = f32(abs(i));
                 let m = unit(n + across * (f32(i) * 0.15));

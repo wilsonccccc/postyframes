@@ -128,6 +128,7 @@ def make():
     add(read(ROOT / "LICENSE"), "BlazeFace (Apache-2.0), in the program, not in postyframes.wasm")
     for text in (KEPT / "stepout.txt", ROOT / "LICENSE"):
         add(read(text), "Stepout (Apache-2.0), in the program, not in postyframes.wasm")
+    add(read(KEPT / "makehuman.txt"), "The hand of MakeHuman (CC0 1.0)")
     add(read(ROOT / "assets/icons/LICENSE-lucide.txt"), "Lucide icons")
     for font in sorted((ROOT / "assets/fonts").glob("*-OFL.txt")):
         add(read(font), f"The font {font.name.removesuffix('-OFL.txt')}")
