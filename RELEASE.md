@@ -5,7 +5,7 @@
   Browsers: every one since 2023 plays a film without clips. Clips need Chrome or Edge, Safari 16.4 or newer, or Firefox on a computer. The graphics chip needs Chrome or Edge, Safari 26, or Firefox on Windows or on a Mac with an Apple chip.
   Hands: `<hand does="open, point at 1s, fist at 2.4s"/>` in a `<world>` is a hand whose fingers bend from pose to pose, each at its second. With `does="hold"` it closes around the thing inside it, by its thickness.
   Fire: `<flame ring="0.3" size="0.25"/>` is a gas burner, a ring of blue flames that light the pot from below. `glow="#ff4a10 {ramp(t, 1, 3)}"` lets a thing in 3D start to glow, and its light falls on what stands around it.
-  Drawings: `<g id="month" becomes="#week-a #week-b" at="2s">` inside an `<svg>` turns drawings into one another. Two calendars slide together and sort themselves into one, or a small slot grows into a card, without a fade.
+  Drawings: `<g id="month" becomes="#week-a #week-b" at="2s">` inside an `<svg>` turns drawings into one another. Two calendars slide together and sort themselves into one, or a small slot grows into a card, without a cross-fade. A page stays still while the small thing on it grows over it.
   `<g fold="right" at="1s">` folds a part of a drawing round its edge, with perspective and its own shadow: a book closes, a parcel wraps itself.
   With `finish="filmed"` leather has grain, folds and soft highlights, linen has uneven threads, wood has darker pores, and brushed metal on a round thing runs around it.
   Shorts: a very short one, like `start talk.mp4 --short 10`, takes the next sentences too instead of ending after a third of the time.
