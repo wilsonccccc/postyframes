@@ -20826,3 +20826,76 @@ fn a_model_brings_its_pictures_of_roughness_metal_and_relief() {
     assert!(text.contains("material \"Cloth\"") && text.contains("one average is used"), "{text}");
     std::fs::remove_dir_all(d).unwrap();
 }
+
+fn mouthed(path: &std::path::Path, names: &str) {
+    let mut bin: Vec<u8> = vec![];
+    let quad = |low: f32, high: f32| [[-0.4, low, 0.0], [0.4, low, 0.0], [0.4, high, 0.0], [-0.4, high, 0.0]];
+    for set in [quad(0.45, 0.55), [[0.0, 0.0, 1.0]; 4], quad(-0.35, 0.0).map(|p| [0.0, if p[1] < 0.0 { p[1] } else { 0.0 }, 0.0]), quad(0.09, 0.0).map(|p| [0.0, p[1].max(0.0), 0.0])] {
+        set.iter().flatten().for_each(|v: &f32| bin.extend(v.to_le_bytes()));
+    }
+    [0u16, 1, 2, 0, 2, 3].iter().for_each(|i| bin.extend(i.to_le_bytes()));
+    let views: Vec<String> = (0..4).map(|i| format!(r#"{{"buffer":0,"byteOffset":{},"byteLength":48}}"#, i * 48)).chain([r#"{"buffer":0,"byteOffset":192,"byteLength":12}"#.to_string()]).collect();
+    let spots: Vec<String> = (0..4).map(|i| format!(r#"{{"bufferView":{i},"componentType":5126,"count":4,"type":"VEC3","min":[-1,-1,-1],"max":[1,1,1]}}"#)).chain([r#"{"bufferView":4,"componentType":5123,"count":6,"type":"SCALAR"}"#.to_string()]).collect();
+    let mut json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],"materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[0,0,0,1],"metallicFactor":0}}}}],"meshes":[{{"weights":[0,0],"extras":{{"targetNames":[{names}]}},"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1}},"indices":4,"material":0,"targets":[{{"POSITION":2}},{{"POSITION":3}}]}}]}}],"accessors":[{}],"bufferViews":[{}],"buffers":[{{"byteLength":{}}}]}}"#,
+        spots.join(","),
+        views.join(","),
+        bin.len()
+    );
+    while json.len() % 4 != 0 {
+        json.push(' ');
+    }
+    let mut out = b"glTF".to_vec();
+    out.extend(2u32.to_le_bytes());
+    out.extend(((28 + json.len() + bin.len()) as u32).to_le_bytes());
+    out.extend((json.len() as u32).to_le_bytes());
+    out.extend(b"JSON");
+    out.extend(json.as_bytes());
+    out.extend((bin.len() as u32).to_le_bytes());
+    out.extend(b"BIN\0");
+    out.extend(&bin);
+    std::fs::write(path, out).unwrap();
+}
+
+#[test]
+fn a_drawn_and_a_3d_mouth_close_on_every_p_and_open_on_every_a() {
+    let d = temp("mouths");
+    let f = d.join("f.html");
+    std::fs::copy("tests/films/sound/voice.wav", d.join("voice.wav")).unwrap();
+    std::fs::write(d.join("w.json"), r#"{"words": [["Pa", 0.3, 0.8], ["pa", 0.9, 1.4], ["pa", 1.5, 2.0]], "length": 2.4}"#).unwrap();
+    mouthed(&d.join("face.glb"), r#""viseme_aa","viseme_PP""#);
+    mouthed(&d.join("mute.glb"), r#""fat","thin""#);
+    let put = |start: f64, inner: &str| std::fs::write(&f, format!(r##"<film width="480" height="480" fps="50"><scene duration="4s" style="padding: 0px; background: #ffffff"><voice src="voice.wav" words="w.json" start="{start}s"/>{inner}</scene></film>"##)).unwrap();
+    let flat = r##"<svg viewBox="0 0 480 480" style="position: absolute; left: 0px; top: 0px; width: 480px; height: 480px"><person look="bun" x="240" y="2350" size="2500" does="say at 0s"/></svg>"##;
+    let solid = |src: &str, says: &str| format!(r##"<world light="soft" background="#ffffff" camera="0 0.4 3" look="0 0.4 0" fov="30" style="position: absolute; left: 0px; top: 0px; width: 480px; height: 480px"><model src="{src}" fit="none" {says}/></world>"##);
+    let open = |t: f64, hole: &dyn Fn([u8; 3]) -> bool| {
+        let out = d.join("o.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", &format!("{t:.3}"), "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&out).unwrap().to_rgb8().pixels().filter(|p| hole(p.0)).count()
+    };
+    let red = |c: [u8; 3]| c[0].abs_diff(69) < 12 && c[1].abs_diff(18) < 12 && c[2].abs_diff(20) < 12;
+    let black = |c: [u8; 3]| c.iter().all(|v| *v < 90);
+    for (name, inner, hole) in [("drawn", flat.to_string(), &red as &dyn Fn([u8; 3]) -> bool), ("3d", solid("face.glb", r#"says="voice""#), &black)] {
+        for start in [0.0, 0.26] {
+            put(start, &inner);
+            let (_, text) = run(&["check", f.to_str().unwrap()]);
+            assert!(text.contains(" 0 errors") && !text.contains("no-effect"), "{name}: {text}");
+            for word in [0.3, 0.9, 1.5] {
+                let (shut, wide) = (open(start + word + 0.02, hole), open(start + word + 0.3, hole));
+                assert!(wide > 200 && shut * 4 < wide, "{name}, start {start}, word at {word}: {shut} on P, {wide} on A");
+            }
+        }
+    }
+    put(0.0, &solid("face.glb", r#"says="0s-0.85s""#));
+    assert!(open(0.6, &black) > open(1.2, &black) * 2, "a mouth goes on after its time");
+    let told = |inner: &str| {
+        put(0.0, inner);
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    assert!(told(&solid("mute.glb", r#"says="voice""#)).contains("has no mouth that can speak. Its shapes are fat, thin"));
+    assert!(told(&solid("face.glb", r#"says="3s-3.5s""#)).contains("nobody speaks at that time"));
+    assert!(told(&solid("face.glb", r#"says="loud""#)).contains("write says=\"voice\""));
+    assert!(told(&solid("face.glb", "")).contains(" 0 errors"));
+    let _ = std::fs::remove_dir_all(d);
+}

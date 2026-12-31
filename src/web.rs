@@ -74,6 +74,7 @@ mod memo;
 mod midway;
 mod music;
 mod skies;
+mod mouth;
 mod moves;
 mod note;
 mod around;

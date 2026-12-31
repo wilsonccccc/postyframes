@@ -1,3 +1,4 @@
+use crate::mouth::{Face, Speech};
 use crate::figure::{Bone, M};
 use crate::world::{Ink, Mat, Mesh, Tex, lin};
 use std::path::Path;
@@ -103,6 +104,10 @@ pub struct Rig {
     skins: Vec<Skin>,
     play: Vec<(Anim, f64)>,
     fit: (V3, f32),
+    faces: Vec<(usize, usize, Face)>,
+    head: Option<usize>,
+    says: Option<Vec<(f64, f64)>>,
+    speech: Speech,
 }
 
 fn sample(c: &Chan, t: f32) -> Vec<f32> {
@@ -146,6 +151,22 @@ fn sample(c: &Chan, t: f32) -> Vec<f32> {
         out.iter_mut().for_each(|v| *v /= l);
     }
     out
+}
+
+fn turned(r: [f32; 4], by: [f64; 3]) -> [f32; 4] {
+    let half = by.map(|a| (a.to_radians() / 2.0) as f32);
+    let axis = |i: usize| {
+        let mut q = [0.0, 0.0, 0.0, half[i].cos()];
+        q[i] = half[i].sin();
+        q
+    };
+    let times = |a: [f32; 4], b: [f32; 4]| [
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    ];
+    times(times(times(r, axis(1)), axis(0)), axis(2))
 }
 
 impl Rig {
@@ -197,6 +218,20 @@ impl Rig {
                 }
             }
         };
+        let mut local = local;
+        if !self.speech.bits.is_empty() {
+            for (node, k, face) in &self.faces {
+                let w = &mut local[*node].3;
+                if w.len() <= *k {
+                    w.resize(k + 1, 0.0);
+                }
+                w[*k] = self.speech.weight(*face, t) as f32;
+            }
+            if let Some(h) = self.head {
+                let r = &mut local[h].1;
+                *r = turned(*r, self.speech.sway(t));
+            }
+        }
         let mut world = vec![ONE; self.nodes.len()];
         for &i in &self.order {
             let m = trs(local[i].0, local[i].1, local[i].2);
@@ -249,6 +284,12 @@ impl Rig {
             }
         }
         (pos, nor)
+    }
+
+    pub fn speak(&mut self, words: &[(String, f64, f64)], lang: &str) -> Result<(), String> {
+        let Some(spans) = &self.says else { return Ok(()) };
+        self.speech = Speech::new(&crate::mouth::within(words, spans), lang);
+        if self.speech.bits.is_empty() { Err("nobody speaks at that time. says= follows the words of a <voice> in this scene".into()) } else { Ok(()) }
     }
 
     pub fn stop(&mut self) {
@@ -383,7 +424,7 @@ fn texture(img: &gltf::image::Data, kept: &mut Raw, tint: [f32; 4], holes: bool)
     Some(Arc::new(Tex { w: img.width, h: img.height, px, a }))
 }
 
-pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, rich: bool) -> Result<(Mesh, Option<Rig>, f32), String> {
+pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, rich: bool, says: Option<&str>) -> Result<(Mesh, Option<Rig>, f32), String> {
     let read = |e: gltf::Error| format!("the model \"{src}\" can't be read: {e}");
     let text;
     let (doc, buffers, images) = if src.to_ascii_lowercase().ends_with(".gltf") && !cfg!(target_arch = "wasm32") {
@@ -597,8 +638,20 @@ pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, r
         Anim { chans, length }
     });
     let play: Vec<(Anim, f64)> = chosen.into_iter().filter_map(|(k, at)| grab(k).map(|a| (a, at))).collect();
-    let moving = !play.is_empty() || skinned || alive;
-    let mut rig = Rig { nodes: std::mem::take(&mut nodes), order, prims, skins, play, fit: ([0.0; 3], 1.0) };
+    let says = says.map(crate::mouth::spans).transpose()?;
+    let named: Vec<(usize, usize, String)> = doc.nodes().filter_map(|n| Some((n.index(), n.mesh()?.index()))).flat_map(|(node, mesh)| {
+        let m = &text["meshes"][mesh];
+        let list = [&m["extras"]["targetNames"], &m["primitives"][0]["extras"]["targetNames"]].into_iter().find_map(|v| v.as_array()).cloned().unwrap_or_default();
+        list.into_iter().enumerate().map(move |(k, v)| (node, k, v.as_str().unwrap_or("").to_string())).collect::<Vec<_>>()
+    }).collect();
+    let known = if says.is_some() { crate::mouth::faces(&named.iter().map(|n| n.2.clone()).collect::<Vec<_>>()) } else { vec![] };
+    let faces: Vec<(usize, usize, Face)> = named.iter().zip(&known).filter_map(|(n, f)| Some((n.0, n.1, (*f)?))).collect();
+    if says.is_some() && faces.is_empty() {
+        return Err(format!("says: the model \"{src}\" has no mouth that can speak. {}", if named.is_empty() { "It has no shapes to change at all".to_string() } else { format!("Its shapes are {}. A mouth needs viseme_PP, viseme_aa and so on, or jawOpen and mouthPucker, or A, I, U, E, O", named.iter().map(|n| n.2.as_str()).take(12).collect::<Vec<_>>().join(", ")) }));
+    }
+    let head = nodes.iter().position(|n| n.name.rsplit([':', '_', '.']).next().is_some_and(|w| w.eq_ignore_ascii_case("head")));
+    let moving = !play.is_empty() || skinned || alive || says.is_some();
+    let mut rig = Rig { nodes: std::mem::take(&mut nodes), order, prims, skins, play, fit: ([0.0; 3], 1.0), faces, head, says, speech: Speech::default() };
     let (pos, nor) = rig.raw(0.0, &|t| t, None);
     let (lo, hi) = pos.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
     let big = (0..3).map(|i| hi[i] - lo[i]).fold(0.0, f32::max).max(1e-6);

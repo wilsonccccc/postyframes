@@ -2040,10 +2040,14 @@ impl Loader<'_> {
         let fps = self.fps as f64;
         let frames = ((self.scene.1 * fps).round() as usize).max(1);
         let cache = self.dir.join(".postyframes");
-        let tag = crate::world::tag(&format!("{}|{:x}", crate::tags::unlined(&html), used(self.dir, &html)), w, h, fps, frames);
+        let spoken = if html.contains("says=") { format!("{}{:?}", tongue(e), self.said) } else { String::new() };
+        let tag = crate::world::tag(&format!("{}|{:x}{spoken}", crate::tags::unlined(&html), used(self.dir, &html)), w, h, fps, frames);
         let dir = crate::world::folder(&cache, tag);
         match crate::world::read(e, self.dir, self.scene.1, (w, h, fps), &texts) {
             Ok(mut world) => {
+                if let Err(m) = world.speak(&self.said, &tongue(e)) {
+                    self.fail("world", place, format!("<model>: {m}"));
+                }
                 let mut left: Vec<String> = e.value().attr("data-left-out").filter(|_| e.value().attr("data-raw-world").is_some()).into_iter().flat_map(|v| v.split('|')).map(str::to_string).collect();
                 for src in e.descendent_elements().filter(|x| x.value().name() == "model").filter_map(|x| x.value().attr("src")) {
                     left.extend(crate::model::left(self.dir, src, world.filmed));
@@ -2610,7 +2614,8 @@ impl Loader<'_> {
             }
             self.names = outer;
         } else if tag == "person" {
-            match crate::people::read(&|k| own.get(k).cloned(), &mut |w| self.moment(w)) {
+            let words = crate::mouth::Speech::new(&self.said, &tongue(e));
+            match crate::people::read(&|k| own.get(k).cloned(), &mut |w| self.moment(w), &words) {
                 Ok(p) => {
                     out.deeds.extend(p.deeds.iter().cloned());
                     let who = Arc::new(p);
@@ -5199,6 +5204,12 @@ pub fn read(src: &str, path: &Path) -> Result<(Film, Vec<Problem>), String> {
         film.notes.extend(told);
     }
     Ok((film, wrong))
+}
+
+fn tongue(e: ElementRef) -> String {
+    let above: Vec<ElementRef> = e.ancestors().filter_map(ElementRef::wrap).collect();
+    let voice = above.iter().find(|x| x.value().name() == "scene").and_then(|s| s.descendants().filter_map(ElementRef::wrap).find(|x| x.value().name() == "voice" && x.value().attr("lang").is_some()));
+    voice.iter().chain(&above).find_map(|x| x.value().attr("lang")).unwrap_or("en").to_string()
 }
 
 fn parts(out: &mut Drawing, all: Vec<crate::people::Part>, chain: &[usize], live: &dyn Fn(usize) -> Option<vector::Alive>) {
