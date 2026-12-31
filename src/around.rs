@@ -6,6 +6,7 @@ const GROUND: [&str; 7] = ["dim", "blur", "color", "place", "rays", "rows", "pus
 const EDGE: [&str; 4] = ["sticker", "halo", "neon", "doodle"];
 const BEHIND: [&str; 8] = ["word", "number", "name", "card", "confetti", "lines", "echo", "clones"];
 const WIDE: usize = 96;
+const ASIDE: [f64; 6] = [-0.07, 0.07, -0.14, 0.14, -0.21, 0.21];
 const SEEN: f64 = 14.0;
 
 const PLAIN: [&str; 12] = ["src", "person", "look", "skip", "speed", "volume", "focus", "at", "until", "style", "id", "font"];
@@ -105,6 +106,7 @@ struct Seen {
     spare: f64,
     focus: (f64, f64),
     faces: Vec<Rect>,
+    grown: (f64, f64),
 }
 
 impl Seen {
@@ -131,7 +133,7 @@ impl Seen {
         let focus = focus.unwrap_or_else(|| (auto(middle.x * clip.0 * k - size.width / 2.0, spare.0), auto(middle.y * clip.1 * k - size.height / 2.0, spare.1)));
         let (left, top) = (spare.0 * focus.0, spare.1 * focus.1);
         let faces = faces.iter().map(|f| Rect::new(f.x0 * clip.0 * k - left, f.y0 * clip.1 * k - top, f.x1 * clip.0 * k - left, f.y1 * clip.1 * k - top)).collect();
-        Ok(Seen { scale: masks.w as f64 / (clip.0 * k), left, top, spare: spare.0, masks, size, focus, faces })
+        Ok(Seen { scale: masks.w as f64 / (clip.0 * k), left, top, spare: spare.0, masks, size, focus, faces, grown: (1.0, 0.0) })
     }
 
     fn moved(&self, by: f64) -> Option<Seen> {
@@ -157,7 +159,9 @@ impl Seen {
     }
 
     fn cover(&self, f: usize, r: Rect) -> f64 {
-        let m = self.there(r);
+        let foot = Point::new(self.face().map_or(self.size.width / 2.0, |f| f.center().x), self.size.height);
+        let back = |p: Point| foot + (p - foot) / self.grown.0;
+        let m = self.there(Rect::from_points(back(r.origin()), back(Point::new(r.x1, r.y1))).inset(self.grown.1));
         if m.area() <= 0.0 { 0.0 } else { (self.masks.total(f, m) / m.area()).clamp(0.0, 1.0) }
     }
 
@@ -245,6 +249,12 @@ fn broken(text: &str) -> Vec<Vec<String>> {
     out
 }
 
+fn ends_of_words(text: &str) -> Vec<bool> {
+    let all: Vec<char> = text.chars().collect();
+    let gap = |i: Option<usize>| i.and_then(|i| all.get(i)).is_none_or(|c| *c == ' ');
+    (0..all.len()).map(|i| all[i] != ' ' && (gap(i.checked_sub(1)) || gap(Some(i + 1)))).collect()
+}
+
 fn exact(text: &str) -> Vec<bool> {
     text.split(' ').flat_map(|w| {
         let number = w.chars().any(|c| c.is_ascii_digit());
@@ -260,6 +270,7 @@ fn settled(seen: &Seen, ways: &[Vec<Line>], named: bool) -> Option<(usize, Put)>
     for (most, letter, upper, least) in [(0.3, 0.55, 0.3, 0.05), (0.36, 0.72, 0.42, 0.03), (0.36, 0.72, 0.42, -1.0)] {
         let mut best: Option<(f64, usize, Put)> = None;
         for (k, lines) in ways.iter().enumerate() {
+            let strict: Vec<(Vec<bool>, Vec<bool>)> = lines.iter().map(|l| (exact(&l.text), ends_of_words(&l.text))).collect();
             let wide = lines.iter().map(|l| l.wide).fold(0.0, f64::max);
             let tall = lines.len() as f64 * 0.92;
             let top = (w * 0.9 / wide).min((low - high) / tall * 1.15);
@@ -285,11 +296,11 @@ fn settled(seen: &Seen, ways: &[Vec<Line>], named: bool) -> Option<(usize, Put)>
                         if hidden > most || hidden < least {
                             continue;
                         }
-                        let bad = lines.iter().zip(&inks).zip(&at).any(|((l, r), p)| {
+                        let bad = lines.iter().zip(&inks).zip(&at).zip(&strict).any(|(((l, r), p), (exact, ends))| {
                             let n = l.text.chars().count().max(1);
                             let part = |c: usize| seen.worst(Rect::new(p.x + if c == 0 { 0.0 } else { l.ends[c - 1] * size }, r.y0, p.x + l.ends[c] * size, r.y1));
                             let short = if n < 4 { 0.16 } else { most };
-                            seen.worst(*r) > short || seen.worst(Rect::new(r.x0, r.y0, r.x1, r.center().y)) > upper || exact(&l.text).iter().enumerate().any(|(c, x)| part(c) > if *x { 0.1 } else if c == 0 || c + 1 == n { 0.2 } else { letter })
+                            seen.worst(*r) > short || seen.worst(Rect::new(r.x0, r.y0, r.x1, r.center().y)) > upper || (0..n.min(l.ends.len())).any(|c| part(c) > if exact[c] { 0.06 } else if ends[c] { 0.2 } else { letter })
                         });
                         if bad {
                             continue;
@@ -428,11 +439,13 @@ impl Tag<'_> {
         let watch = if still { begin + 0.8 } else { stop.min(begin + 30.0) }.min(long).max(begin + 0.3);
         let faces: Vec<Rect> = crate::face::each(&whole, begin, watch).iter().map(|f| Rect::new(f.x, f.y, f.x + f.w, f.y + f.h)).filter(|f| masks.holds(*f)).collect();
         let seen = Seen::new(masks, clip, size, focus, &faces)?;
+        let u = size.width.min(size.height);
+        let grown = (if edge == Some("sticker") { 1.04 } else if ground == Some("push") { 1.14 } else { 1.0 }, u * match edge { Some("sticker" | "neon") => 0.013, Some("doodle") => 0.02, _ => 0.0 });
+        let seen = Seen { grown, ..seen };
         let seen = if focus.is_none() { self.roomy(seen, behind) } else { seen };
         if let Some(f) = seen.cut() {
             told.push(format!("<around look=\"{}\">: the edge of the picture cuts the face, which stands at left {:.0} to {:.0} px, top {:.0} to {:.0} px of {:.0} x {:.0}. {}", looks.join(" "), f.x0, f.x1, f.y0, f.y1, size.width, size.height, if focus.is_some() { "Take focus out, then the face is found by itself, or change it" } else { "Take a clip in which the person stands further away, or a wider film" }));
         }
-        let u = size.width.min(size.height);
         let (body, head) = (seen.body(), seen.head());
         let n = self.n;
         let time = self.time();
@@ -583,7 +596,7 @@ impl Tag<'_> {
             None => boxed(s, wide, wide * 0.72).map(|r| r.width() / s.size.width),
         };
         let own = room(&seen).unwrap_or(0.0);
-        let best = [-0.07, 0.07, -0.14, 0.14, -0.21, 0.21].into_iter().filter_map(|d: f64| {
+        let best = ASIDE.into_iter().filter_map(|d: f64| {
             let s = seen.moved(d)?;
             Some((room(&s)? * (1.0 - 1.4 * d.abs()), s))
         }).max_by(|a, b| a.0.total_cmp(&b.0));
@@ -603,6 +616,10 @@ impl Tag<'_> {
         let mut ways = self.ways(words);
         let (k, put) = settled(seen, &ways, self.get("label").is_some()).ok_or_else(|| {
             let b = seen.body();
+            let other = ASIDE.iter().filter_map(|d| seen.moved(*d)).find(|s| settled(s, &ways, self.get("label").is_some()).is_some());
+            if let Some(s) = other {
+                return format!("\"{words}\" can't be read behind this person with focus=\"{:.0}% {:.0}%\". focus=\"{:.0}% {:.0}%\" leaves room for it", seen.focus.0 * 100.0, seen.focus.1 * 100.0, s.focus.0 * 100.0, s.focus.1 * 100.0);
+            }
             format!("\"{words}\" can't be read behind this person: they stand at left {:.0} to {:.0} px, top {:.0} to {:.0} px of {:.0} x {:.0}. Take a shorter word, a wider clip, or another moment with at and until", b.x0, b.x1, b.y0, b.y1, seen.size.width, seen.size.height)
         })?;
         Ok((put, ways.swap_remove(k)))
@@ -730,12 +747,12 @@ mod tests {
             for x in [0.2, 0.35, 0.5, 0.65] {
                 let person = Rect::new(size.width * (x - 0.13), size.height * 0.2, size.width * (x + 0.13), size.height);
                 let s = seen(size, person);
-                for text in ["87%", "4,200", "5kg", "LISTEN", "Megan", "up"] {
+                for text in ["87%", "4,200", "5kg", "LISTEN", "Megan", "Two people", "up"] {
                     let Some((_, put)) = settled(&s, &[vec![line(text)]], false) else { continue };
                     let n = text.chars().count();
                     let hidden: Vec<f64> = (0..n).map(|c| s.worst(Rect::new(put.box_.x0 + put.box_.width() * c as f64 / n as f64, put.box_.y0, put.box_.x0 + put.box_.width() * (c + 1) as f64 / n as f64, put.box_.y1))).collect();
-                    assert!(hidden[0] <= 0.22 && hidden[n - 1] <= 0.22, "{text} at {x}: {hidden:?}");
-                    assert!(exact(text).iter().zip(&hidden).all(|(c, h)| !c || *h <= 0.13), "{text} at {x}: {hidden:?}");
+                    assert!(ends_of_words(text).iter().zip(&hidden).all(|(c, h)| !c || *h <= 0.22), "{text} at {x}: {hidden:?}");
+                    assert!(exact(text).iter().zip(&hidden).all(|(c, h)| !c || *h <= 0.08), "{text} at {x}: {hidden:?}");
                     assert!(n > 3 || hidden.iter().sum::<f64>() / n as f64 <= 0.17, "{text} at {x}: {hidden:?}");
                     assert!(put.box_.x0 >= size.width * 0.03 && put.box_.x1 <= size.width * 0.97, "{text} at {x}: {:?}", put.box_);
                 }
@@ -758,6 +775,11 @@ mod tests {
         let aside = made(None, &[one]).unwrap().moved(0.14).unwrap();
         assert!((aside.head().x - 540.0 + 0.14 * 1080.0).abs() < 2.0 && aside.cut().is_none());
         assert!(made(None, &[one]).unwrap().moved(0.45).is_none());
+        let plain = made(None, &[one]).unwrap();
+        let above = Rect::new(500.0, 0.0, 580.0, 60.0);
+        let head: Vec<u8> = (0..96 * 54).map(|i| if i / 96 >= 3 { 255 } else { 0 }).collect();
+        let own = |grown| Seen { masks: Masks::new(96, 54, &[&head]), grown, ..made(None, &[one]).unwrap() }.worst(above);
+        assert!(plain.grown == (1.0, 0.0) && own((1.0, 0.0)) < 0.01 && own((1.04, 14.0)) > 0.3, "a sticker is larger than the person");
         assert!(Seen::new(Masks::new(96, 54, &[&frame]), clip, Size::new(1920.0, 1080.0), None, &[one, other]).is_ok());
     }
 
