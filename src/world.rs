@@ -512,6 +512,37 @@ fn stitch(q: V3, n: V3) -> f32 {
 
 const INSIDE: V3 = [0.45, 0.2, 0.13];
 
+fn felt_from(mesh: &mut Mesh, feel: Option<&str>, bump: Option<&str>, dir: &std::path::Path) -> Result<(), String> {
+    let open = |file: &str| -> Result<image::RgbImage, String> {
+        let bytes = crate::film::fetch(dir, file)?;
+        Ok(crate::film::upright(&bytes).ok_or_else(|| crate::film::unread(&bytes, file))?.to_rgb8())
+    };
+    let num = |v: Option<&&str>| v.and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+    if let Some(v) = feel {
+        let part: Vec<&str> = v.split('|').collect();
+        let all = [0, 1, 2].map(|i| part.get(i).filter(|f| !f.is_empty()).map(|f| open(f)));
+        let all = all.into_iter().map(Option::transpose).collect::<Result<Vec<_>, _>>()?;
+        let (w, h) = all.iter().flatten().map(|i| i.dimensions()).max().unwrap_or((1, 1));
+        let all: Vec<Option<image::RgbImage>> = all.into_iter().map(|i| i.map(|i| if i.dimensions() == (w, h) { i } else { image::imageops::resize(&i, w, h, image::imageops::FilterType::Triangle) })).collect();
+        let (rough, metal, much) = (num(part.get(3)), num(part.get(4)), num(part.get(5)).clamp(0.0, 1.0));
+        let at = |k: usize, c: usize, i: usize| all[k].as_ref().map_or(255, |p| p.as_raw()[i * 3 + c]);
+        let px: Vec<[u8; 3]> = (0..(w * h) as usize).map(|i| [at(0, 1, i), at(1, 2, i), (255.0 - (255 - at(2, 0, i)) as f32 * much) as u8]).collect();
+        let mean = |c: usize| px.iter().map(|p| p[c] as f64).sum::<f64>() as f32 / px.len().max(1) as f32 / 255.0;
+        let (r, m) = (mean(0) * rough, mean(1) * metal);
+        let made = std::sync::Arc::new(Tex::feel(w, h, px, rough, metal));
+        mesh.mats.iter_mut().for_each(|x| (x.feel, x.rough, x.metal) = (Some(made.clone()), r, m));
+    }
+    if let Some(v) = bump {
+        let part: Vec<&str> = v.split('|').collect();
+        let img = open(part[0])?;
+        let (x, y) = (num(part.get(1)), num(part.get(2)));
+        let px = img.pixels().map(|p| [if x < 0.0 { 255 - p[0] } else { p[0] }, if y < 0.0 { 255 - p[1] } else { p[1] }, p[2]]).collect();
+        let made = std::sync::Arc::new(Tex::bump(img.width(), img.height(), px, x.abs()));
+        mesh.mats.iter_mut().for_each(|m| m.bump = Some(made.clone()));
+    }
+    Ok(())
+}
+
 fn blurred_by(rough: f32, b: V3) -> f32 {
     let long = dot(b, b).clamp(0.05, 1.0);
     (rough * rough * rough * rough + (1.0 / long - 1.0) * 2.0).sqrt().sqrt().min(1.0)
@@ -3844,6 +3875,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     m.cut = Some(0.5);
                 }
             }
+        }
+        if a("data-raw-world").is_some() && g("shape") == Some("raw") {
+            felt_from(&mut mesh, g("data-raw-feel"), g("data-raw-bump"), dir).map_err(|m| format!("{place} {m}"))?;
         }
         let mut fade = Num::Still(1.0);
         if let Some(v) = g("opacity").filter(|v| v.contains('{')) {

@@ -6415,6 +6415,41 @@ scene.children.push(sun); tick = (t) => { sun.intensity = t < 0.5 ? 3 : Math.max
 }
 
 #[test]
+fn relief_and_roughness_pictures_of_three_js_are_drawn() {
+    let (d, f) = three_film("three-relief", r##"const pic = (src, repeat) => { const image = document.createElement("img"); image.setAttribute("src", src); return { isTexture: true, image, flipY: true, version: 1, matrix: { elements: [repeat, 0, 0, 0, repeat, 0, 0, 0, 1] } }; };
+const m = THREE.material("MeshStandardMaterial", 0xb0b0b0, { roughness: 1, metalness: 0, MORE }), wall = THREE.box("wall", 0, 0, 0, m), p = wall.geometry.attributes.position;
+wall.geometry.attributes.uv = { array: Float32Array.from({ length: p.count * 2 }, (_, i) => p.array[(i >> 1) * 3 + i % 2] + 0.5), itemSize: 2, count: p.count, version: 0 };
+scene.children.push(wall);
+scene.children.push({ isLight: true, isDirectionalLight: true, children: [], intensity: 3, color: { r: 1, g: 1, b: 1 }, matrixWorld: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 5,0,5,1] }, target: { matrixWorld: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] } } });"##);
+    let film = std::fs::read_to_string(&f).unwrap();
+    image::RgbImage::from_fn(64, 64, |x, _| image::Rgb(if x < 32 { [217, 128, 217] } else { [38, 128, 217] })).save(d.join("relief.png")).unwrap();
+    image::RgbImage::from_pixel(64, 64, image::Rgb([0, 255, 0])).save(d.join("dark.png")).unwrap();
+    let seen = |more: &str, way: &str| {
+        std::fs::write(&f, film.replace("MORE", more)).unwrap();
+        let png = d.join("a.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_luma8();
+        let (w, h) = p.dimensions();
+        let side = h / 20;
+        [p.get_pixel(w / 2 - side, h / 2)[0] as i32, p.get_pixel(w / 2 + side, h / 2)[0] as i32]
+    };
+    for way in ["processor", "chip", "shared"] {
+        let flat = seen("", way);
+        let relief = seen("normalMap: pic(\"relief.png\", 1)", way);
+        assert!((flat[0] - flat[1]).abs() < 6 && relief[0] > relief[1] + 30, "{way}: {flat:?} {relief:?}");
+        let turned = seen("normalMap: pic(\"relief.png\", 1), normalScale: { x: -1, y: 1 }", way);
+        assert!(turned[1] > turned[0] + 30, "{way}: {turned:?}");
+        let shut = seen("aoMap: pic(\"dark.png\", 1), roughnessMap: pic(\"dark.png\", 1)", way);
+        assert!(shut[0] + 8 < flat[0], "{way}: {flat:?} {shut:?}");
+    }
+    std::fs::write(&f, film.replace("MORE", "map: pic(\"dark.png\", 1), normalMap: pic(\"relief.png\", 4)")).unwrap();
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("normalMap of MeshStandardMaterial on wall is left out: its repeat"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_map_of_three_js_that_is_not_drawn_is_named() {
     let (d, f) = three_film("three-maps", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshStandardMaterial", 0xff0000, { normalMap: {}, emissiveMap: {}, emissive: { r: 1, g: 1, b: 1 } })));"##);
     let (code, text) = run(&["check", f.to_str().unwrap()]);
