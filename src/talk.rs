@@ -246,7 +246,13 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
     let words = known.list.as_ref().map_or(String::new(), |l| format!(" words=\"{}\"", attr(l)));
     let keep = best.first().map_or(String::new(), |c| format!("\n    keep=\"exactly {:.2}s-{:.2}s\"", c.from, c.to));
     let drop = if rests.out.is_empty() && (known.words.is_empty() || !best.is_empty() || set.is_some()) { String::new() } else { format!("\n    drop=\"{}\"", listed(&rests.out)) };
-    let captions = if known.words.is_empty() { "" } else if short.is_some() { "\n  <captions look=\"karaoke\"/>" } else { "\n  <captions/>" };
+    let used: Vec<(face::Face, (f64, f64))> = match &set {
+        Some(s) => shots.iter().filter(|x| s.people.contains(&x.cam)).filter_map(|x| Some((s.face[x.cam]?, s.shape[x.cam]))).collect(),
+        None => seen.filter(|_| !cropped).map(|f| (f, (w, h))).into_iter().collect(),
+    };
+    let lower = short.and_then(|_| reel::low_captions(&used, (fw as f64, fh as f64), if close.is_empty() { 1.0 } else { near }));
+    let under = lower.map(|b| format!("\n  <captions look=\"karaoke\" style=\"bottom: {b:.0}px\"/>"));
+    let captions = if let Some(c) = under.as_deref().filter(|_| !known.words.is_empty()) { c } else if known.words.is_empty() { "" } else if short.is_some() { "\n  <captions look=\"karaoke\"/>" } else { "\n  <captions/>" };
     let cut = |t: f64| t - kept.0 - rests.out.iter().map(|r| (r.to.min(t) - r.from.max(kept.0)).max(0.0)).sum::<f64>();
     let looks: Vec<face::Face> = match &set {
         None => face::faces(file, kept.0, kept.1).unwrap_or_default(),
@@ -327,6 +333,9 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
     }
     if known.missing.is_none() {
         said += &pictures.said;
+    }
+    if let Some(b) = lower {
+        said += &format!("The captions stand lower than usual (bottom: {b:.0}px), under the chin, so that they leave the mouth free. The buttons of an app may lie there: say where the film goes, like <film for=\"tiktok\">, and check names what they cover\n");
     }
     said += &match (seen.is_some(), close.is_empty()) {
         (true, false) => format!("Close-ups:{close} comes closer to the face at a cut and goes back at a later one, at least 4 s apart. Without it the picture stays as it is\n"),

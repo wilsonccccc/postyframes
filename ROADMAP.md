@@ -28,7 +28,7 @@ First what the judges marked down in our own films.
 
 | | Task | Done when |
 |---|---|---|
-| 🔨 | Release 1.1: words behind a person | On GitHub, npm and the website |
+| ✅ | Release 1.1: words behind a person | On GitHub, npm and the website |
 | 🙋 | Measure all three tools again on a quiet Mac: flat, 3D, memory, tokens | Table in the repository, script anybody can run |
 | 🔨 | The first second moves: `check` names an opening that stands still | No still opening in ten new drafts |
 | ✅ | No dead middle: `check` says how much of the picture changes and names the calmest two seconds | It names the two seconds both judges named in the savings film of round 40 |
@@ -47,11 +47,11 @@ First what the judges marked down in our own films.
 |---|---|---|
 | 🙋 | 3D faster than both others | The race on a quiet Mac |
 | 🙋 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real |
-| 🙋 | Materials that look real: leather, fabric, brushed metal, wood, skin, rubber, liquid in glass | Side by side with photos |
-| 🙋 | Light like in a studio: ready light sets for product, food, night, beauty | A draft picks one that fits |
-| 🙋 | No floating or cut-off sets: ground, shadow and background behind every camera path | Named by `check` |
-| 🙋 | Pouring liquid, and soft things that squash and spring back | A cup is filled, a cushion is pressed |
-| 🙋 | three.js scenes: read a finished scene file, and say clearly what to write instead of WebGL code | Ten common examples |
+| 🔨 | Materials that look real: leather, fabric, brushed metal, wood, skin, rubber, liquid in glass | Side by side with photos |
+| ✅ | Light like in a studio: ready light sets for product, food, night, beauty | A draft picks one that fits |
+| ✅ | No floating or cut-off sets: ground, shadow and background behind every camera path | Named by `check` |
+| ✅ | Pouring liquid, and soft things that squash and spring back | A cup is filled, a cushion is pressed |
+| ✅ | three.js scenes: read a finished scene file, and say clearly what to write instead of WebGL code | Ten common examples |
 | ⏳ | Real NVIDIA, AMD and Intel cards ([#248](https://github.com/xhusnain/postyframes/issues/248)) | One report for each. Needs people with these cards, 15 minutes |
 
 ## 4. Version 1.4, "people, clips and sound"
@@ -60,12 +60,12 @@ First what the judges marked down in our own films.
 |---|---|---|
 | 🔨 | Better cut-outs: dark scenes, flying hair, walking people, groups, no person seen where none is ([#111](https://github.com/xhusnain/postyframes/issues/111)) | Next Stepout version passes a fixed set of clips |
 | 🙋 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
-| 🙋 | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
-| 🙋 | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
+| ✅ | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
+| ✅ | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
 | 🔨 | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
 | 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
-| 🙋 | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
-| 🙋 | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
+| ✅ | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
+| ✅ | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
 | 🙋 | A drawn or 3D face moves its mouth to a voice | One flat and one 3D figure |
 
 **Effects, part 2.** 40 more: page turn, shatter, tear, lightning, rain and snow over a picture, ripple, bend, zoom blur, liquid, and 20 new transitions.

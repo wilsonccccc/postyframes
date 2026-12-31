@@ -3237,7 +3237,7 @@ fn start_writes_a_3d_film_for_a_3d_brief() {
     let d = temp("start3d");
     let (b, f) = (d.join("brief.md"), d.join("f.html"));
     let brief = |mood: &str, seen: &str| format!("# Two short 3D films\n\n## 1. Orbit (coffee)\n- **Shape:** Square (1080x1080). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Cold brew\" / \"Orbit\"\n- **Mood:** {mood}\n- **Colours:** Espresso (#2B1B14), cream (#F3E6D3), ice (#9CC9E8)\n- **What is seen and moves:** {seen}\n");
-    for (mood, seen, light, part) in [("Cool, premium", "A metal can turns slowly.", "light=\"studio\"", "<skin"), ("Fresh, bright", "A tall glass with bubbles.", "light=\"soft\"", "<particles"), ("Playful", "A cube on a road.", "light=\"day\"", "shape=\"box\""), ("Warm", "A candle burns.", "light=\"studio\"", "<thing name=\"candle\""), ("Playful", "A round speaker drops in, rings spread.", "light=\"soft\"", "surface=\"fabric\"")] {
+    for (mood, seen, light, part) in [("Cool, premium", "A metal can turns slowly.", "light=\"studio\"", "<skin"), ("Fresh, bright", "A tall glass with bubbles.", "light=\"food\"", "<particles"), ("Playful", "A cube on a road.", "light=\"day\"", "shape=\"box\""), ("Warm", "A candle burns.", "light=\"studio\"", "<thing name=\"candle\""), ("Playful", "A round speaker drops in, rings spread.", "light=\"food\"", "surface=\"fabric\"")] {
         std::fs::write(&b, brief(mood, seen)).unwrap();
         let _ = std::fs::remove_file(&f);
         let (code, text) = run(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);

@@ -65,8 +65,8 @@ fn opens(words: &[Word]) -> f64 {
     pull(words) * 1.4 - f64::from(u8::from(lean)) * 4.0 - f64::from(u8::from(small)) * 2.0 - f64::from(u8::from(long)) * 1.5
 }
 
-const OPEN: [&str; 50] = [
-    "the", "a", "an", "of", "and", "because", "i", "we", "my", "our", "your", "their", "if", "der", "die", "das", "ein", "eine", "einen", "und", "weil", "ich", "wir", "mein", "el", "los", "las", "un", "una", "y", "porque", "yo", "mi", "le", "les", "une", "et", "je", "nous", "mon", "os", "uma", "e", "eu", "meu", "il", "gli", "io", "di", "del",
+const OPEN: [&str; 51] = [
+    "the", "a", "an", "of", "to", "and", "because", "i", "we", "my", "our", "your", "their", "if", "der", "die", "das", "ein", "eine", "einen", "und", "weil", "ich", "wir", "mein", "el", "los", "las", "un", "una", "y", "porque", "yo", "mi", "le", "les", "une", "et", "je", "nous", "mon", "os", "uma", "e", "eu", "meu", "il", "gli", "io", "di", "del",
 ];
 
 fn broken(words: &[Word]) -> bool {
@@ -74,7 +74,7 @@ fn broken(words: &[Word]) -> bool {
     let Some(last) = words[..long].last() else { return false };
     let cut = last.0.trim_end().ends_with(['-', '–', '—', '…']) || last.0.ends_with("...");
     let stop = |w: &Word| ends(&w.0) && !title_of(&w.0);
-    !words[..long - 1].iter().any(stop) && (cut || !stop(last) && OPEN.contains(&low(last).as_str()))
+    !words[..long - 1].iter().any(stop) && (cut || !stop(last) && OPEN.contains(&low(last).as_str()) && !(last.0.ends_with(',') && low(last) == "to"))
 }
 
 pub fn slips(words: &[Word]) -> Vec<(f64, f64, String)> {
@@ -143,7 +143,9 @@ pub fn title(words: &[Word], cut: &[(f64, f64, String)]) -> Option<String> {
     let fits = |p: &&[Word]| (3..=8).contains(&p.len()) && p.iter().map(|w| w.0.chars().count() + 1).sum::<usize>() <= 44 && !LEAN.contains(&low(&p[0]).as_str());
     let score = |p: &[Word]| pull(p) + 1.5 + if p.len() > 3 { 0.2 } else { 0.0 } - if p[0].1 - start < 3.0 { 1.0 } else { 0.0 };
     let best = whole.filter(same).filter(fits).max_by(|a, b| score(a).total_cmp(&score(b)).then(b[0].1.total_cmp(&a[0].1)))?;
-    if pull(best) <= 0.0 {
+    let weak = ["you", "only", "most", "first", "primer", "primera", "primero", "erste", "première", "primeira", "como", "todos", "mai"];
+    let plain: Vec<Word> = best.iter().filter(|w| !weak.contains(&low(w).as_str())).cloned().collect();
+    if pull(&plain) <= 0.0 {
         return None;
     }
     let text = best.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" ");
@@ -198,6 +200,14 @@ pub fn place(text: &str, face: Option<Face>, (fw, fh): (f64, f64), clip: (f64, f
     Place { top, letters: most.min(side * 0.075).floor(), free: false }
 }
 
+pub fn low_captions(faces: &[(Face, (f64, f64))], (fw, fh): (f64, f64), near: f64) -> Option<f64> {
+    let chin = faces.iter().map(|(f, clip)| {
+        let k = (fw / clip.0).max(fh / clip.1);
+        ((f.y + f.h - 0.5) * clip.1 * k + fh / 2.0 + f.h * clip.1 * k * (near - 1.0) * 0.5) / fh
+    }).fold(0.0, f64::max);
+    (fh > fw * 1.2 && chin > 0.535).then(|| ((1.0 - chin - 0.015 - 0.122).max(0.17) * fh / 10.0).round() * 10.0)
+}
+
 pub fn inside(kept: &Choice, rests: Vec<Rest>) -> Vec<Rest> {
     rests.into_iter().filter(|r| r.to > kept.from && r.from < kept.to).collect()
 }
@@ -248,6 +258,7 @@ mod tests {
         let title = |text: &str| title(&said(text), &[]);
         assert_eq!(title("Welcome to the garden show of today. We talk about soil. Never water at noon. And then we go home, slowly and gladly.").as_deref(), Some("Never water at noon"));
         assert_eq!(title("And so on and so on"), None);
+        assert_eq!(title("I have some questions for all of you now. The first one is for Kurt. We say it is a laboratory."), None);
         assert_eq!(title("People ask me about medicine a lot. It is simply wrong to say, vaccines are the biggest mistake ever. We measured it for years."), None);
         assert_eq!(title("I have seen many plans in my life. I do not think, you should always buy this fund. Good work takes time."), None);
         assert_eq!(title("I have seen many plans in my life. If someone always promises you more, you should run away from them as fast as you can."), None);
@@ -257,11 +268,21 @@ mod tests {
     }
 
     #[test]
+    fn captions_go_under_a_chin_that_stands_low() {
+        let face = |y| (Face { at: 0.0, x: 0.4, y, w: 0.2, h: 0.35, sure: 1.0 }, (1920.0, 1080.0));
+        assert_eq!(low_captions(&[face(0.1)], (1080.0, 1920.0), 1.0), None);
+        assert_eq!(low_captions(&[face(0.3)], (1920.0, 1080.0), 1.0), None);
+        let b = low_captions(&[face(0.1), face(0.25)], (1080.0, 1920.0), 1.0).unwrap();
+        assert!(1920.0 - b - 0.12 * 1920.0 > 0.6 * 1920.0 && b >= 320.0, "{b}");
+    }
+
+    #[test]
     fn only_a_sentence_that_breaks_off_is_a_slip() {
         let words = said("First we open the um First we open the box. Then we wait. Later first we open the window.");
         let s = slips(&words);
         assert!(s.len() == 1 && s[0].0 == 0.0 && s[0].1 < words[5].1, "{s:?}");
-        for meant in ["We have a plan now. We will not give up. We will not give up. We will not give up. That is my promise today.", "First you take the box. You open the box. You open the bag. Then you close it.", "You open the box, you open the bag, you open the door.", "Yes we can, yes we can, yes we can do it.", "I told you so, I told you so."] {
+        assert_eq!(slips(&said("We need to um we need to open the box.")).len(), 1);
+        for meant in ["I do not have to, I do not have to go.", "We have a plan now. We will not give up. We will not give up. We will not give up. That is my promise today.", "First you take the box. You open the box. You open the bag. Then you close it.", "You open the box, you open the bag, you open the door.", "Yes we can, yes we can, yes we can do it.", "I told you so, I told you so."] {
             assert!(slips(&said(meant)).is_empty(), "{meant}");
         }
     }

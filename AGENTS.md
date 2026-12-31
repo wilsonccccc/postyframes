@@ -65,6 +65,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/silent.rs` | names every attribute, element and CSS value that would do nothing: a new attribute goes into its tables |
 | `src/zones.rs` | the free boxes of TikTok, Reels, Stories and Shorts, each with its date and source; which words and logos lie outside |
 | `src/world.rs` | 3D: shapes, light, camera, shading |
+| `src/world/pour.rs`, `src/world/press.rs` | a cup that fills, a soft thing that is pressed |
 | `src/chip.rs` | chooses how 3D is drawn; `src/metal.rs` with `chip.metal` for Apple chips, `src/shared.rs` with `shared.wgsl` for all others. A change to the shading in `src/world.rs` goes into both shader files; the test `the_graphics_chip_and_the_processor_draw_the_same_picture` compares them |
 | `src/model.rs` | glTF models |
 | `src/things.rs`, `assets/solids.txt` | the library of ready 3D objects |
@@ -80,6 +81,9 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/tell.rs`, `src/brief.rs` | movement in words; comparing a film with its brief |
 | `src/sound.rs` | sound files, effects, the mix |
 | `src/matter.rs`, `assets/stuff.txt`, `assets/named.txt` | sounds said in words: materials with their real numbers, things with their usual size, how words are read |
+| `src/desk.rs`, `src/onbeat.rs` | equaliser, room, echo, pitch, noise; films that follow their music |
+| `src/talk.rs`, `src/reel.rs` | a film from a raw clip; the best part of it as a short |
+| `src/cams.rs`, `src/who.rs` | several cameras in one `<video>`; lining them up by sound and finding who speaks |
 | `src/foley.rs` | makes those sounds: struck, scraped, water, wind, steps, interface |
 | `src/cues.rs` | what the film knows about a sound: contact, speed, distance, side, moment |
 | `src/heard.rs` | the `sounds` command: a sound in numbers and plain words, compared |

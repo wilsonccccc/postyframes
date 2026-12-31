@@ -1,5 +1,19 @@
 use crate::things::Solid;
 
+const EATEN: [&str; 44] = ["food", "burger", "pizza", "coffee", "tea", "cake", "bread", "loaf", "croissant", "bakery", "baker", "restaurant", "menu", "soup", "noodle", "noodles", "ramen", "sushi", "taco", "fruit", "honey", "jam", "chocolate", "cookie", "donut", "cheese", "juice", "lemonade", "milk", "cocoa", "sandwich", "salad", "pasta", "pancake", "pancakes", "breakfast", "dinner", "lunch", "snack", "granola", "olive", "sauce", "spice", "ice-cream"];
+const WORN: [&str; 24] = ["skincare", "skin", "perfume", "fragrance", "cosmetics", "cosmetic", "makeup", "lipstick", "serum", "cream", "lotion", "shampoo", "soap", "beauty", "salon", "nail", "mascara", "moisturiser", "moisturizer", "spa", "jewellery", "jewelry", "rouge", "balm"];
+
+fn studio(said: &str, plain: bool) -> &'static str {
+    let all = words(said);
+    let count = |list: &[&str]| all.iter().filter(|w| list.contains(&w.as_str())).count();
+    let (eaten, worn) = (count(&EATEN), count(&WORN));
+    if worn > eaten { "beauty" } else if eaten > 0 { "food" } else if plain { "product" } else { "soft" }
+}
+
+fn table(s: &Stage, place: Place) -> &'static str {
+    studio(&format!("{} {}", s.ask.head, s.ask.seen), place == Place::Plain)
+}
+
 pub struct Ask<'a> {
     pub seen: &'a str,
     pub head: &'a str,
@@ -1989,8 +2003,8 @@ pub fn build(ask: &Ask) -> Made {
         (Hour::Dusk, true) => ("night", format!(" background=\"sky #{} #a9584c\" sunlight=\"#ffc2a0\" sky=\"#6a67a8\" ground=\"#7d5a5c\" stars=\"0.6\"", night(deep))),
         (Hour::Night, true) => ("night", format!(" sun=\"-1 1.2 1.5\" background=\"sky #{} #{}\" sunlight=\"#c4c8ff\" sky=\"#6468a8\" ground=\"#4c4a84\" stars=\"2\"", night(deep), s.hue("violet").map_or("3a3f78".into(), |v| blend(&v, "20245a", 0.35)))),
         (Hour::Bright, true) => ("day", format!(" ground=\"#{}\"", if place == Place::Beach { "b8b4a0" } else { "a8b0a8" })),
-        (Hour::Bright, false) if s.ready.is_some() => ("soft", String::new()),
-        (Hour::Bright, false) => ("soft", format!(" background=\"#{}\"", if place == Place::Plain { ask.back.clone() } else { lightest.clone() })),
+        (Hour::Bright, false) if s.ready.is_some() => (table(&s, place), String::new()),
+        (Hour::Bright, false) => (table(&s, place), format!(" background=\"#{}\"", if place == Place::Plain { ask.back.clone() } else { lightest.clone() })),
         (_, false) if s.ready.is_some() => ("studio", String::new()),
         (_, false) if place == Place::Plain => (if ask.light == "night" { "night" } else { "studio" }, if ask.light == "night" { String::new() } else { format!(" background=\"#{}\"", ask.back) }),
         (_, false) => ("studio", format!(" background=\"#{}\" spot=\"6\"", blend(&darkest, "000000", 0.2))),
@@ -2070,5 +2084,13 @@ mod tests {
         }
         assert_eq!(course("the camera moves slowly closer"), Some(("approach", 10.0)));
         assert_eq!(course("the camera stays low and comes closer"), Some(("approach", 4.0)));
+    }
+
+    #[test]
+    fn a_bright_draft_takes_the_light_that_fits_its_thing() {
+        assert_eq!(studio("A burger for a street food stand", true), "food");
+        assert_eq!(studio("A perfume bottle for a skincare brand", true), "beauty");
+        assert_eq!(studio("A running shoe turns", true), "product");
+        assert_eq!(studio("A kitchen with a chair", false), "soft");
     }
 }
