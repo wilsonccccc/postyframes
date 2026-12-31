@@ -340,3 +340,55 @@ fn flown(from: &[Side], to: &Side, u: f64) -> Vec<Op> {
     out.sort_by_key(|o| o.0);
     out.into_iter().flat_map(|o| o.1).collect()
 }
+
+pub fn melted(film: &crate::film::Film) -> Vec<crate::film::Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let crate::film::Kind::Drawing(d) = &n.kind else { continue };
+            let mut shaped: Vec<Option<&[usize]>> = vec![None; d.groups.len()];
+            for p in d.pieces.iter().filter(|p| p.word.is_none()) {
+                p.groups.iter().enumerate().for_each(|(k, g)| shaped[*g] = Some(&p.groups[..k]));
+            }
+            let fades: Vec<usize> = (0..d.groups.len()).filter(|g| shaped[*g].is_some() && !(d.groups[*g].moves.is_empty() && d.groups[*g].live.is_none())).collect();
+            if fades.len() < 2 {
+                continue;
+            }
+            let seen = |g: usize, t: f64| {
+                let g = &d.groups[g];
+                let pose = crate::draw::pose(g.look(t), &g.moves, t, g.area);
+                let live = g.live.as_ref().map(|l| l.at(&crate::formula::Now { t, u: 0.0, slots: &d.slots(t - n.since) }));
+                let own = live.as_ref().and_then(|a| a.get("opacity")).and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0);
+                let place = live.as_ref().and_then(|a| a.get("transform")).and_then(|v| crate::vector::transform(v).ok()).unwrap_or(g.place);
+                (if g.here(t) { pose.opacity * own } else { 0.0 }, (place * pose.at).transform_rect_bbox(g.area))
+            };
+            let mut told: Vec<usize> = vec![];
+            let steps = (film.reads(s) / 0.05) as usize;
+            let mut was: Vec<(f64, Rect)> = fades.iter().map(|g| seen(*g, 0.0)).collect();
+            for k in 1..=steps {
+                let t = k as f64 * 0.05;
+                let now: Vec<(f64, Rect)> = fades.iter().map(|g| seen(*g, t)).collect();
+                let half = |i: usize| (0.15..0.85).contains(&now[i].0);
+                for i in (0..fades.len()).filter(|i| half(*i) && now[*i].0 < was[*i].0 - 0.01) {
+                    for j in (0..fades.len()).filter(|j| half(*j) && now[*j].0 > was[*j].0 + 0.01) {
+                        let (a, b) = (now[i].1, now[j].1);
+                        let big = a.area().max(b.area());
+                        if told.contains(&fades[j]) || shaped[fades[i]] != shaped[fades[j]] || big < d.view.area() * 0.03 || a.intersect(b).area() < big * 0.5 {
+                            continue;
+                        }
+                        told.push(fades[j]);
+                        let called = |g: usize, r: Rect| match d.groups[g].name.as_str() {
+                            n if n.contains('#') => n.to_string(),
+                            n => format!("the <{n}> at {:.0},{:.0} ({:.0}×{:.0})", r.x0, r.y0, r.width(), r.height()),
+                        };
+                        let (old, new) = (called(fades[i], a), called(fades[j], b));
+                        let from = (0..k).rev().map(|k| k as f64 * 0.05).find(|t| seen(fades[j], *t).0 < 0.01).unwrap_or(0.0);
+                        out.push(crate::film::Problem { error: false, code: "cross-fade", text: format!("{old} and {new} only fade into each other: two half clear drawings over each other look like mud. Let the old one turn into the new: give both an id, write becomes=\"#old\" at=\"{:.1}s\" time=\"1s\" on the new one, and take both opacity changes away. For a page or a flap that turns over use fold=\"left\"", from), place: format!("{} {}", s.id, n.label), time: Some((s.start + t, s.start + t)) });
+                    }
+                }
+                was = now;
+            }
+        }
+    }
+    out
+}

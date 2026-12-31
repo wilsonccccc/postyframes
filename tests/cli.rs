@@ -21479,3 +21479,20 @@ fn a_part_folds_round_its_edge_with_a_shadow_and_lies_flat_after() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn two_drawings_that_only_fade_into_each_other_are_told_to_become_one_another() {
+    let d = temp("mud");
+    let f = d.join("f.html");
+    let says = |a: &str, b: &str, x: u32| {
+        std::fs::write(&f, format!(r##"<film width="600" height="600"><scene duration="3s"><svg viewBox="0 0 600 600" style="width:600px; height:600px"><g id="old" {a}><rect x="50" y="50" width="240" height="300" fill="#ff5a2a"/></g><g id="new" {b}><rect x="{x}" y="60" width="240" height="300" fill="#2244ff"/></g></svg></scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let (out, into) = (r##"opacity="{1-ramp(t,1,1.6)}""##, r##"opacity="{ramp(t,1,1.6)}""##);
+    let mud = says(out, into, 60);
+    assert!(mud.contains("cross-fade") && mud.contains("becomes=\"#old\" at=\"1.0s\""), "{mud}");
+    assert!(!says(out, into, 330).contains("cross-fade"), "beside each other they may fade");
+    assert!(!says(out, r##"opacity="{ramp(t,1.7,2.2)}""##, 60).contains("cross-fade"), "one after the other they may fade");
+    assert!(!says("", r##"becomes="#old" at="1s""##, 60).contains("cross-fade"));
+    let _ = std::fs::remove_dir_all(d);
+}

@@ -177,6 +177,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
             list.push(Problem { error: false, code: "sparse", text, place: film.scenes.iter().rfind(|s| s.start <= spans[0].0 + 0.01).map_or_else(first, |s| s.id.clone()), time: Some((spans[0].0, spans[spans.len() - 1].1)) });
         }
     }
+    list.extend(crate::flow::melted(film));
     let pace = if paces { crate::alive::paced(film, mark) } else { None };
     let aside = aside.into_iter().chain(pace.as_ref().map(|p| p.0.clone())).reduce(|a, b| format!("{a}\n{b}"));
     let told = list.iter().any(|p| matches!(p.code, "still-start" | "slow-start"));
