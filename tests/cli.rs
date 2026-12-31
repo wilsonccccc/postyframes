@@ -16679,6 +16679,40 @@ fn brushed_metal_has_scratches_along_the_face_when_filmed() {
 }
 
 #[test]
+fn a_cushion_takes_the_shape_of_what_presses_it_and_comes_back() {
+    let d = temp("press");
+    let film = |more: &str| {
+        let f = d.join("p.html");
+        std::fs::write(&f, format!(r##"<film width="600" height="400" fps="30"><scene duration="3s" style="padding:0px"><world light="soft" background="#ffffff" camera="0 0.5 8" look="0 0.5 0" fov="24" style="position:absolute; inset:0px"><mesh id="cushion" shape="box" size="3 1 2" pos="0 0.5 0" color="#7a2338"/><mesh id="ball" shape="sphere" size="1" pos="0 {{t < 1 ? 1.6 : t < 2 ? 1.1 : 2.2}} 0.9" color="#7a2338"/>{more}</world></scene></film>"##)).unwrap();
+        f
+    };
+    let high = |f: &std::path::Path, at: &str, x: u32, way: &str| {
+        let png = d.join("p.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_luma8();
+        (0..p.height()).find(|y| p.get_pixel(x, *y)[0] < 160).unwrap_or(p.height())
+    };
+    let before = high(&film(""), "1.5", 200, "processor");
+    let f = film(r##"<press on="#cushion" by="#ball"/>"##);
+    for way in ["processor", "chip", "shared"] {
+        let (first, down, back) = (high(&f, "0.5", 200, way), high(&f, "1.5", 200, way), high(&f, "2.9", 200, way));
+        assert!(first.abs_diff(before) <= 1 && down > before + 6 && back.abs_diff(before) <= 1, "{way}: {before} {first} {down} {back}");
+    }
+    for (more, want) in [
+        (r##"<press on="#cushion" by="#cup"/>"##, "is not in this world. It has"),
+        (r##"<press on="#cushion"/>"##, "<press> needs by"),
+        (r##"<press on="#ball" by="#ball"/>"##, "are the same thing"),
+        (r##"<press on="#cushion" by="#ball" soft="3"/>"##, "is from 0"),
+        (r##"<mesh id="far" shape="box" pos="9 9 9"/><press on="#cushion" by="#far"/>"##, "never touches"),
+    ] {
+        let (code, text) = run(&["check", film(more).to_str().unwrap()]);
+        assert!(code != 0 && text.contains(want), "{more}: {text}");
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn filmed_wood_has_rings_at_its_end_and_long_grain_on_its_side() {
     let d = temp("timber");
     let steps = |finish: &str, turn: &str| {
