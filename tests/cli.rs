@@ -16774,6 +16774,60 @@ fn a_cup_is_filled_from_a_jug_and_the_level_follows_the_volume() {
 }
 
 #[test]
+fn sound_tools_do_what_they_say_and_hear_measures_them() {
+    let d = temp("sound-tools");
+    let mut seed = 5u32;
+    let wav = |name: &str, f: &mut dyn FnMut(usize) -> f64| {
+        let data: Vec<u8> = (0..96000).flat_map(|i| ((f(i) * 32000.0) as i16).to_le_bytes()).collect();
+        let mut out = b"RIFF".to_vec();
+        out.extend((36 + data.len() as u32).to_le_bytes());
+        out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data");
+        out.extend((data.len() as u32).to_le_bytes());
+        out.extend(data);
+        std::fs::write(d.join(name), out).unwrap();
+    };
+    let tone = |i: usize| (i as f64 / 48000.0 * 220.0 * std::f64::consts::TAU).sin() * 0.3;
+    wav("tone.wav", &mut |i| tone(i));
+    wav("noisy.wav", &mut |i| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let n = ((seed >> 8) as f64 / 8388608.0 - 1.0) * 0.02;
+        n + if i / 12000 % 2 == 0 { tone(i) } else { 0.0 }
+    });
+    let f = d.join("t.html");
+    let hear = |inner: &str| {
+        std::fs::write(&f, format!("<film width=\"320\" height=\"180\" fps=\"30\"><scene id=\"s\" duration=\"4s\"><h1>Hi</h1>{inner}</scene></film>")).unwrap();
+        run(&["hear", f.to_str().unwrap()])
+    };
+    let end = |text: &str| text.lines().find(|l| l.contains("tone.wav  peak") || l.contains("tone.wav  ")).and_then(|l| l.trim().split_once('-')?.1.split(' ').next()?.parse::<f64>().ok()).unwrap_or_else(|| panic!("{text}"));
+    let (code, plain) = hear(r#"<audio src="tone.wav" volume="1" fade-out="0s"/>"#);
+    assert!(code == 0 && !plain.contains("sound tools") && end(&plain) < 2.05, "{plain}");
+    let (_, room) = hear(r#"<audio src="tone.wav" volume="1" fade-out="0s" room="hall 0.4"/>"#);
+    assert!(room.contains("room hall: rings for") && end(&room) > 2.8, "{room}");
+    let (_, pitch) = hear(r#"<audio src="tone.wav" volume="1" pitch="12" eq="below 100 off"/>"#);
+    assert!(pitch.contains("pitch: 220 Hz becomes 44") && pitch.contains("eq: "), "{pitch}");
+    let (_, clean) = hear(r#"<audio src="noisy.wav" volume="1" clean="0.8"/>"#);
+    let deep: Vec<f64> = clean.lines().find(|l| l.contains("clean: ")).unwrap_or_else(|| panic!("{clean}")).split(" dB").filter_map(|p| p.rsplit(' ').next()?.parse().ok()).collect();
+    assert!(deep[0] > deep[1] + 12.0, "{clean}");
+    let (_, fall) = hear(r#"<audio src="tone.wav" volume="1 0s, 0 1s"/><audio src="tone.wav" start="2s" volume="1" echo="0.2s 0.5"/>"#);
+    assert!(fall.contains("volume over time: down to silence") && fall.contains("echo: comes back after 0.20 s, 6 dB softer"), "{fall}");
+    for (more, want) in [
+        (r#"eq="loud""#, "is not understood. Write a name"),
+        (r#"eq="300 off""#, "needs a side"),
+        (r#"room="cave 0.3""#, "use one of small, room, bathroom"),
+        (r#"pitch="40""#, "from -12 to 12"),
+        (r#"echo="9s""#, "from 20ms to 3s"),
+        (r#"clean="3""#, "from 0 to 1"),
+        (r#"volume="0.4 2s, 0.1 1s""#, "go forward in time"),
+    ] {
+        let inner = if more.starts_with("volume") { format!(r#"<audio src="tone.wav" {more}/>"#) } else { format!(r#"<audio src="tone.wav" volume="1" {more}/>"#) };
+        hear(&inner);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 1 && text.contains(want), "{more}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_cushion_takes_the_shape_of_what_presses_it_and_comes_back() {
     let d = temp("press");
     let film = |more: &str| {

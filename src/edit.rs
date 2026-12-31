@@ -173,7 +173,7 @@ pub fn table(path: &Path, size: Size) -> Result<(Value, Trace), String> {
             v["color"] = json!(src.origin(i, "fill").map(|o| src.value(&o).to_string()).filter(|c| c.starts_with('#') && c.len() == 7).unwrap_or("#000000".into()));
         }
         if t.name == "video" {
-            v["volume"] = json!(src.attr(i, "volume").and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0));
+            v["volume"] = json!(src.attr(i, "volume").and_then(|x| crate::desk::volume(x).ok()).map(|v| v.0).unwrap_or(0.0));
         }
         items.push(v);
     }
@@ -213,7 +213,7 @@ pub fn table(path: &Path, size: Size) -> Result<(Value, Trace), String> {
         let tied = if speech { Some("the voice".to_string()) } else { number(src, i, "start").err().or(number(src, i, "at").err()) };
         let name = src.attr(i, "src").or(src.attr(i, "name")).or(src.attr(i, "make")).map_or("voice".to_string(), |f| f.rsplit('/').next().unwrap_or(f).to_string());
         let name = if speech { simple(src, i).unwrap_or(name) } else { name };
-        sounds.push(json!({"tag": i, "scene": s, "kind": if speech { "voice" } else if t.name == "audio" { "music" } else { "sound" }, "name": crate::tree::short(&name, 60), "from": c.start, "to": c.end.min(film.dur).max(c.start + 0.05), "tied": tied, "volume": (!speech).then_some(src.attr(i, "volume").and_then(|x| x.parse::<f64>().ok()).unwrap_or(if t.name == "audio" { 0.35 } else { 0.5 })), "words": if speech { simple(src, i) } else { None }, "line": src.spot(i)}));
+        sounds.push(json!({"tag": i, "scene": s, "kind": if speech { "voice" } else if t.name == "audio" { "music" } else { "sound" }, "name": crate::tree::short(&name, 60), "from": c.start, "to": c.end.min(film.dur).max(c.start + 0.05), "tied": tied, "volume": (!speech).then_some(src.attr(i, "volume").and_then(|x| crate::desk::volume(x).ok()).map(|v| v.0).unwrap_or(if t.name == "audio" { 0.35 } else { 0.5 })), "words": if speech { simple(src, i) } else { None }, "line": src.spot(i)}));
     }
     let known: Vec<Value> = known.into_iter().map(|(k, v)| json!({"name": k, "value": v})).collect();
     Ok((json!({"of": attempt::sum(&src.files), "scenes": scenes, "items": items, "sounds": sounds, "values": known}), trace))
@@ -460,7 +460,9 @@ fn made(base: &Base, v: &Value, now: &mut Now) -> Result<String, Fail> {
             if !matches!(tag.name.as_str(), "video" | "audio" | "sound") {
                 return no("this has no sound");
             }
-            now.attr(i, "volume", Some(&short(to, 2)));
+            let bent = base.src.attr(i, "volume").and_then(|v| crate::desk::volume(v).ok()).filter(|v| !v.1.is_empty());
+            let text = bent.and_then(|v| crate::desk::scaled(base.src.attr(i, "volume")?, to / v.0.max(1e-6))).unwrap_or(short(to, 2));
+            now.attr(i, "volume", Some(&text));
             Ok(format!("{who}: volume {}", short(to, 2)))
         }
         "remove" => {

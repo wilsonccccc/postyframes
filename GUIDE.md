@@ -829,6 +829,23 @@ Change the values and run it again. A 3D part without an id is called "object 17
 
 Footage: `<video src="talk.mp4" volume="1"/>` plays with its sound; without `volume` it is silent and `check` says so (`volume="0"`: silence is meant). `until="1.3s"` ends picture and sound together, on `<audio>` too (counted from the start of the film). `at` only shows it: to play from there on add `start`. A second piece of the same file in one scene (when its `at` is the `until` of the piece before, they meet in a clean cut; otherwise the first fades out and the next rises in): `<video src="talk.mp4" at="1.3s" start="1.3s" skip="5.9s" volume="1"/>`, and `<captions src="talk.mp4" at="1.3s" start="1.3s" skip="5.9s"/>` for its words. A changed speed keeps the pitch of the sound. Files from phones and cameras work as they are: turned, uneven frame rate, HDR, HEVC, pixels that are not square. `facts` lists each piece: which seconds of the file are shown, and whether it sounds.
 
+**Sound tools.** On `<audio>`, `<video>`, `<voice>` and `<sound>`, each alone or together:
+
+```html
+<video src="talk.mp4" volume="1" clean="0.6" eq="clear"/>
+<audio src="music.mp3" volume="0.4 0s, 0.1 2s, 0.1 5s, 0.4 6s" loop/>
+<voice eq="phone">Are you there?</voice>
+<sound make="wooden door slams" room="hall 0.4"/>
+```
+
+- `clean="0.6"` takes away steady noise behind a voice: hiss, hum, a fan (0 to 1). Not other voices, and not noise that changes.
+- `eq` is a name, `clear` (for speech), `phone`, `radio`, `wall` (heard through a wall), `warm`, `bright`, or places with dB: `eq="below 90Hz off, 300Hz -3, 3kHz +4, above 10kHz +2"`. Places with a name: `bass mud nose mid presence hiss air`.
+- `pitch="-3"` is deeper by three semitones, `4` higher; the length stays.
+- `room="hall 0.3"`: `small`, `room`, `bathroom`, `garage`, `hall`, `church`, and how much. `echo="0.3s 0.35"`: when it comes back, how loud. Both ring on after the sound has ended.
+- `volume` can change over time on `<audio>`, `<video>` and `<voice>`: how loud, then the second, counted from its start.
+
+`hear` measures what each does: `clean: the pauses lie 38 dB under the loud parts, 19 dB before`, `room hall: rings for 1.6 s`.
+
 **Slow motion and speed ramps.** `speed="0.5"` is one speed for the whole clip. Points make it change: the speed, then the second at which it is reached, counted from the start of the clip (its `start`):
 
 ```html
