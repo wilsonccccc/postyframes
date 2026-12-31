@@ -388,6 +388,7 @@ pub fn melted(film: &crate::film::Film) -> Vec<crate::film::Problem> {
             }
             let fades = |g: &crate::vector::Group| g.live.as_ref().is_some_and(|l| l.has("opacity")) || g.moves.iter().any(|m| m.frames.0.iter().any(|f| f.opacity.is_some()));
             let fades: Vec<usize> = (0..d.groups.len()).filter(|g| shaped[*g].is_some() && fades(&d.groups[*g])).collect();
+            let outline = |g: usize| d.pieces.iter().filter(move |p| p.groups.contains(&g)).map(|p| p.path.elements());
             if fades.len() < 2 {
                 continue;
             }
@@ -410,7 +411,7 @@ pub fn melted(film: &crate::film::Film) -> Vec<crate::film::Problem> {
                     for j in (0..fades.len()).filter(|j| half(*j) && now[*j].0 > was[*j].0 + 0.01) {
                         let (a, b) = (now[i].1, now[j].1);
                         let big = a.area().max(b.area());
-                        if told.contains(&fades[j]) || shaped[fades[i]] != shaped[fades[j]] || big < d.view.area() * 0.03 || a.intersect(b).area() < big * 0.5 {
+                        if told.contains(&fades[j]) || shaped[fades[i]] != shaped[fades[j]] || outline(fades[i]).eq(outline(fades[j])) || big < d.view.area() * 0.03 || a.intersect(b).area() < big * 0.5 {
                             continue;
                         }
                         told.push(fades[j]);

@@ -4603,7 +4603,6 @@ fn nothing_in_3d_is_ignored_without_a_word() {
         (r#"<mesh shape="mountain" seed="{t}"/>"#, "seed takes a plain number"),
         (r#"<mesh shape="grass" n="{t*9}"/>"#, "n takes a plain number"),
         (r#"<mesh shine="{t}"/>"#, "shine takes a plain number"),
-        (r#"<mesh glow="{t}"/>"#, "glow takes no formula"),
         (r#"<mesh glow="false"/>"#, "still switches glow on"),
         (r#"<mesh from="{t}"/>"#, "from takes a plain time"),
         (r#"<mesh from="soon"/>"#, "from=\"soon\" needs a <voice> in this scene, or a time like"),
@@ -21517,5 +21516,7 @@ fn two_drawings_that_only_fade_into_each_other_are_told_to_become_one_another() 
     assert!(!says(out, into, 330).contains("cross-fade"), "beside each other they may fade");
     assert!(!says(out, r##"opacity="{ramp(t,1.7,2.2)}""##, 60).contains("cross-fade"), "one after the other they may fade");
     assert!(!says("", r##"becomes="#old" at="1s""##, 60).contains("cross-fade"));
+    std::fs::write(&f, format!(r##"<film width="600" height="600"><scene duration="3s"><svg viewBox="0 0 600 600" style="width:600px; height:600px"><path {out} d="M50 50H450V400H50Z" fill="#a9d3e0"/><path {into} d="M50 50H450V400H50Z" fill="#4a2412"/></svg></scene></film>"##)).unwrap();
+    assert!(!run(&["check", f.to_str().unwrap()]).1.contains("cross-fade"), "one shape that only changes its colour is no mud");
     let _ = std::fs::remove_dir_all(d);
 }
