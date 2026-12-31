@@ -104,6 +104,7 @@ mod preview;
 mod review;
 mod proof;
 mod render;
+mod ride;
 mod retell;
 mod room;
 mod using;

@@ -21500,3 +21500,42 @@ fn two_drawings_that_only_fade_into_each_other_are_told_to_become_one_another() 
     assert!(!run(&["check", f.to_str().unwrap()]).1.contains("cross-fade"), "one shape that only changes its colour is no mud");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_drawn_thing_follows_a_drawn_line_halts_at_its_stops_and_turns_with_the_slope() {
+    let d = temp("ride");
+    let (f, p) = (d.join("f.html"), d.join("p.png"));
+    let film = |bus: &str| format!(r##"<film width="800" height="600" fps="30"><scene duration="5s"><svg viewBox="0 0 400 300" style="position:absolute; inset:0px; width:800px; height:600px"><rect width="400" height="300" fill="#ffffff"/><g transform="translate(20 10)"><path id="route" d="M 20 40 H 180 V 240" fill="none" stroke="#dddddd" stroke-width="2"/><circle id="stop" cx="104" cy="48" r="3" fill="#dddddd"/></g><g id="bus" {bus}><rect x="300" y="260" width="30" height="12" fill="#e4572e"/></g></svg></scene></film>"##);
+    let bus = |t: &str| {
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let i = image::open(&p).unwrap().to_rgb8();
+        let red: Vec<(u32, u32)> = i.enumerate_pixels().filter(|(_, _, c)| c[0] > 180 && c[1] < 140).map(|(x, y, _)| (x, y)).collect();
+        let (x0, x1) = (red.iter().map(|r| r.0).min().unwrap(), red.iter().map(|r| r.0).max().unwrap());
+        let (y0, y1) = (red.iter().map(|r| r.1).min().unwrap(), red.iter().map(|r| r.1).max().unwrap());
+        [(x0 + x1) as f64 / 4.0, (y0 + y1) as f64 / 4.0, (x1 - x0) as f64 / 2.0, (y1 - y0) as f64 / 2.0]
+    };
+    let near = |a: [f64; 4], b: [f64; 4]| assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1.6), "{a:?} is not {b:?}");
+    std::fs::write(&f, film(r##"path="#route" turn stops="#stop" rest="1s" at="0.5s" time="4s" ease="linear""##)).unwrap();
+    near(bus("0.2"), [40.0, 50.0, 30.0, 12.0]);
+    let there = 0.5 + 3.0 * 84.0 / 360.0;
+    near(bus(&format!("{:.2}", there + 0.1)), [124.0, 50.0, 30.0, 12.0]);
+    near(bus(&format!("{:.2}", there + 0.9)), [124.0, 50.0, 30.0, 12.0]);
+    near(bus("4.7"), [200.0, 250.0, 12.0, 30.0]);
+    std::fs::write(&f, film(r##"path="#route" tip="50% 100%" at="0.5s" time="4s""##)).unwrap();
+    near(bus("4.7"), [200.0, 244.0, 30.0, 12.0]);
+    let says = |bus: &str| {
+        std::fs::write(&f, film(bus)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let text = says(r##"path="#road" time="2s""##);
+    assert!(text.contains("path=\"#road\" is no line of this drawing") && text.contains("#route"), "{text}");
+    assert!(says(r##"path="#route" stops="#shop" time="2s""##).contains("there is no #shop"));
+    assert!(says(r##"path="#route" stops="20% 60%" rest="1s" time="2s""##).contains("nothing is left to move in"));
+    assert!(!says(r##"path="#route" turn stops="#stop" time="2s""##).contains("\nerror "));
+    std::fs::write(&f, r##"<film width="800" height="600" fps="30"><scene duration="4s"><div id="dot" path="M 100 100 H 700" stops="50%" rest="1s" time="3s" ease="linear" style="position:absolute; left:0px; top:0px; width:40px; height:40px; background:#e4572e"></div></scene></film>"##).unwrap();
+    near(bus("1.1"), [200.0, 50.0, 20.0, 20.0]);
+    near(bus("1.9"), [200.0, 50.0, 20.0, 20.0]);
+    near(bus("3.5"), [350.0, 50.0, 20.0, 20.0]);
+    let _ = std::fs::remove_dir_all(d);
+}

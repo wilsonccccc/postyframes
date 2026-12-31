@@ -120,6 +120,7 @@ mod physics;
 mod matter;
 mod proof;
 mod render;
+mod ride;
 mod room;
 mod subs;
 mod using;

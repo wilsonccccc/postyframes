@@ -76,6 +76,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/edit.rs`, `src/editor.html` | `postyframes edit`: the timeline and the page on which a person changes the film file; `src/preview.rs` serves it |
 | `src/draw.rs`, `src/vector.rs` | 2D drawing |
 | `src/flow.rs` | drawings that become one another |
+| `src/ride.rs` | things that follow a line, with stops on the way |
 | `src/formula.rs`, `src/script.rs` | formulas and JavaScript |
 | `src/page.js`, `src/canvas.js` | the page that libraries see: elements, timers, canvas. `script.rs` runs it once along film time and writes the changes into the film |
 | `src/three.js` | stands in for the WebGL renderer of three.js: writes its scene, frame by frame, as a `<world>` |

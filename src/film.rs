@@ -292,11 +292,7 @@ impl Flight {
         let x = (t - self.at) / self.time.max(1e-6);
         let x = if self.repeat && x > 0.0 { x.fract() } else { x.min(1.0) };
         let p = self.ease.at(x).clamp(0.0, 1.0);
-        let i = self.line.partition_point(|s| s.0 < p).clamp(1, self.line.len() - 1);
-        let (a, b) = (self.line[i - 1], self.line[i]);
-        let k = if b.0 > a.0 { (p - a.0) / (b.0 - a.0) } else { 0.0 };
-        let turn = (b.3 - a.3 + 540.0).rem_euclid(360.0) - 180.0;
-        (a.1 + (b.1 - a.1) * k, a.2 + (b.2 - a.2) * k, a.3 + turn * k)
+        crate::ride::spot(&self.line, p)
     }
 }
 
@@ -510,7 +506,8 @@ pub struct Loader<'a> {
     pub later: Vec<(String, usize, crate::marks::When)>,
     letters: Vec<((u32, u32), Rect)>,
     before: Vec<(String, Rect)>,
-    flights: Vec<(usize, String, f64, [Option<String>; 4], bool, bool)>,
+    flights: Vec<(usize, String, f64, [Option<String>; 6], bool, bool)>,
+    rides: Vec<crate::ride::Way>,
     auto: (bool, f64),
     wishes: Vec<crate::physics::Wish>,
     falls: Vec<(usize, crate::physics::Told)>,
@@ -958,7 +955,7 @@ impl Loader<'_> {
 
     fn timing(&mut self, e: ElementRef, s: &mut Style, place: &str) -> f64 {
         let mut at = 0.0;
-        let changes = ["becomes", "fold"].iter().any(|k| e.value().attr(k).is_some()) && e.ancestors().filter_map(ElementRef::wrap).any(|p| p.value().name() == "svg");
+        let changes = ["becomes", "fold", "path"].iter().any(|k| e.value().attr(k).is_some()) && e.ancestors().filter_map(ElementRef::wrap).any(|p| p.value().name() == "svg");
         if let Some(words) = e.value().attr("at").filter(|_| !changes) {
             at = self.when_said(words, place).unwrap_or(at);
             if s.anims.iter().all(|a| a.name == "leave") && e.value().attr("count-from").is_none() && e.value().attr("level").is_none() && e.value().attr("morph").is_none() && e.value().attr("path").is_none() {
@@ -1078,8 +1075,8 @@ impl Loader<'_> {
     }
 
     fn fly(&mut self) {
-        use vello_cpu::kurbo::{BezPath, ParamCurve, ParamCurveDeriv, Vec2};
-        for (i, spec, at, [time, ease, arc, tip], turn, repeat) in std::mem::take(&mut self.flights) {
+        use vello_cpu::kurbo::{BezPath, Vec2};
+        for (i, spec, at, [time, ease, arc, tip, stops, rest], turn, repeat) in std::mem::take(&mut self.flights) {
             let label = self.nodes[i].label.clone();
             let tip = tip.and_then(|v| self.tip(i, &v).unwrap_or_else(|| {
                 self.fail("path", &label, format!("tip=\"{v}\" is not a point. tip alone takes the upper left end of the drawing; another point is across and down in its box: tip=\"12% 8%\""));
@@ -1174,28 +1171,21 @@ impl Loader<'_> {
                 p
             };
             let path = tip.map_or(path.clone(), |q| Affine::translate(self.nodes[i].rect.center() - q) * path);
-            let mut line: Vec<(f64, f64, f64, f64)> = vec![];
-            let mut far = 0.0;
-            for s in path.segments() {
-                for k in 0..=24 {
-                    let u = k as f64 / 24.0;
-                    let (p, d) = (s.eval(u), match s {
-                        vello_cpu::kurbo::PathSeg::Line(l) => l.p1 - l.p0,
-                        vello_cpu::kurbo::PathSeg::Quad(q) => q.deriv().eval(u).to_vec2(),
-                        vello_cpu::kurbo::PathSeg::Cubic(c) => c.deriv().eval(u).to_vec2(),
-                    });
-                    if let Some(l) = line.last() {
-                        far += (p - Point::new(l.1, l.2)).hypot();
-                    }
-                    let turn = if d.hypot() > 1e-6 { d.y.atan2(d.x).to_degrees() } else { line.last().map_or(0.0, |l| l.3) };
-                    line.push((far, p.x, p.y, turn));
-                }
-            }
+            let (line, far) = crate::ride::line(&path);
             if far < 1.0 {
                 self.fail("path", &label, "the path has no length: its stops are in the same place");
                 continue;
             }
-            line.iter_mut().for_each(|l| l.0 /= far);
+            let (line, ease) = if let Some(s) = &stops {
+                let seen = |w: &str| self.named.iter().find(|n| n.0 == w).map(|n| self.nodes[n.1].rect.center());
+                match crate::ride::Pace::read(Some(s), rest.as_deref(), time, ease, &line, seen) {
+                    Ok(p) => (p.walked(&line), Ease::Linear),
+                    Err(m) => {
+                        self.fail("path", &label, m);
+                        (line, ease)
+                    }
+                }
+            } else { (line, ease) };
             self.nodes[i].flight = Some(Flight { line, at, time, ease, turn, repeat, tip: tip.is_some() });
         }
     }
@@ -2458,7 +2448,65 @@ impl Loader<'_> {
         root.pen = style.pen;
         self.pieces(e, &root, &Attrs::new(), &[], &mut out, place);
         self.flowing(e, &mut out, place);
+        self.riding(&mut out);
         out
+    }
+
+    fn riding(&mut self, out: &mut Drawing) {
+        use vello_cpu::kurbo::BezPath;
+        for w in std::mem::take(&mut self.rides) {
+            let Some(part) = out.pieces.iter().find(|p| p.groups.contains(&w.group)) else { continue };
+            let within = |chain: &[usize]| chain.iter().fold(Affine::IDENTITY, |m, g| m * out.groups[*g].place);
+            let mut chain: Vec<usize> = part.groups.iter().copied().take_while(|g| *g != w.group).collect();
+            chain.push(w.group);
+            let back = within(&chain).inverse();
+            let spec = w.path.trim();
+            let road = match out.ids.iter().find(|x| x.0 == spec) {
+                Some(x) if out.pieces[x.1].groups.contains(&w.group) => {
+                    self.fail("path", &w.name, format!("{spec} is drawn inside of what should follow it. Put the line beside it in the same <svg>"));
+                    continue;
+                }
+                Some(x) => within(&out.pieces[x.1].groups) * out.pieces[x.1].path.clone(),
+                None if spec.starts_with(['M', 'm']) => within(&chain[..chain.len() - 1]) * BezPath::from_svg(spec).unwrap_or_default(),
+                None => BezPath::new(),
+            };
+            let (line, far) = crate::ride::line(&(back * road));
+            if far <= 0.0 {
+                let known: Vec<&str> = out.ids.iter().filter(|x| !out.pieces[x.1].groups.contains(&w.group)).map(|x| x.0.as_str()).take(8).collect();
+                self.fail("path", &w.name, format!("path=\"{spec}\" is no line of this drawing. Draw it in the same <svg>, <path id=\"route\" d=\"M 100 400 C ...\"/>, and write path=\"#route\", or write the line itself: path=\"M 100 400 L 700 300\"{}", if known.is_empty() { String::new() } else { format!(". Drawn here: {}", known.join(", ")) }));
+                continue;
+            }
+            let [time, ease, stops, rest] = &w.given;
+            let time = match time.as_deref().map(seconds) {
+                None => 1.0,
+                Some(Ok(t)) if t > 0.0 => t,
+                _ => {
+                    self.fail("path", &w.name, "time is how long the way takes, like time=\"1.5s\"");
+                    continue;
+                }
+            };
+            let Some(ease) = ease.as_deref().map_or(Some(Ease::Bezier(0.45, 0.0, 0.2, 1.0)), crate::style::ease) else {
+                self.fail("path", &w.name, "ease is not an easing. Use soft, snap, spring, bounce, linear or a CSS one");
+                continue;
+            };
+            let seen = |n: &str| {
+                let r = out.named.iter().find(|x| x.0 == n)?.1.clone();
+                out.pieces[r].iter().map(|p| (back * within(&p.groups)).transform_rect_bbox(p.path.bounding_box())).reduce(|a, b| a.union(b)).map(|r| r.center())
+            };
+            let pace = match crate::ride::Pace::read(stops.as_deref(), rest.as_deref(), time, ease, &line, seen) {
+                Ok(p) => p,
+                Err(m) => {
+                    self.fail("path", &w.name, m);
+                    continue;
+                }
+            };
+            let g = &mut out.groups[w.group];
+            let (r, o) = (g.area, g.style.origin);
+            let pivot = r.origin() + vello_cpu::kurbo::Vec2::new(o.0.of(r.width()), o.1.of(r.height()));
+            let hold = Point::new(r.x0 + r.width() * w.hold.0, r.y0 + r.height() * w.hold.1);
+            let frames = crate::ride::frames(&line, far, &pace, w.turn, (r, pivot, hold));
+            g.moves.insert(0, Move { anim: crate::ride::anim(w.at, time, w.again), frames: Arc::new(Frames(frames)) });
+        }
     }
 
     fn flowing(&mut self, e: ElementRef, out: &mut Drawing, place: &str) {
@@ -2651,7 +2699,8 @@ impl Loader<'_> {
                 }
                 Some(all)
             });
-            if flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
+            let ride = own.get("path").filter(|_| tag != "textpath");
+            if ride.is_some() || flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
                 group = Some(out.groups.len());
                 self.wish(e, self.nodes.len(), group, &name);
                 chain.push(out.groups.len());
@@ -2661,6 +2710,18 @@ impl Loader<'_> {
                     p.0 = out.groups.len();
                 }
                 let on = own_life.map(|l| (l.born.unwrap_or(f64::NEG_INFINITY), l.gone.unwrap_or(f64::INFINITY)));
+                if let Some(path) = ride {
+                    let give = |k: &str| own.get(k).cloned();
+                    let hold = own.get("tip").map_or(Some((0.5, 0.5)), |v| {
+                        let n: Vec<f64> = v.split([' ', ',']).filter(|x| !x.is_empty()).filter_map(|x| x.trim_end_matches('%').parse::<f64>().ok()).collect();
+                        if let [x, y] = n[..] { Some((x / 100.0, y / 100.0)) } else { None }
+                    });
+                    match (own.get("at").map_or(Ok(0.0), |w| self.moment(w)), hold) {
+                        (Ok(at), Some(hold)) => self.rides.push(crate::ride::Way { group: out.groups.len(), path: path.clone(), at, turn: own.contains_key("turn"), again: own.contains_key("loop"), hold, given: ["time", "ease", "stops", "rest"].map(give), name: name.clone() }),
+                        (Err(m), _) => self.fail("path", &name, format!("at: {m}")),
+                        _ => self.fail("path", &name, "tip is the point of it that stays on the line, across and down in its box: tip=\"50% 100%\" for wheels on a road"),
+                    }
+                }
                 out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, fold, side, mist: None });
             }
         }
@@ -3917,7 +3978,7 @@ impl Loader<'_> {
         }
         if let Some(p) = e.value().attr("path") {
             let own = |k: &str| e.value().attr(k).map(str::to_string);
-            self.flights.push((me, p.to_string(), at, [own("time"), own("ease"), own("arc"), own("tip").or(self.points(e))], e.value().attr("turn").is_some(), e.value().attr("loop").is_some()));
+            self.flights.push((me, p.to_string(), at, [own("time"), own("ease"), own("arc"), own("tip").or(self.points(e)), own("stops"), own("rest")], e.value().attr("turn").is_some(), e.value().attr("loop").is_some()));
         }
         origin(e, me, usize::MAX - 1..usize::MAX);
         if let Some(id) = e.value().id() {
@@ -5416,6 +5477,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         letters: vec![],
         before: vec![],
         flights: vec![],
+        rides: vec![],
         auto: (root.value().attr("sound") == Some("auto"), -1.0),
         wishes: vec![],
         falls: vec![],
