@@ -81,7 +81,8 @@ impl Pace {
         Ok(Pace { stops: all, rest, time, ease })
     }
 
-    pub fn halts(&self) -> Vec<(f64, f64)> {
+    #[cfg(test)]
+    fn halts(&self) -> Vec<(f64, f64)> {
         self.legs().into_iter().filter(|l| l.0 == l.1).map(|l| (l.2, l.3)).collect()
     }
 
@@ -108,7 +109,8 @@ impl Pace {
     }
 
     pub fn times(&self) -> Vec<f64> {
-        let mut all: Vec<f64> = (0..=(self.time / STEP).ceil().min(3600.0) as usize).map(|k| (k as f64 * STEP).min(self.time)).chain(self.legs().into_iter().flat_map(|l| [l.2, l.3])).collect();
+        let step = STEP.max(self.time / 3600.0);
+        let mut all: Vec<f64> = (0..=(self.time / step).ceil() as usize).map(|k| (k as f64 * step).min(self.time)).chain(self.legs().into_iter().flat_map(|l| [l.2, l.3])).collect();
         all.sort_by(f64::total_cmp);
         all.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         if let Some(end) = all.last_mut() {
@@ -187,6 +189,17 @@ mod tests {
         assert!(p.times().windows(2).all(|w| p.along(w[1]) >= p.along(w[0]) - 1e-12));
         assert!(of("#gone").is_err_and(|m| m.contains("there is no #gone")) && of("half").is_err() && of("120%").is_err());
         assert!(Pace::read(Some("20% 40%"), Some("3s"), 5.0, Ease::Linear, &road, |_| None).is_err_and(|m| m.contains("6.0 s of its 5.0 s")));
+    }
+
+    #[test]
+    fn a_ride_longer_than_a_minute_stays_on_its_road_to_the_end() {
+        let (road, _) = road();
+        for time in [59.0, 61.0, 90.0, 600.0] {
+            let p = Pace { stops: vec![], rest: 0.0, time, ease: Ease::Linear };
+            let all = p.walked(&road);
+            assert!(all.len() < 3700 && all.windows(2).all(|w| w[1].0 - w[0].0 < 0.001), "{time} {}", all.len());
+            assert!(all.iter().all(|s| s.2.abs() < 1e-6 || (s.1 - 100.0).abs() < 1e-6), "{time}");
+        }
     }
 
     #[test]
