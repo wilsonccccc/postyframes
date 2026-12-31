@@ -7,6 +7,10 @@ type Q = [f32; 4];
 
 pub const POSES: [&str; 6] = ["open", "point", "fist", "thumb", "pinch", "hold"];
 const CROSSED: [bool; 6] = [false, true, true, false, false, false];
+const HOLD: usize = 5;
+const GRIPS: [(f32, f32); 4] = [(0.06, 0.52), (0.18, 0.52), (0.3, 0.47), (0.42, 0.47)];
+const THICK: f32 = 0.3;
+const FRONT: f32 = 0.094;
 const DATA: &[u8] = include_bytes!("../assets/palm.bin");
 const BONES: usize = 15;
 const TIME: f64 = 0.45;
@@ -46,7 +50,7 @@ fn shape() -> &'static Shape {
         let weights = (0..points).map(|_| (0..byte()).map(|_| (byte(), byte() as f32 / 255.0)).collect()).collect();
         let mut two = || i16::from_le_bytes([byte(), byte()]) as f32;
         let heads = (0..BONES).map(|_| std::array::from_fn(|_| two() / 16000.0)).collect();
-        let poses = POSES.iter().map(|_| (0..BONES).map(|_| std::array::from_fn(|_| two() / 32000.0)).collect()).collect();
+        let poses = (0..HOLD + GRIPS.len()).map(|_| (0..BONES).map(|_| std::array::from_fn(|_| two() / 32000.0)).collect()).collect();
         let mut known: HashMap<[u32; 2], usize> = HashMap::new();
         let (mut edges, mut beside): (Vec<[u32; 2]>, Vec<Vec<u32>>) = (vec![], vec![]);
         let mut quads = vec![];
@@ -127,6 +131,22 @@ pub struct Palm {
     stops: Vec<(usize, f64, f64)>,
     left: bool,
     size: f32,
+    held: Vec<Q>,
+}
+
+fn thick(given: Option<&str>, size: f32) -> Result<f32, String> {
+    let Some(v) = given else { return Ok(THICK) };
+    let (least, most) = (GRIPS[0].0 * size, GRIPS[GRIPS.len() - 1].0 * size);
+    let k = v.trim().parse::<f32>().map_err(|_| format!("thick=\"{v}\" is how thick the held thing is where the hand holds it, in units, like thick=\"0.3\""))?;
+    if k < least - 1e-4 || k > most + 1e-4 {
+        return Err(format!("thick=\"{v}\": a hand of this size closes around things {least:.2} to {most:.2} thick. Make the thing {}, or the hand {} with size=", if k > most { "thinner" } else { "thicker" }, if k > most { "larger" } else { "smaller" }));
+    }
+    Ok(k / size)
+}
+
+fn grip(thick: f32) -> (usize, f32) {
+    let i = GRIPS.partition_point(|g| g.0 <= thick).clamp(1, GRIPS.len() - 1) - 1;
+    (i, ((thick - GRIPS[i].0) / (GRIPS[i + 1].0 - GRIPS[i].0)).clamp(0.0, 1.0))
 }
 
 pub fn told() -> String {
@@ -134,7 +154,7 @@ pub fn told() -> String {
 }
 
 impl Palm {
-    pub fn read(does: Option<&str>, side: Option<&str>, size: f32) -> Result<Palm, String> {
+    pub fn read(does: Option<&str>, side: Option<&str>, size: f32, about: Option<&str>) -> Result<Palm, String> {
         let left = match side.map(str::trim) {
             None | Some("right") => false,
             Some("left") => true,
@@ -173,21 +193,30 @@ impl Palm {
         if stops.is_empty() {
             return Err(told());
         }
-        Ok(Palm { stops, left, size })
+        if about.is_some() && !stops.iter().any(|s| s.0 == HOLD) {
+            return Err("thick does nothing without does=\"hold\"".into());
+        }
+        let (i, k) = grip(thick(about, size)?);
+        let s = shape();
+        let held = (0..BONES).map(|b| between(s.poses[HOLD + i][b], s.poses[HOLD + i + 1][b], k)).collect();
+        Ok(Palm { stops, left, size, held })
     }
 
     pub fn moves(&self) -> bool {
         self.stops.len() > 1
     }
 
+    fn pose(&self, k: usize) -> &[Q] {
+        if k == HOLD { &self.held } else { &shape().poses[k] }
+    }
+
     fn bent(&self, t: f64) -> Vec<Q> {
-        let s = shape();
         let next = self.stops.partition_point(|x| x.1 <= t);
         let was = self.stops[next.saturating_sub(1)].0;
-        let Some((to, at, long)) = self.stops.get(next).copied().filter(|_| next > 0) else { return s.poses[was].clone() };
+        let Some((to, at, long)) = self.stops.get(next).copied().filter(|_| next > 0) else { return self.pose(was).to_vec() };
         let u = 1.0 - (at - t) / long.max(1e-6);
         if u <= 0.0 {
-            return s.poses[was].clone();
+            return self.pose(was).to_vec();
         }
         (0..BONES).map(|b| {
             let finger = b / 3;
@@ -197,7 +226,7 @@ impl Palm {
                 _ => (0.03 * finger as f64, 0.88 + 0.03 * finger as f64),
             };
             let k = ((u - from) / (till - from)).clamp(0.0, 1.0) as f32;
-            between(s.poses[was][b], s.poses[to][b], k * k * k * (k * (k * 6.0 - 15.0) + 10.0))
+            between(self.pose(was)[b], self.pose(to)[b], k * k * k * (k * (k * 6.0 - 15.0) + 10.0))
         }).collect()
     }
 
@@ -342,25 +371,37 @@ pub fn expand(src: &str, bad: &mut Vec<(String, String)>) -> String {
                 format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
             })
         };
+        let alone = rest[..end].ends_with('/');
+        let close = rest[end + 1..].find("</hand>").filter(|c| !alone && !rest[end + 1..end + 1 + c].contains("<hand"));
+        let inner = close.map_or("", |c| &rest[end + 1..end + 1 + c]);
         let made = tone("skin", "3").and_then(|skin| Ok((skin, tone("sleeve", "#e4572e")?))).and_then(|(skin, sleeve)| {
+            let inner = inner.trim();
             if let Some(k) = ["x", "y"].into_iter().find(|k| given(k).is_some()) {
                 return Err(format!("{k}= does nothing on a hand in a <world>: its wrist stands at pos=\"0 0 0\""));
             }
             let size = given("size").unwrap_or("1");
-            size.trim().parse::<f32>().ok().filter(|s| *s > 0.0).ok_or(format!("size=\"{size}\" is the length from the wrist to the tip of the middle finger, in units, like size=\"1\""))?;
+            let long = size.trim().parse::<f32>().ok().filter(|s| *s > 0.0).ok_or(format!("size=\"{size}\" is the length from the wrist to the tip of the middle finger, in units, like size=\"1\""))?;
             let side = given("side").map_or(String::new(), |s| format!(" side=\"{s}\""));
             let does = given("does").map_or(String::new(), |s| format!(" does=\"{s}\""));
-            let kept: String = own.iter().filter(|(k, _)| !["skin", "sleeve", "size", "side", "does"].contains(&&**k)).map(|(k, v)| format!(" {k}=\"{}\"", v.replace('"', "&quot;"))).collect();
-            Ok(format!("<group{kept}><mesh shape=\"hand\" size=\"{size}\"{side}{does} color=\"{skin}\" surface=\"skin\"></mesh><mesh shape=\"sleeve\" size=\"{size}\"{side} color=\"{sleeve}\" surface=\"fabric\" grain=\"0.45\"></mesh></group>"))
+            let about = given("thick").map_or(String::new(), |s| format!(" thick=\"{s}\""));
+            let holds = given("does").is_some_and(|d| d.split([',', ';']).any(|d| d.split_whitespace().next() == Some("hold")));
+            if !inner.is_empty() && !holds {
+                return Err("only a hand that holds has something inside: <hand does=\"hold\" thick=\"0.3\"><mesh shape=\"cylinder\" size=\"0.3 0.9\"/></hand>".into());
+            }
+            let held = if inner.is_empty() { String::new() } else {
+                let k = thick(given("thick"), long)?;
+                let (i, u) = grip(k);
+                let up = GRIPS[i].1 + (GRIPS[i + 1].1 - GRIPS[i].1) * u;
+                format!("<group pos=\"0 {:.4} {:.4}\" turn=\"0 0 {}\">{inner}</group>", up * long, (FRONT + k / 2.0) * long, if given("side").map(str::trim) == Some("left") { 90 } else { -90 })
+            };
+            let kept: String = own.iter().filter(|(k, _)| !["skin", "sleeve", "size", "side", "does", "thick"].contains(&&**k)).map(|(k, v)| format!(" {k}=\"{}\"", v.replace('"', "&quot;"))).collect();
+            Ok(format!("<group{kept}><mesh shape=\"hand\" size=\"{size}\"{side}{does}{about} color=\"{skin}\" surface=\"skin\"></mesh><mesh shape=\"sleeve\" size=\"{size}\"{side} color=\"{sleeve}\" surface=\"fabric\" grain=\"0.45\"></mesh>{held}</group>"))
         });
         match made {
             Ok(x) => out += &x,
             Err(m) => bad.push(("<hand>".into(), m)),
         }
-        rest = &rest[end + 1..];
-        if let Some(c) = rest.find("</hand>").filter(|c| rest[..*c].trim().is_empty()) {
-            rest = &rest[c + 7..];
-        }
+        rest = &rest[end + 1 + close.map_or(0, |c| c + 7)..];
     }
     out + rest
 }

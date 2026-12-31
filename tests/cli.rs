@@ -20636,6 +20636,9 @@ fn a_hand_in_a_world_says_what_is_wrong_and_when_its_arm_ends_in_the_picture() {
         (r##"<hand x="3"/>"##, "its wrist stands at pos="),
         (r##"<hand size="big"/>"##, "from the wrist to the tip"),
         (r##"<hand skin="no"/>"##, "from 1, light, to 6, dark"),
+        (r##"<hand does="hold" thick="0.9"/>"##, "closes around things 0.06 to 0.42 thick"),
+        (r##"<hand does="point" thick="0.3"/>"##, "without does=\"hold\""),
+        (r##"<hand does="point"><mesh shape="box"/></hand>"##, "only a hand that holds has something inside"),
     ] {
         let text = check(hand);
         assert!(text.contains("error") && text.contains("<hand>") && text.contains(says), "{hand}: {text}");
@@ -20646,5 +20649,30 @@ fn a_hand_in_a_world_says_what_is_wrong_and_when_its_arm_ends_in_the_picture() {
     assert!(small.contains("warning cut-arm") && small.contains("sleeve"), "{small}");
     let (code, told) = run(&["things", "hand"]);
     assert!(code == 0 && told.contains("In a <world>") && told.contains("pinch, hold"), "{told}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_hand_closes_around_what_stands_inside_it() {
+    let d = temp("palm-hold");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let seen = |side: &str, thick: &str, color: &str| {
+        let turn = if side == "left" { "-90" } else { "90" };
+        std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30" style="background:#ffffff"><scene duration="2s"><world light="soft" fov="30" camera="0 0 4" look="0 0 0" style="position:absolute;inset:0"><hand turn="0 0 {turn}" side="{side}" skin="#c08060" sleeve="#c08060" does="hold" thick="{thick}"><mesh shape="cylinder" size="{thick} 1.2" color="{color}"/></hand></world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", &s("f.html"), "--at", "1", "--big", "-o", &s("p.png")]);
+        assert_eq!(code, 0, "{text}");
+        image::open(d.join("p.png")).unwrap().to_rgb8()
+    };
+    for (side, thick) in [("right", "0.2"), ("right", "0.4"), ("left", "0.3")] {
+        let p = seen(side, thick, "#0040ff");
+        let blue: Vec<(u32, u32)> = p.enumerate_pixels().filter(|(_, _, c)| c[2] as i32 > c[0] as i32 + 60).map(|(x, y, _)| (x, y)).collect();
+        let (left, right) = (blue.iter().map(|b| b.0).min().unwrap(), blue.iter().map(|b| b.0).max().unwrap());
+        let tall = blue.iter().map(|b| b.1).max().unwrap() - blue.iter().map(|b| b.1).min().unwrap();
+        assert!(tall > (right - left) * 2, "{side} {thick}: {tall} high, {} wide", right - left);
+        let skin = |from: u32, to: u32| (from..to).flat_map(|x| (0..640).map(move |y| (x, y))).filter(|(x, y)| { let c = p.get_pixel(*x, *y); c[0] as i32 > c[2] as i32 + 30 }).count();
+        let beyond = if side == "left" { skin(right + 4, right + 24) } else { skin(left - 24, left - 4) };
+        let on = skin(left + 6, right - 6);
+        assert!(beyond > 300 && on > 300, "{side} {thick}: fingers {beyond} beyond it, thumb {on} on it");
+    }
     let _ = std::fs::remove_dir_all(d);
 }

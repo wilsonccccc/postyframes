@@ -3810,7 +3810,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     "pressed" => pressed(g("d").unwrap_or(""), size, g("deep").map_or(Ok(0.04), |v| v.parse::<f32>().map_err(|_| format!("{place} deep=\"{v}\" is how far the shapes are pressed in, in units, like deep=\"0.04\"")))?).map_err(|x| format!("{place} {x}"))?,
                     "cut" => cut(g("d").unwrap_or(""), size, round).map_err(|x| format!("{place} {x}"))?,
                     "hand" => {
-                        let p = crate::palm::Palm::read(g("does"), g("side"), size[0]).map_err(|x| format!("{place} {x}"))?;
+                        let p = crate::palm::Palm::read(g("does"), g("side"), size[0], g("thick")).map_err(|x| format!("{place} {x}"))?;
                         let made = p.mesh();
                         palm = Some(p);
                         made

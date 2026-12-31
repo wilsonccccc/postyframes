@@ -92,7 +92,7 @@ const SHAPED: [(Row, &str); 45] = [
     (("part", Plain), "sphere capsule body lathe"),
     (("lie", Free), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
     (("bare", Free), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
-    (("thick", Plain), "sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
+    (("thick", Plain), "hand sphere box cylinder capsule cone torus wedge pyramid body lathe pipe"),
 ];
 
 const MEANT: [(&str, &str); 46] = [
