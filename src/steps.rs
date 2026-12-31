@@ -154,7 +154,7 @@ fn call(command: &str, args: &[String]) -> Option<String> {
     match command {
         "guide" => Some(Call::new("guide").with("part", words).say()),
         "schema" => Some(Call::new("schema").with("part", one(0)).say()),
-        "start" => Some(rest(Call::new("start").with("brief", one(0)), &[])),
+        "start" => Some(rest(Call::new("start").with("brief", one(0)).with("cameras", plain.get(1..).filter(|p| !p.is_empty()).map_or(String::new(), |p| format!("[{}]", p.join(", ")))), &[])),
         "brief" => Some(rest(Call::new("brief").with("brief", one(0)).with("film", one(1)), &[])),
         "check" | "facts" | "read" | "glance" | "motion" | "embed" | "captions" | "state" => Some(rest(Call::new(COMMANDS.iter().find(|c| **c == command)?).with("film", one(0)), &[])),
         "preview" if flag("state").is_some() => Some(Call::new("review").with("film", one(0)).say()),
