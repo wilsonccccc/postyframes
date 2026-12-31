@@ -64,6 +64,7 @@ First what the judges marked down in our own films.
 | ✅ | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
 | ✅ | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
 | 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
+| 🔨 | The program hears words by itself: TinyASR (Apache-2.0, Rust, 30 to 38 MB for each group of languages) in place of Whisper and its Python tools | On the same recordings in six languages: no more wrong words than now, word times at least as exact, and faster |
 | ✅ | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
 | ✅ | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
 | ✅ | A drawn or 3D face moves its mouth to a voice: `does="say"` on a drawn person, `says="voice"` on a 3D head | One flat and one 3D figure |
