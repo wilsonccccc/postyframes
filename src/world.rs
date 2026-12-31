@@ -486,6 +486,8 @@ fn stitch(q: V3, n: V3) -> f32 {
     4.0 * f * (1.0 - f) * (0.3 + 2.8 * e * (1.0 - e))
 }
 
+const INSIDE: V3 = [0.45, 0.2, 0.13];
+
 fn sheen(skin: Skin, filmed: bool) -> Option<V3> {
     match skin {
         Skin::Velvet if filmed => Some([0.36, 3.1, 0.1]),
@@ -642,11 +644,12 @@ impl Surface {
             Skin::Timber => {
                 let sway = cloud([l * 0.4 + 3.0, a * 0.6, c * 0.6], 2, b);
                 let (x, y) = (a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16);
-                let r = (x * x + y * y).sqrt() * 13.0 + cloud([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+                let r = (x * x + y * y).sqrt() * 21.0 + cloud([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+                let r = r + cloud([r * 0.45, 7.3, 3.1], 1, 0.0) * 1.1;
                 let year = r.floor();
                 let f = r - year;
-                let late = smooth(0.3, 0.92, f) * (1.0 - smooth(0.92, 1.0, f)) * fine(14.0) + 0.33 * (1.0 - fine(14.0));
-                let v = 1.03 - late * (0.23 + 0.1 * cell(year as i32, 3, 9)) + cell(year as i32, 1, 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close([l, a, c], b);
+                let late = smooth(0.42, 0.93, f) * (1.0 - smooth(0.93, 1.0, f)) * fine(22.0) + 0.27 * (1.0 - fine(22.0));
+                let v = 1.03 - late * (0.11 + 0.08 * cell(year as i32, 3, 9)) + cell(year as i32, 1, 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close([l, a, c], b);
                 [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
             }
             Skin::Vein => {
@@ -659,10 +662,10 @@ impl Surface {
             }
             Skin::Rubber => grey(0.98 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.12 + hair(q.map(|v| v * 150.0), 150.0) * 0.08),
             Skin::Flesh => {
-                let big = cloud(q.map(|v| v * 2.4), 3, b * 2.4);
+                let big = cloud(q.map(|v| v * 7.0), 3, b * 7.0);
                 let dot = hair(q.map(|v| v * 90.0), 90.0);
-                let v = 1.0 + big * 0.07 + dot * 0.05;
-                [v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1)]
+                let v = 1.0 + big * 0.03 + dot * 0.05;
+                [v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04)]
             }
             Skin::Satin => {
                 let i = scratched(self.long, n);
@@ -5386,6 +5389,7 @@ impl World {
             let mut n = n;
             let mut across = None;
             let mut satin = false;
+            let mut flesh = false;
             if let Some(sf) = &th.surface {
                 let q = mix3(fl.rest);
                 let away = dot(sub(wp, eye), fwd).max(near);
@@ -5414,6 +5418,7 @@ impl World {
                 }
                 n = norm(sub(n, add(mul(t1, s1), mul(t2, s2))));
                 satin = sf.skin == Skin::Satin;
+                flesh = sf.skin == Skin::Flesh;
                 across = sf.along().map(|i| {
                     let k = if satin { smooth(0.97, 0.995, rn[i].abs()) } else { 0.0 };
                     let along = |o: V3| o[i] + (o[(i + 1) % 3] - o[i]) * k;
@@ -5548,6 +5553,16 @@ impl World {
                 [0, 1, 2].map(|c| base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]) + rim * amb[c])
             };
             let col = if th.thin { [0, 1, 2].map(|c| col[c] + through[c] * sl[c]) } else { col };
+            let col = if flesh {
+                let side = dot(n, air.sun);
+                let shade = (1.0 + (lit - 1.0) * smooth(0.05, 0.4, side)) * 0.95 * (0.55 + 0.45 * open) * pool;
+                [0, 1, 2].map(|c| {
+                    let far = ((side + INSIDE[c]) / (1.0 + INSIDE[c])).max(0.0);
+                    col[c] + base[c] * sl[c] * (far * (0.35 + 0.65 * far) * shade - diff * 0.95).max(0.0)
+                })
+            } else {
+                col
+            };
             let mut gloss = [0, 1, 2].map(|c| spec * sl[c] * (1.0 + (base[c] - 1.0) * metal));
             let mut col = col;
             if let Some(k) = foam {

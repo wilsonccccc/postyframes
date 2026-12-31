@@ -406,12 +406,13 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
         Skin::Timber => {
             let sway = fog([l * 0.4 + 3.0, a * 0.6, c * 0.6], 2, b);
             let (x, y) = (a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16);
-            let r = (x * x + y * y).sqrt() * 13.0 + fog([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+            let r = (x * x + y * y).sqrt() * 21.0 + fog([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+            let r = r + fog([r * 0.45, all(s, 7.3), all(s, 3.1)], 1, all(s, 0.0)) * 1.1;
             let year = r.floor();
             let f = r - year;
-            let seen = fine(14.0);
-            let late = ramp(s, 0.3, 0.92, f) * (1.0 - ramp(s, 0.92, 1.0, f)) * seen + 0.33 * (1.0 - seen);
-            let v = 1.03 - late * (0.23 + 0.1 * cell(s, year, Err(3), 9)) + cell(s, year, Err(1), 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close(s, [l, a, c], b);
+            let seen = fine(22.0);
+            let late = ramp(s, 0.42, 0.93, f) * (1.0 - ramp(s, 0.93, 1.0, f)) * seen + 0.27 * (1.0 - seen);
+            let v = 1.03 - late * (0.11 + 0.08 * cell(s, year, Err(3), 9)) + cell(s, year, Err(1), 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close(s, [l, a, c], b);
             [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
         }
         Skin::Vein => {
@@ -424,9 +425,9 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
         }
         Skin::Rubber => [0.98 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.12 + hair(times(q, [150.0; 3]), 150.0) * 0.08; 3],
         Skin::Flesh => {
-            let big = fog(times(q, [2.4; 3]), 3, b * 2.4);
-            let v = 1.0 + big * 0.07 + hair(times(q, [90.0; 3]), 90.0) * 0.05;
-            [v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1)]
+            let big = fog(times(q, [7.0; 3]), 3, b * 7.0);
+            let v = 1.0 + big * 0.03 + hair(times(q, [90.0; 3]), 90.0) * 0.05;
+            [v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04)]
         }
         Skin::Satin => {
             let end = n[sf.long].abs().simd_gt(0.985);
@@ -927,6 +928,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
     let mut n = n;
     let mut across = None;
     let mut satin = false;
+    let mut flesh = false;
     if let Some(sf) = &th.surface {
         let rest = [corner(#[inline(always)] |l| &l.rest, 0), corner(#[inline(always)] |l| &l.rest, 1), corner(#[inline(always)] |l| &l.rest, 2)];
         let q = blend(&rest);
@@ -957,6 +959,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             let bent = norm(s, sub(n, add(mul(t1, s1), mul(t2, s2))));
             n = bent;
             satin = sf.skin == Skin::Satin;
+            flesh = sf.skin == Skin::Flesh;
             across = sf.along().map(|i| {
                 let (mut a, mut b) = (o1[i], o2[i]);
                 if satin {
@@ -1116,6 +1119,14 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
         let k = (all(s, (shine - 0.55).max(0.0) * 1.6) * (0.3 + 0.7 * low)).max(wet * (0.1 + 0.4 * low)).max(still * (0.36 + 0.45 * low)) * p[3];
         let grey = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) * wet * 0.5;
         col = three!(c, col[c] + (p[c] * (1.0 - wet * 0.5) + grey - col[c]) * k);
+    }
+    if flesh {
+        let side = dot(n, sun);
+        let shade = (1.0 + (lit - 1.0) * ramp(s, 0.05, 0.4, side)) * 0.95 * (0.55 + 0.45 * open) * pool;
+        col = three!(c, {
+            let far = ((side + super::INSIDE[c]) / (1.0 + super::INSIDE[c])).max(0.0);
+            col[c] + base[c] * sl[c] * (far * (0.35 + 0.65 * far) * shade - diff * 0.95).max(0.0)
+        });
     }
     if th.thin {
         let top = base[0].max(base[1]).max(base[2]).max(1e-4);

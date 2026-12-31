@@ -308,12 +308,13 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
         }
         case 15u: {
             let sway = cloud(vec3f(l * 0.4 + 3.0, a * 0.6, c * 0.6), 2, b);
-            let r = length(vec2f(a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16)) * 13.0 + cloud(vec3f(l * 1.1, a * 4.0, c * 4.0), 2, b * 4.0) * 0.35;
+            var r = length(vec2f(a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16)) * 21.0 + cloud(vec3f(l * 1.1, a * 4.0, c * 4.0), 2, b * 4.0) * 0.35;
+            r += cloud(vec3f(r * 0.45, 7.3, 3.1), 1, 0.0) * 1.1;
             let year = floor(r);
             let f = r - year;
-            let seen = fine(b, 14.0);
-            let late = ease(0.3, 0.92, f) * (1.0 - ease(0.92, 1.0, f)) * seen + 0.33 * (1.0 - seen);
-            let v = 1.03 - late * (0.23 + 0.1 * dice(i32(year), 3, 9)) + dice(i32(year), 1, 4) * 0.025 + sway * 0.1 + hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.13 + hair(vec3f(l * 1.3, a * 38.0, c * 38.0), b, 38.0) * 0.08 + close(vec3f(l, a, c), b);
+            let seen = fine(b, 22.0);
+            let late = ease(0.42, 0.93, f) * (1.0 - ease(0.93, 1.0, f)) * seen + 0.27 * (1.0 - seen);
+            let v = 1.03 - late * (0.11 + 0.08 * dice(i32(year), 3, 9)) + dice(i32(year), 1, 4) * 0.025 + sway * 0.1 + hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.13 + hair(vec3f(l * 1.3, a * 38.0, c * 38.0), b, 38.0) * 0.08 + close(vec3f(l, a, c), b);
             return vec3f(v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12));
         }
         case 16u: {
@@ -326,9 +327,9 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
         }
         case 17u: { return vec3f(0.98 + cloud(q * 3.0, 3, b * 3.0) * 0.12 + hair(q * 150.0, b, 150.0) * 0.08); }
         case 18u: {
-            let big = cloud(q * 2.4, 3, b * 2.4);
-            let v = 1.0 + big * 0.07 + hair(q * 90.0, b, 90.0) * 0.05;
-            return vec3f(v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1));
+            let big = cloud(q * 7.0, 3, b * 7.0);
+            let v = 1.0 + big * 0.03 + hair(q * 90.0, b, 90.0) * 0.05;
+            return vec3f(v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04));
         }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
@@ -1268,6 +1269,13 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         col = plain + (shiny - plain) * metal + (coat_env * coat + rim * amb) * own;
     } else {
         col = base * (amb * 0.42 + diff * 0.95 * sl) + rim * amb;
+    }
+    if (has(bits, SKIN) && things[who].skin == 18u && !mist) {
+        let side = dot(n, sun);
+        let shade = (1.0 + (lit - 1.0) * ease(0.05, 0.4, side)) * 0.95 * (0.55 + 0.45 * open) * pool;
+        let deep = vec3f(0.45, 0.2, 0.13);
+        let far = max((side + deep) / (1.0 + deep), vec3f(0.0));
+        col += base * sl * max(far * (0.35 + 0.65 * far) * shade - diff * 0.95, vec3f(0.0));
     }
     if (has(bits, THIN)) {
         let leaf = base + vec3f(max(base.y - max(base.x, base.z), 0.0) * 0.3, 0.0, 0.0);
