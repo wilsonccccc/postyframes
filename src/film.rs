@@ -2482,6 +2482,7 @@ impl Loader<'_> {
                     }
                 }
             }
+            from.sort_by_key(|r: &std::ops::Range<usize>| r.start);
             let at = g.value().attr("at").map_or(Ok(0.5), |w| self.moment(w));
             let time = attr_seconds(g, "time").map(|v| v.unwrap_or(1.0).max(0.05));
             match (at, time) {

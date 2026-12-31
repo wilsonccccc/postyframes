@@ -21461,6 +21461,9 @@ fn drawings_become_one_and_are_exactly_the_old_before_and_the_new_after() {
     let lime = |r: i32, g: i32, b: i32| g > 180 && b < 140 && r < 220;
     let grown: Vec<usize> = ["1", "1.3", "1.5", "2"].iter().map(|t| mid(&picture(slot, t), &lime).0).collect();
     assert!(grown[1] > grown[0] * 2 && grown[2] > grown[1] * 2 && grown[3] >= grown[2], "the slot grows into the card: {grown:?}");
+    let page = r##"<g id="page"><rect x="40" y="80" width="560" height="480" fill="#f4f6ff"/><rect x="60" y="100" width="90" height="440" fill="#6c5ce7"/></g>"##;
+    let over = picture(&format!("{page}{}", slot.replace("becomes=\"#slot\"", "becomes=\"#slot #page\"")), "1.25");
+    assert_eq!((over.get_pixel(50, 90).0, over.get_pixel(100, 300).0), ([244, 246, 255], [108, 92, 231]), "the page lies still while the slot grows over it");
     for (bad, says) in [(new(r##"becomes="#nobody""##), "#nobody is not in this drawing"), (format!(r##"<g id="m" becomes="#k">{}</g>"##, card("k", "", "", "#000")), "inside each other"), (card("a", "", "", "#000") + r##"<g becomes="#a"><rect width="9" height="9"/></g>"##, "needs an id")] {
         std::fs::write(&f, format!(r##"<film width="640" height="640"><scene duration="2s"><svg viewBox="0 0 640 640">{bad}</svg></scene></film>"##)).unwrap();
         let (code, text) = run(&["check", f.to_str().unwrap()]);

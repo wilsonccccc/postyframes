@@ -42,7 +42,7 @@ impl Flow {
         let u = (t - self.at) / self.time;
         let side = |r: &Range<usize>| Side::of(caught.iter().filter(|c| r.contains(&c.piece)));
         let (from, to) = (self.from.iter().map(side).collect::<Vec<_>>(), side(&self.to));
-        flown(&from, &to, u)
+        grown(from, &to, u)
     }
 }
 
@@ -54,6 +54,7 @@ struct Item<'a> {
     even: bool,
     area: Rect,
     order: usize,
+    lies: bool,
 }
 
 #[derive(Default)]
@@ -90,12 +91,17 @@ impl<'a> Side<'a> {
                     continue;
                 }
                 order += 1;
-                out.items.push(Item { path, paint, alpha: *alpha, line, even, area, order });
+                out.items.push(Item { path, paint, alpha: *alpha, line, even, area, order, lies: false });
             }
         }
         out.all = out.items.iter().map(|i| i.area).reduce(|a, b| a.union(b)).unwrap_or(Rect::ZERO);
         let big = |i: &Item| i.line.is_none() && i.area.area() >= out.all.area() * 0.6;
         out.back = out.items.iter().position(big);
+        for k in 1..out.items.len() {
+            let r = out.items[k].area;
+            let on = |j: usize| Some(j) != out.back && out.items[j].line.is_none() && { let q = out.items[j].area; q.area() > r.area() * 1.5 && q.inflate(1.0, 1.0).contains_rect(r) };
+            out.items[k].lies = (0..k).any(on);
+        }
         out
     }
 }
@@ -121,7 +127,7 @@ fn far(a: &Item, b: &Item, span: f64) -> f64 {
     let kind = if a.line.is_some() == b.line.is_some() { 0.0 } else { 3.0 };
     let (c, r) = (a.area.center(), b.area);
     let near = (r.x0 - c.x).max(c.x - r.x1).max(0.0).hypot((r.y0 - c.y).max(c.y - r.y1).max(0.0));
-    (c.distance(r.center()) * 0.3 + near) / span + (big(a.area) - big(b.area)).abs() * 0.12 + tint * 0.35 + kind
+    (c.distance(r.center()) * 0.3 + near) / span + (big(a.area) - big(b.area)).abs() * 0.12 + tint * 0.35 + kind + if a.lies == b.lies { 0.0 } else { 1.0 }
 }
 
 fn pairs(from: &[Side], to: &Side, ways: &[Option<Affine>]) -> Vec<(usize, usize, usize, bool)> {
@@ -153,11 +159,13 @@ fn pairs(from: &[Side], to: &Side, ways: &[Option<Affine>]) -> Vec<(usize, usize
     }
     let kin = |t: usize, line: bool| to.items[t].line.is_some() == line;
     for (_, n, t) in &all {
-        if free[*n] && kin(*t, from[left[*n].0].items[left[*n].1].line.is_some()) {
+        if free[*n] && !from[left[*n].0].items[left[*n].1].lies && kin(*t, from[left[*n].0].items[left[*n].1].line.is_some()) {
             free[*n] = false;
             out.push((left[*n].0, left[*n].1, *t, true));
         }
     }
+    let gone = (0..left.len()).filter(|n| free[*n] && from[left[*n].0].items[left[*n].1].lies);
+    out.extend(gone.map(|n| (left[n].0, left[n].1, usize::MAX, true)));
     for t in (0..to.items.len()).filter(|t| open[*t]) {
         let best = all.iter().find(|a| a.2 == t && from[left[a.1].0].items[left[a.1].1].line.is_some() == to.items[t].line.is_some()).map(|a| left[a.1]);
         let back = || from.iter().enumerate().find_map(|(s, x)| x.back.or((!x.items.is_empty()).then_some(0)).map(|k| (s, k)));
@@ -238,6 +246,34 @@ fn ramp(u: f64, from: f64, to: f64) -> f64 {
     ((u - from) / (to - from)).clamp(0.0, 1.0)
 }
 
+fn drawn(a: &Item, by: Affine, alpha: f32) -> Vec<Op> {
+    let path = by * a.path.clone();
+    let shape = match a.line {
+        Some((w, r)) => Shape2::Line(path, w * by.determinant().abs().sqrt(), r),
+        None if a.even => Shape2::Even(path),
+        None => Shape2::Path(path),
+    };
+    if alpha > 0.002 { vec![Op::Draw(shape, a.paint.clone(), Affine::IDENTITY, alpha)] } else { vec![] }
+}
+
+fn grown(from: Vec<Side>, to: &Side, u: f64) -> Vec<Op> {
+    let holds = |a: &Side, b: &Side| a.all.area() > b.all.area() * 3.0 && a.all.inflate(1.0, 1.0).contains_rect(b.all);
+    let under: Vec<bool> = from.iter().map(|a| from.iter().any(|b| !b.items.is_empty() && holds(a, b))).collect();
+    let (low, high): (Vec<_>, Vec<_>) = from.into_iter().zip(under).partition(|x| x.1);
+    let high: Vec<Side> = high.into_iter().map(|x| x.0).collect();
+    let left = 1.0 - ramp(u, 0.38, 0.6);
+    let mut out = vec![];
+    for (s, _) in &low {
+        let mut all: Vec<(usize, Vec<Op>)> = s.items.iter().map(|i| (i.order, drawn(i, Affine::IDENTITY, i.alpha))).chain(s.loose.iter().map(|(ops, k)| (*k, faded(ops, Affine::IDENTITY, 1.0)))).collect();
+        all.sort_by_key(|x| x.0);
+        out.push(Op::Layer(left as f32));
+        out.extend(all.into_iter().flat_map(|x| x.1));
+        out.push(Op::Pop);
+    }
+    out.extend(flown(&high, to, u));
+    out
+}
+
 fn flown(from: &[Side], to: &Side, u: f64) -> Vec<Op> {
     let ways: Vec<Option<Affine>> = from.iter().map(|s| moved(s, to)).collect();
     let all = pairs(from, to, &ways);
@@ -261,6 +297,12 @@ fn flown(from: &[Side], to: &Side, u: f64) -> Vec<Op> {
     let early = if ways.iter().any(Option::is_some) { slide < 0.96 } else { u < 0.5 };
     let mut out: Vec<((usize, usize), Vec<Op>)> = vec![];
     for (s, k, t, spare) in all {
+        if t == usize::MAX {
+            let a = &from[s].items[k];
+            let alpha = a.alpha * (1.0 - ramp(u, 0.2, 0.42)) as f32;
+            out.push(((ahead[s] + a.order, 0), drawn(a, slides[s].0, alpha)));
+            continue;
+        }
         let (a, b) = (&from[s].items[k], &to.items[t]);
         let back = to.back == Some(t) && from[s].back == Some(k);
         let p = if back { slide } else { when(s, t) };
@@ -273,13 +315,7 @@ fn flown(from: &[Side], to: &Side, u: f64) -> Vec<Op> {
             let area = slides[s].1.transform_rect_bbox(b.area);
             let into = between(Rect::from_center_size(area.center(), area.size() * 0.55), area, step(ramp(u, 0.45, 0.9)));
             let by = carried(area, into) * slides[s].1;
-            let path = by * b.path.clone();
-            let shape = match b.line {
-                Some((w, r)) => Shape2::Line(path, w * by.determinant().abs().sqrt(), r),
-                None if b.even => Shape2::Even(path),
-                None => Shape2::Path(path),
-            };
-            out.push(((if early { usize::MAX - 1 } else { b.order }, b.order), vec![Op::Draw(shape, b.paint.clone(), Affine::IDENTITY, b.alpha * ramp(u, 0.45, 0.75) as f32)]));
+            out.push(((if early { usize::MAX - 1 } else { b.order }, b.order), drawn(b, by, b.alpha * ramp(u, 0.45, 0.75) as f32)));
             continue;
         }
         let gone = match (spare, back) {
@@ -350,7 +386,8 @@ pub fn melted(film: &crate::film::Film) -> Vec<crate::film::Problem> {
             for p in d.pieces.iter().filter(|p| p.word.is_none()) {
                 p.groups.iter().enumerate().for_each(|(k, g)| shaped[*g] = Some(&p.groups[..k]));
             }
-            let fades: Vec<usize> = (0..d.groups.len()).filter(|g| shaped[*g].is_some() && !(d.groups[*g].moves.is_empty() && d.groups[*g].live.is_none())).collect();
+            let fades = |g: &crate::vector::Group| g.live.as_ref().is_some_and(|l| l.has("opacity")) || g.moves.iter().any(|m| m.frames.0.iter().any(|f| f.opacity.is_some()));
+            let fades: Vec<usize> = (0..d.groups.len()).filter(|g| shaped[*g].is_some() && fades(&d.groups[*g])).collect();
             if fades.len() < 2 {
                 continue;
             }

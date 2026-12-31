@@ -379,6 +379,10 @@ impl Live {
         Live { attrs: keys.iter().filter_map(|k| attrs.get(*k).map(|v| (k.to_string(), vec![tracked(v).map_or_else(|| Bit::Text(v.clone()), |s| Bit::Steps(Arc::new(steps(s))))]))).collect() }
     }
 
+    pub fn has(&self, key: &str) -> bool {
+        self.attrs.iter().any(|a| a.0 == key)
+    }
+
     pub fn only(&self, key: &str) -> bool {
         self.attrs.iter().all(|(k, b)| k == key || b.iter().all(|b| matches!(b, Bit::Text(_))))
     }
