@@ -907,13 +907,14 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         }
         if (mat.bump && abs(det) >= 1e-12f) {
             const device Mat &x = kit.mats[mat.bump];
-            float3 c = tex_seen(kit, x, uv, px * sqrt(many * float(x.w * x.h)));
+            float3 c = tex_seen(kit, x, uv, px * 1.5f * sqrt(many * float(x.w * x.h)));
+            felt.x = min(sqrt(sqrt(sq(sq(felt.x)) + (1.0f / clamp(dot(c, c), 0.05f, 1.0f) - 1.0f) * 2.0f)), 1.0f);
             float turn = det < 0.0f ? -1.0f : 1.0f;
             float3 way = (e1 * b.y - e2 * a.y) * turn, up = (e1 * b.x - e2 * a.x) * turn;
             n = unit(unit(way - n * dot(way, n)) * c.x + unit(up - n * dot(up, n)) * c.y + n * max(c.z, 0.05f));
         }
     }
-    float shine = th.flags & SHINE ? th.shine : (1.0f - felt.x) * 0.9f, metal = felt.y;
+    float shine = th.flags & SHINE ? th.shine : (1.0f - felt.x) * 0.9f, metal = mat.feel ? felt.y * (1.0f - 0.9f * smooth(0.35f, 0.85f, felt.x)) : felt.y;
     shine = max(shine, wet * 0.54f);
     float4 seen = 0.0f;
     if (pooled) {
