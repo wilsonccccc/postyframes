@@ -125,6 +125,26 @@ fn a_film_that_shows_off_its_changes_is_told_so() {
 }
 
 #[test]
+fn words_of_two_scenes_over_each_other_are_told_and_a_short_or_covering_change_is_fine() {
+    let d = temp("two-headlines");
+    let f = d.join("f.html");
+    let check = |enter: &str, second: &str| {
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\"><scene duration=\"5s\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; top:200px; font-size:48px\">Old price</h1></scene><scene id=\"b\" duration=\"5s\" enter=\"{enter}\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; {second}</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let new = "top:200px; font-size:48px\">New offer";
+    for enter in ["fade 2s", "blur 2s", "zoom 2s"] {
+        let text = check(enter, new);
+        assert!(text.contains("double-words") && text.contains("Old price") && text.contains("New offer"), "{enter}: {text}");
+    }
+    for (enter, second) in [("fade", new), ("sheet 2s", new), ("push 2s", new), ("fade 2s", "top:420px; font-size:48px\">New offer"), ("fade 2s", "top:200px; font-size:48px\">Old price")] {
+        let text = check(enter, second);
+        assert!(!text.contains("double-words"), "{enter} {second}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn lightning_that_strikes_too_often_is_told_and_one_strike_is_fine() {
     let d = temp("strikes");
     let f = d.join("f.html");
