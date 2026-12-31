@@ -64,7 +64,7 @@ Notice: one price is far larger than the rest, the bowl is drawn for this film a
 
 ## The way to work
 
-1. `postyframes start brief.md` writes `film.html`, or `film1.html`, `film2.html` … for several (`--film 2 -o name.html` for one). That is only the frame: size, colours, words and times. The story is missing: a draft with one still object is not a film. Read the first lines of its answer: what it read, assumed and did not use. A brief may be written the way people write; this form leaves nothing to guess, each heading is one film:
+1. `postyframes start brief.md` writes `film.html`, or `film1.html`, `film2.html` … for several (`--film 2 -o name.html` for one; several are made side by side, so ask for all at once). That is only the frame: size, colours, words and times. The story is missing: a draft with one still object is not a film. Read the first lines of its answer: what it read, assumed and did not use. A brief may be written the way people write; this form leaves nothing to guess, each heading is one film:
    ```
    # Film 1: Harbor
    Square, 10 seconds. Colours: navy #102040, orange #ff6a3d

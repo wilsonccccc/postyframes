@@ -386,6 +386,15 @@ fn squeezed(film: &Film, f: &Fact, frame: Rect) -> Option<(String, f64, f64)> {
     Some((crate::film::short(&said).to_string(), wide, high))
 }
 
+thread_local!(static HINTS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) });
+
+pub fn errors(film: &Film) -> usize {
+    HINTS.set(false);
+    let all = check(film);
+    HINTS.set(true);
+    all.iter().filter(|p| p.error).count()
+}
+
 pub fn check(film: &Film) -> Vec<Problem> {
     short(whole(film, false).list)
 }
@@ -460,7 +469,7 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
     let mut blanks: Vec<Problem> = vec![];
     let mut gaps: Vec<Problem> = vec![];
     let mut blank: Option<f64> = None;
-    let mut ears = crate::clear::ears(film);
+    let mut ears = if HINTS.get() { crate::clear::ears(film) } else { vec![] };
     let mut bars: BTreeMap<usize, (usize, f64, f64, bool)> = BTreeMap::new();
     let mut borne: BTreeMap<Id, Vec<(usize, f64, f64)>> = BTreeMap::new();
     let mut cut3d: BTreeMap<(Id, usize), (usize, f64, f64, f64, Rect)> = BTreeMap::new();
@@ -1172,9 +1181,13 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
             out.push(Problem { error: false, code: "bar-over-3d", text: format!("{what}, so the film looks like a slide with a title strip. Let the <world> fill the whole frame (inset: 0px), take the bar away and set the words on the scene's own calm wall, sky or background, with <shot clear=\"top 30%\"/> to keep that part free"), place: film.scenes[scene].id.clone(), time: Some((a, b)) });
         }
     }
-    out.extend(crate::clear::problems(film, ears));
+    if HINTS.get() {
+        out.extend(crate::clear::problems(film, ears));
+    }
     out.extend(crate::lens::problems(film));
-    out.extend(crate::travel::problems(film));
+    if HINTS.get() {
+        out.extend(crate::travel::problems(film));
+    }
     let mut strayed: Vec<(Id, String)> = vec![];
     for (i, scene) in film.scenes.iter().enumerate() {
         for (j, n) in scene.nodes.iter().enumerate() {

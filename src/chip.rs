@@ -6,7 +6,9 @@ use std::time::Duration;
 
 #[cfg_attr(not(all(feature = "shared", not(target_arch = "wasm32"))), allow(dead_code))]
 pub(super) struct Job<'a> {
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub last: bool,
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub soft: Option<&'a super::lens::Focus>,
     pub deep: bool,
     pub ss: usize,
@@ -71,10 +73,13 @@ mod metal {
         0
     }
     pub const SLOTS: usize = 2;
-    pub fn size(_: usize, _: usize) -> (usize, usize) {
+    pub fn size(_: usize, _: usize, _: usize) -> (usize, usize) {
         (0, 0)
     }
     pub fn share(_: usize) {}
+    pub fn spent() -> [f64; 3] {
+        [0.0; 3]
+    }
     pub fn prepare() {}
     pub(in super::super) fn draw(_: &World, _: &Job) -> Option<Drawn> {
         None
@@ -131,7 +136,7 @@ mod shared {
         [0.0; 3]
     }
     pub const SLOTS: usize = 2;
-    pub fn size(_: usize, _: usize) -> (usize, usize) {
+    pub fn size(_: usize, _: usize, _: usize) -> (usize, usize) {
         (0, 0)
     }
     pub fn share(_: usize) {}
@@ -228,7 +233,8 @@ pub fn told() -> (&'static str, String) {
 }
 
 pub fn spent() -> [f64; 3] {
-    shared::spent()
+    let own = metal::spent();
+    if own[1] > 0.0 { own } else { shared::spent() }
 }
 
 pub fn stored() -> [usize; 2] {
@@ -499,12 +505,37 @@ pub fn choose(yes: bool) {
 
 const MB: usize = 1 << 20;
 
+const FEW: usize = 4;
+static CUTS: AtomicUsize = AtomicUsize::new(1);
+
+fn cuts() -> usize {
+    CUTS.load(Ordering::Relaxed)
+}
+
 pub fn room(px: usize, aa: usize, skins: usize, most: usize) -> usize {
     let shared = tag() == "shared";
-    let (sheets, one) = if shared { shared::size(px, aa) } else { metal::size(px, aa) };
-    let slots = (most.saturating_sub(sheets) / one.max(1)).clamp(1, if shared { shared::SLOTS } else { metal::SLOTS });
+    let slots = if shared { shared::SLOTS } else { metal::SLOTS };
+    let size = |cuts| if shared { shared::size(px, aa, cuts) } else { metal::size(px, aa, cuts) };
+    let cuts = if size(1).0 + slots * size(1).1 <= most { 1 } else { FEW };
+    CUTS.store(cuts, Ordering::Relaxed);
+    let (sheets, one) = size(cuts);
+    let slots = (most.saturating_sub(sheets) / one.max(1)).clamp(1, slots);
     if shared { shared::share(slots) } else { metal::share(slots) }
     skins + sheets + slots * one + 16 * MB
+}
+
+#[cfg(test)]
+pub fn cut(n: usize) {
+    CUTS.store(n, Ordering::Relaxed);
+}
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn little_memory_draws_in_smaller_strips() {
+    let need = |most| room(1920 * 1080, 3, 0, most);
+    let (much, little) = (need(usize::MAX), need(400 * MB));
+    assert!(little <= 400 * MB && much > little + 100 * MB, "{} MB and {} MB", much / MB, little / MB);
+    need(usize::MAX);
 }
 
 static NEVER: AtomicBool = AtomicBool::new(false);

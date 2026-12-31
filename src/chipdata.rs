@@ -2,7 +2,6 @@ use super::super::{Ink, Tex};
 use super::*;
 use std::sync::Weak;
 
-pub const PARTS: usize = 4;
 
 const WORN: u32 = 1 << 23;
 
@@ -342,11 +341,11 @@ pub struct Strips {
     pub each: Vec<(usize, usize)>,
 }
 
-pub fn strips(job: &Job, edge: usize, most: usize) -> Strips {
+pub fn strips(job: &Job, edge: usize, most: usize, cuts: usize) -> Strips {
     let (h, ss, bw) = (job.h, job.ss, job.w * job.ss);
     let tall = (most / (bw * ss)).min(edge / ss) / 8 * 8;
     let span = tall.clamp(8, h.next_multiple_of(8)).min(h);
-    let tall = span.div_ceil(PARTS).next_multiple_of(8).min(span);
+    let tall = span.div_ceil(cuts).next_multiple_of(8).min(span);
     let each = (0..h).step_by(span).flat_map(|top| (top..(top + span).min(h)).step_by(tall).map(move |from| (top, from))).collect();
     Strips { span, tall, each }
 }

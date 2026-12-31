@@ -7687,6 +7687,30 @@ fn little_memory_draws_fewer_frames_at_a_time_and_the_same_film() {
 }
 
 #[test]
+fn a_check_beside_the_drawing_changes_neither_the_film_nor_its_errors() {
+    let d = temp("beside");
+    let f = d.join("f.html");
+    let balls: String = (0..60).map(|i| format!(r##"<mesh shape="sphere" size="0.7" pos="{} {} {}" color="#7048e8" surface="wood"/>"##, (i % 12) as f32 * 0.8 - 4.4, 0.4 + (i / 12) as f32 * 0.7, (i % 3) as f32 * 0.5)).collect();
+    let words: String = (0..12).map(|i| format!(r##"<h2 at="{}s" style="position: absolute; left: 60px; top: {}px; font-size: 44px; color: #f4f4f4">Nobody reads line {i}</h2>"##, i, 40 + i * 52)).collect();
+    std::fs::write(&f, format!(r##"<film width="720" height="720" fps="30"><scene duration="14s" style="padding: 0px"><world light="soft" camera="{{3*sin(t)}} 1.6 6" look="0 0.8 0" background="#ffffff" style="position: absolute; inset: 0px"><mesh shape="plane" size="30 1 30" color="#ffffff"/>{balls}</world>{words}</scene></film>"##)).unwrap();
+    let make = |name: &str, set: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(d.join(".postyframes"));
+        let (code, text) = with(&["render", f.to_str().unwrap(), "-o", d.join(name).to_str().unwrap(), "--draft"], set);
+        assert_eq!(code, 0, "{text}");
+        let errors = text.lines().find(|l| l.starts_with("This film has")).map(str::to_string);
+        (errors, std::fs::read(d.join(name)).unwrap())
+    };
+    let after = make("a.mp4", &[("PF_CORES", "3")]);
+    assert!(after.0.is_some(), "the film should have an error");
+    for name in ["b.mp4", "c.mp4", "d.mp4"] {
+        let beside = make(name, &[("PF_CORES", "8")]);
+        assert_eq!(after.0, beside.0);
+        assert!(after.1 == beside.1, "{name} is another video");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn old_pieces_make_room_and_other_files_stay() {
     let d = temp("tidy");
     let f = d.join("f.html");
@@ -8842,6 +8866,11 @@ fn a_driver_that_takes_the_program_down_does_so_only_in_a_trial() {
             assert!(way == "chip-breaks" && !text.contains("The graphics chip stopped") && notes.iter().all(|n| n.starts_with("good\n\n")) || text.contains("The graphics chip stopped: its driver took a test program down") && notes.len() == 1 && notes[0].starts_with("broke\n"), "{way} {turn}: {text} {notes:?}");
         }
     }
+    let (picture, text, _) = ask("chip-breaks-loud", "loud");
+    assert!(picture == processor && text.contains("The graphics chip stopped: its driver broke off: no room for 3 pictures"), "{text}");
+    let shared = ask("shared", "fine").0;
+    let (picture, text, _) = ask("chip-breaks-once", "once");
+    assert!(picture == shared && !text.contains("The graphics chip stopped"), "{text}");
     let (_, text, notes) = ask("shared", "fine");
     assert!(!text.contains("The graphics chip stopped") && notes.len() == 1 && notes[0].starts_with("good\n"), "{text} {notes:?}");
     let _ = std::fs::remove_dir_all(d);
@@ -13683,6 +13712,8 @@ fn a_model_can_keep_the_size_and_origin_of_its_file() {
     let (code, text) = check("<model id=\"big\" src=\"mm.glb\" fit=\"none\"/>");
     assert!(code == 1 && text.contains("#big keeps the size of its file with fit=\"none\", 2000 units, and is far too large for this camera") && text.contains("scale=\"0.000500\""), "{text}");
     assert_eq!(text.matches("model-size").count(), 1, "{text}");
+    let (_, text) = run(&["render", f.to_str().unwrap(), "-o", d.join("big.mp4").to_str().unwrap()]);
+    assert!(text.contains("This film has 1 error. Run: postyframes check"), "the check beside the drawing counts what check counts: {text}");
     let (code, text) = check("<model src=\"dot.glb\" fit=\"none\"/><mesh shape=\"box\" pos=\"0 0.5 0\"/>");
     assert!(code == 1 && text.contains("0.001 units, and covers") && text.contains("scale=\"1000\""), "{text}");
     assert!(!check("<model src=\"mm.glb\" fit=\"none\" scale=\"0.0005\"/>").1.contains("model-size"));
@@ -20794,6 +20825,26 @@ fn a_film_for_a_newer_program_says_so() {
 }
 
 #[test]
+fn check_remembers_what_it_measured_but_never_an_old_picture() {
+    let d = temp("remembers");
+    let f = d.join("f.html");
+    std::fs::write(&f, "<film width=\"540\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><img src=\"p.png\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><svg viewBox=\"0 0 540 540\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><rect x=\"{100 + 60*t}\" y=\"200\" width=\"90\" height=\"90\" fill=\"#fff\"/></svg><p style=\"position:absolute; left:60px; top:60px; margin:0; font-size:44px; color:#ffffff\">Read me here</p></scene></film>").unwrap();
+    let see = |rich: bool| {
+        image::RgbImage::from_fn(540, 540, |x, y| if rich && (x / 20 + y / 20) % 2 == 0 { image::Rgb([250, 240, 225]) } else if rich { image::Rgb([255, 250, 240]) } else { image::Rgb([20, 20, 30]) }).save(d.join("p.png")).unwrap();
+        let all = run(&["check", f.to_str().unwrap()]).1;
+        all.lines().filter(|l| l.starts_with("warning") || l.starts_with("error") || l.starts_with("Picture:")).map(str::to_string).collect::<Vec<_>>()
+    };
+    let (full, again) = (see(true), see(true));
+    assert!(full.iter().any(|l| l.starts_with("Picture:")), "{full:#?}");
+    assert_eq!(full, again);
+    let bare = see(false);
+    let faint = |all: &[String]| all.iter().any(|l| l.contains("contrast") && l.contains("Read me here"));
+    assert!(faint(&full) && !faint(&bare), "{full:#?} {bare:#?}");
+    assert_eq!(see(true), full);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     let d = temp("clash");
     let f = d.join("f.html");
@@ -20804,6 +20855,7 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     let cups = |far: f64| format!("<mesh id=\"left\" shape=\"box\" size=\"1 1 1\" pos=\"{{-2 + {far}*fold}} 1 0\" color=\"#444\"/><mesh id=\"right\" shape=\"box\" size=\"1 1 1\" pos=\"{{2 - {far}*fold}} 1 0\" color=\"#855\"/>");
     let bad = see(&cups(1.7));
     assert!(bad.contains("#left") && bad.contains("#right") && bad.contains("0.40 deep") && bad.contains("fold is 0.88 there"), "{bad}");
+    assert_eq!(bad.matches(", line 1)").count(), 2, "each part is named with its line: {bad}");
     for (why, body) in [
         ("they stop side by side", cups(1.49)),
         ("they stand in each other from the start", "<mesh shape=\"box\" size=\"1 1 1\" pos=\"0 1 0\" color=\"#444\"/><mesh shape=\"box\" size=\"1 1 1\" pos=\"0.4 1 0\" color=\"#855\"/>".into()),

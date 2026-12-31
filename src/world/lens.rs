@@ -28,28 +28,62 @@ impl World {
     }
 }
 
-pub fn rims(deep: &[f32], clear: &[[f32; 2]], w: usize, f: &Focus) -> Vec<f32> {
-    let room = f.wide * 1.6;
-    let mut away: Vec<f32> = deep.iter().zip(clear).map(|(d, c)| if c[1] <= 0.0 && f.far * d < 0.9 { 0.0 } else { room }).collect();
-    let near = |away: &mut [f32], i: usize, from: [(bool, usize, f32); 4]| {
-        if away[i] > 0.0 {
-            away[i] = from.iter().filter(|n| n.0).fold(away[i], |a, n| a.min(away[n.1] + n.2));
+fn near(row: &mut [f32], by: &[f32], back: bool) {
+    let n = row.len();
+    if by.len() == n {
+        for (a, b) in row.iter_mut().zip(by) {
+            *a = a.min(b + 1.0);
         }
+        for (a, b) in row[1..].iter_mut().zip(by) {
+            *a = a.min(b + 1.414);
+        }
+        for (a, b) in row.iter_mut().zip(&by[1..]) {
+            *a = a.min(b + 1.414);
+        }
+    }
+    let mut last = f32::MAX;
+    let mut step = |a: &mut f32| {
+        last = a.min(last + 1.0);
+        *a = last;
     };
-    let all = deep.len();
-    for i in 0..all {
-        let (x, up) = (i % w, i >= w);
-        near(&mut away, i, [(x > 0, i.wrapping_sub(1), 1.0), (up, i.wrapping_sub(w), 1.0), (up && x > 0, i.wrapping_sub(w + 1), 1.414), (up && x + 1 < w, i.wrapping_sub(w - 1), 1.414)]);
+    if back { row.iter_mut().rev().for_each(&mut step) } else { row.iter_mut().for_each(&mut step) }
+}
+
+pub fn rims(deep: &[f32], clear: &[[f32; 2]], w: usize, f: &Focus) -> Vec<f32> {
+    let mut out = deep.to_vec();
+    let glass = |c: &[f32; 2]| c[1] > 0.08;
+    let rows: Vec<Option<(usize, usize)>> = clear.chunks_exact(w).map(|r| r.iter().position(glass).map(|a| (a, r.iter().rposition(glass).unwrap_or(a)))).collect();
+    let (Some(top), Some(low)) = (rows.iter().position(Option::is_some), rows.iter().rposition(Option::is_some)) else { return out };
+    let (x0, x1) = rows.iter().flatten().fold((w, 0), |a, r| (a.0.min(r.0), a.1.max(r.1)));
+    let room = f.wide * 1.6;
+    let more = room.ceil().max(0.0) as usize + 2;
+    let (left, right) = (x0.saturating_sub(more), (x1 + more + 1).min(w));
+    let (first, last) = (top.saturating_sub(more), (low + more + 1).min(rows.len()));
+    let wide = right - left;
+    let mut away: Vec<f32> = (first..last).flat_map(|y| {
+        let at = y * w + left..y * w + right;
+        deep[at.clone()].iter().zip(&clear[at]).map(|(d, c)| if c[1] <= 0.0 && f.far * d < 0.9 { 0.0 } else { room })
+    }).collect();
+    for y in 0..last - first {
+        let (up, row) = away.split_at_mut(y * wide);
+        near(&mut row[..wide], &up[up.len().saturating_sub(wide)..], false);
     }
-    for i in (0..all).rev() {
-        let (x, low) = (i % w, i + w < all);
-        near(&mut away, i, [(x + 1 < w, i + 1, 1.0), (low, i + w, 1.0), (low && x + 1 < w, i + w + 1, 1.414), (low && x > 0, i + w - 1, 1.414)]);
+    for y in (0..last - first).rev() {
+        let (row, down) = away.split_at_mut((y + 1) * wide);
+        near(&mut row[y * wide..], &down[..wide.min(down.len())], true);
     }
-    let smooth = super::smooth;
-    deep.iter().zip(clear).zip(&away).map(|((d, c), away)| {
-        let rim = smooth(0.08, 0.3, c[1]) * (1.0 - smooth(0.4, 1.0, away / room));
-        d + (c[0] - d).max(0.0) * rim.max(smooth(0.3, 0.6, c[1]))
-    }).collect()
+    for y in top..=low {
+        let Some((a, b)) = rows[y] else { continue };
+        let at = y * w + a..=y * w + b;
+        let far = &away[(y - first) * wide + a - left..];
+        for ((d, c), away) in out[at.clone()].iter_mut().zip(&clear[at]).zip(far) {
+            if glass(c) {
+                let rim = super::smooth(0.08, 0.3, c[1]) * (1.0 - super::smooth(0.4, 1.0, away / room));
+                *d += (c[0] - *d).max(0.0) * rim.max(super::smooth(0.3, 0.6, c[1]));
+            }
+        }
+    }
+    out
 }
 
 fn boxes(px: &mut Vec<[f32; 4]>, w: usize, h: usize, r: usize) {
@@ -251,5 +285,53 @@ mod tests {
             }
         }
         soften(&mut [9, 9, 9, 255], &[0.0], 1, 1, &Focus { far: 2.2, wide: 3.0 });
+    }
+
+    fn rims_everywhere(deep: &[f32], clear: &[[f32; 2]], w: usize, f: &Focus) -> Vec<f32> {
+        let room = f.wide * 1.6;
+        let mut away: Vec<f32> = deep.iter().zip(clear).map(|(d, c)| if c[1] <= 0.0 && f.far * d < 0.9 { 0.0 } else { room }).collect();
+        let near = |away: &mut [f32], i: usize, from: [(bool, usize, f32); 4]| {
+            if away[i] > 0.0 {
+                away[i] = from.iter().filter(|n| n.0).fold(away[i], |a, n| a.min(away[n.1] + n.2));
+            }
+        };
+        let all = deep.len();
+        for i in 0..all {
+            let (x, up) = (i % w, i >= w);
+            near(&mut away, i, [(x > 0, i.wrapping_sub(1), 1.0), (up, i.wrapping_sub(w), 1.0), (up && x > 0, i.wrapping_sub(w + 1), 1.414), (up && x + 1 < w, i.wrapping_sub(w - 1), 1.414)]);
+        }
+        for i in (0..all).rev() {
+            let (x, low) = (i % w, i + w < all);
+            near(&mut away, i, [(x + 1 < w, i + 1, 1.0), (low, i + w, 1.0), (low && x + 1 < w, i + w + 1, 1.414), (low && x > 0, i + w - 1, 1.414)]);
+        }
+        let smooth = super::super::smooth;
+        deep.iter().zip(clear).zip(&away).map(|((d, c), away)| {
+            let rim = smooth(0.08, 0.3, c[1]) * (1.0 - smooth(0.4, 1.0, away / room));
+            d + (c[0] - d).max(0.0) * rim.max(smooth(0.3, 0.6, c[1]))
+        }).collect()
+    }
+
+    #[test]
+    fn the_rims_of_glass_are_the_same_bit_for_bit_as_when_every_point_is_asked() {
+        let mut seed = 5u32;
+        let mut dice = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f32 / 16777216.0
+        };
+        for (w, h, wide) in [(200, 100, 12.0), (37, 90, 3.3), (1, 9, 4.0), (9, 1, 4.0), (2, 2, 30.0), (333, 77, 20.0)] {
+            for kind in 0..4 {
+                let deep: Vec<f32> = (0..w * h).map(|i| if kind == 0 { 0.1 + 0.6 * (i / w) as f32 / h as f32 } else { dice() }).collect();
+                let clear: Vec<[f32; 2]> = (0..w * h).map(|i| match kind {
+                    0 if i % w * 4 > w && i % w * 2 < w && i / w * 3 > h && i / w * 2 < h => [0.6, 0.25],
+                    1 if dice() < 0.3 => [dice(), dice()],
+                    2 if i % w > w / 2 => [dice(), dice() * 0.2],
+                    3 => [0.5, 0.25],
+                    _ => [0.0; 2],
+                }).collect();
+                let f = Focus { far: 2.2, wide };
+                let (fast, slow) = (rims(&deep, &clear, w, &f), rims_everywhere(&deep, &clear, w, &f));
+                assert!(fast.iter().zip(&slow).all(|(a, b)| a.to_bits() == b.to_bits()), "{w}x{h} kind {kind}");
+            }
+        }
     }
 }

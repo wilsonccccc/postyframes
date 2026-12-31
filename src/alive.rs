@@ -209,7 +209,8 @@ fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> (Vec<(f64, f64)>, Option
     let near = |t: f64| t.min(end - 0.5 / film.fps as f64);
     let key = |t: f64| mark(film, near(t));
     let every: Vec<f64> = (0..=(end / STEP + 0.02) as usize).map(|k| k as f64 * STEP).collect();
-    let ready = |t: f64| kept().as_ref().is_some_and(|k| k.contains_key(&key(t)));
+    let held = |t: f64| kept().as_ref().is_some_and(|k| k.contains_key(&key(t)));
+    let ready = |t: f64| held(t) || crate::memo::get(key(t)).is_some();
     let missing = every.iter().filter(|t| !ready(**t)).count();
     let starts: Vec<f64> = if missing * 4 > every.len() {
         let gap = (end / PAIRS / STEP).ceil().max(4.0) * STEP;
@@ -218,16 +219,27 @@ fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> (Vec<(f64, f64)>, Option
         every[..every.len().saturating_sub(1)].to_vec()
     };
     let begin: Vec<f64> = if film.dur > 3.0 { (0..=(START / STEP) as usize).map(|k| k as f64 * STEP).collect() } else { vec![] };
-    let mut times: Vec<f64> = starts.iter().flat_map(|t| [*t, t + STEP]).chain(begin.iter().copied()).collect();
+    let pairs: Vec<(f64, f64)> = starts.iter().map(|t| (*t, t + STEP)).chain(begin.windows(2).map(|w| (w[0], w[1]))).collect();
+    let pair = |(a, b): (f64, f64)| film::hash(format!("change {} {}", key(a), key(b)).as_bytes());
+    let mut times: Vec<f64> = pairs.iter().filter(|p| crate::memo::get(pair(**p)).is_none()).flat_map(|p| [p.0, p.1]).collect();
     times.sort_by(f64::total_cmp);
     times.dedup();
-    let fresh: Vec<f64> = times.iter().copied().filter(|t| !ready(*t)).collect();
+    let fresh: Vec<f64> = times.into_iter().filter(|t| !held(*t)).collect();
     let made: std::collections::HashMap<u64, Look> = fresh.iter().map(|t| key(*t)).zip(drawn(film, &fresh)).collect();
     let store = kept().take().unwrap_or_default();
     let look = |t: f64| { let k = key(t); store.get(&k).or_else(|| made.get(&k)) };
-    let first: Vec<f64> = begin.windows(2).filter_map(|w| Some(apart(look(w[0])?, look(w[1])?))).collect();
+    let change = |p: (f64, f64)| -> Option<f64> {
+        let known = pair(p);
+        if let Some(v) = crate::memo::get(known) {
+            return v.first().copied();
+        }
+        let v = apart(look(p.0)?, look(p.1)?);
+        crate::memo::put(known, &[v]);
+        Some(v)
+    };
+    let first: Vec<f64> = begin.windows(2).filter_map(|w| change((w[0], w[1]))).collect();
     let first = (!first.is_empty()).then(|| first.iter().sum::<f64>() / first.len() as f64);
-    (starts.iter().filter_map(|t| Some((*t, apart(look(*t)?, look(t + STEP)?)))).collect(), first)
+    (starts.iter().filter_map(|t| Some((*t, change((*t, t + STEP))?))).collect(), first)
 }
 
 pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Vec<crate::film::Problem>)> {

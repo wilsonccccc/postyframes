@@ -2,9 +2,12 @@ use std::sync::{Mutex, PoisonError, atomic::{AtomicUsize, Ordering}};
 
 const LEAST: usize = 12;
 pub const BLOCK: usize = 64;
+const TILE: usize = 256;
+const HIDDEN: u8 = 2;
 const REACH: usize = LEAST / 4;
 const BRIGHT: u16 = 110 << 8;
 const CLEAR: u128 = 0x80000000_80000000_80000000_80000000;
+const LANE: u128 = 0x00000080_00000080_00000080_00000080;
 const ONES: u128 = 0x7f7f7f7f_7f7f7f7f_7f7f7f7f_7f7f7f7f;
 pub const STEPS: [[i32; 2]; 2] = [[32, 160], [224, 96]];
 
@@ -15,9 +18,10 @@ pub struct Slopes {
     rows: Vec<bool>,
     spots: Vec<bool>,
     wide: usize,
-    open: Vec<u128>,
     same: Vec<bool>,
-    since: Vec<[u16; 16]>,
+    turns: Vec<u8>,
+    tall: Vec<u8>,
+    open: Vec<Option<u8>>,
     deep: Vec<u8>,
     dim: Vec<bool>,
     dark: Vec<bool>,
@@ -84,11 +88,28 @@ fn alike(a: &[u8], b: &[u8]) -> bool {
 }
 
 fn turn(a: u8, b: u8) -> i8 {
-    match b as i16 - a as i16 {
-        1 => 1,
-        -1 => -1,
+    match b.wrapping_sub(a) as i8 {
+        way @ (1 | -1) => way,
         _ => 0,
     }
+}
+
+fn count(px: [&[u8]; 2], more: u8, turns: &mut [u8], tall: &mut [u8], ends: &mut [u8]) -> (bool, u8) {
+    let len = ends.len();
+    let ([a, b], turns, tall) = (px.map(|p| &p[..len]), &mut turns[..len], &mut tall[..len]);
+    let mask = |yes: bool| (yes as u8).wrapping_neg();
+    let (mut any, mut most) = (0, 0);
+    for i in 0..len {
+        let by = b[i].wrapping_sub(a[i]);
+        let (same, one) = (mask(by == 0), mask(by.wrapping_add(1) & 253 == 0) & mask(by != 0));
+        let n = tall[i].saturating_add(more);
+        ends[i] = n & one & (mask(by == turns[i]) | mask(turns[i] == HIDDEN)) & mask(n >= LEAST as u8);
+        turns[i] = turns[i] & same | by & one;
+        tall[i] = (n & same).saturating_add(1);
+        any |= ends[i];
+        most = most.max(tall[i]);
+    }
+    (any != 0, most)
 }
 
 impl Slopes {
@@ -120,6 +141,9 @@ impl Slopes {
             self.across(px);
             self.down(px);
         }
+        if self.any {
+            self.rows.iter_mut().zip(self.spots.chunks_exact(self.wide)).for_each(|(row, spots)| *row = spots.contains(&true));
+        }
         self.darken(px);
     }
 
@@ -146,21 +170,26 @@ impl Slopes {
         if self.parts[n].is_empty() {
             self.parts[n] = (0..n).map(|i| part(i, n)).collect();
         }
-        let to = at..at + (n - 1) * step + 1;
-        let cells = self.off[to.clone()].iter_mut().step_by(step).zip(self.long[to].iter_mut().step_by(step)).zip(&self.parts[n]);
+        let (y, x) = (at / self.line, at % self.line);
         if second {
-            let spots = self.spots[at / self.line * self.wide + at % self.line / BLOCK..].iter_mut().step_by(self.wide);
-            for ((((off, long), part), row), spot) in cells.zip(&mut self.rows[at / self.line..]).zip(spots) {
-                if *long == 0 || far < *long {
-                    (*off, *row, *spot) = (way * part, true, true);
-                }
+            let (mut to, mut spot) = (at, y * self.wide + x / BLOCK);
+            let end = at + (n - 1) * step;
+            let (off, long, spots) = (&mut self.off[..=end], &self.long[..=end], &mut self.spots[..]);
+            for part in &self.parts[n] {
+                let free = long[to].wrapping_sub(1) >= far;
+                off[to] = if free { way * part } else { off[to] };
+                spots[spot] = true;
+                (to, spot) = (to + step, spot + self.wide);
             }
         } else {
-            let (y, x) = (at / self.line, at % self.line);
-            self.rows[y] = true;
             self.spots[y * self.wide + x / BLOCK..=y * self.wide + (x + (n - 1) * 4) / BLOCK].fill(true);
-            for ((off, long), part) in cells {
-                (*off, *long) = (way * part, far);
+            let (to, shift) = (at & !3..(at & !3) + n * 4, (at & 3) * 8);
+            let keep = !(0xffu32 << shift);
+            for (off, part) in self.off[to.clone()].as_chunks_mut::<4>().0.iter_mut().zip(&self.parts[n]) {
+                *off = (u32::from_le_bytes(off.map(|v| v as u8)) & keep | ((way * part) as u8 as u32) << shift).to_le_bytes().map(|v| v as i8);
+            }
+            for long in self.long[to].as_chunks_mut::<4>().0 {
+                *long = (u32::from_le_bytes(*long) & keep | (far as u32) << shift).to_le_bytes();
             }
         }
     }
@@ -232,90 +261,83 @@ impl Slopes {
     }
 
     fn down(&mut self, px: &[u8]) {
-        let (line, tall, cells) = (self.line, px.len() / self.line, self.line.div_ceil(16));
-        let bands = tall.div_ceil(4);
-        let (mut open, mut near) = (std::mem::take(&mut self.open), std::mem::take(&mut self.near));
+        let (line, cells) = (self.line, self.line.div_ceil(16));
+        let (mut turns, mut tall, mut open) = (std::mem::take(&mut self.turns), std::mem::take(&mut self.tall), std::mem::take(&mut self.open));
+        turns.resize(line, 0);
+        tall.resize(line, 0);
         open.clear();
-        open.resize(cells, 0);
-        let mut since = std::mem::take(&mut self.since);
-        since.resize(cells, [0; 16]);
-        near.clear();
-        near.resize(cells * 2, false);
-        let skip = if self.solid { CLEAR } else { 0 };
-        let mut whole = false;
-        for b in 0..bands {
-            let y = b * 4;
-            let (before, now) = near.split_at_mut(cells);
-            before.copy_from_slice(now);
-            now.fill(false);
-            for dark in self.dark[b.saturating_sub(REACH) * cells..(b + REACH + 1).min(bands) * cells].chunks_exact(cells) {
-                now.iter_mut().zip(dark).for_each(|(a, d)| *a |= d);
-            }
-            let calm = self.same[y..(y + 4).min(tall)].iter().enumerate().all(|(k, s)| *s || y + k == 0);
-            if calm && whole && before == now {
+        open.resize(line.div_ceil(TILE), None);
+        let mut ends = [0u8; TILE];
+        let mut more = 0u8;
+        for (y, (above, row)) in (1..).zip(px.chunks_exact(line).zip(px[line..].chunks_exact(line))) {
+            if self.same[y] {
+                more = more.saturating_add(1);
                 continue;
             }
-            whole = calm;
-            let rows: [&[u8]; 5] = std::array::from_fn(|k| {
-                let r = (y + k).saturating_sub(1).min(tall - 1);
-                &px[r * line..(r + 1) * line]
-            });
-            for (n, ((open, near), since)) in open.iter_mut().zip(now).zip(&mut since).enumerate() {
-                if *open == 0 && (!*near || b & 1 != 0 && !calm) {
-                    continue;
+            let band = y / 4 * cells;
+            for (k, open) in open.iter_mut().enumerate() {
+                let to = k * TILE..((k + 1) * TILE).min(line);
+                let dark = self.dark[band + k * (TILE / 16)..(band + (k + 1) * (TILE / 16)).min(band + cells)].contains(&true);
+                let Some(since) = (if dark { Some(0) } else { open.map(|n: u8| n.saturating_add(more).saturating_add(1)) }) else { continue };
+                let fresh = open.is_none();
+                if fresh {
+                    turns[to.clone()].fill(HIDDEN);
+                    tall[to.clone()].fill(u8::MAX);
                 }
-                let (x, end) = (n * 16, (n * 16 + 16).min(line));
-                let v: [u128; 5] = rows.map(|r| word(&r[x..end]));
-                let quiet = still((v[0] ^ v[1]) | (v[1] ^ v[2]) | (v[2] ^ v[3]) | (v[3] ^ v[4])) & !skip;
-                let mut ended = *open & !quiet;
-                let fresh = quiet & !*open;
-                *open = quiet;
-                if fresh != 0 {
-                    since.iter_mut().zip(fresh.to_le_bytes()).for_each(|(s, f)| *s = if f != 0 { b as u16 } else { *s });
-                }
-                if ended != 0 {
-                    let one = (b as u16).wrapping_sub(1);
-                    let bits: [u8; 16] = std::array::from_fn(|c| if since[c] == one { 0x80 } else { 0 });
-                    let short = u128::from_le_bytes(bits) & ended;
-                    if short != 0 {
-                        ended &= !short | if b < 3 { 0 } else {
-                            let v: [u128; 5] = std::array::from_fn(|k| {
-                                let r = (y + k - 9) * line;
-                                word(&px[r + x..r + end])
-                            });
-                            still((v[0] ^ v[1]) | (v[1] ^ v[2]) | (v[2] ^ v[3]) | (v[3] ^ v[4]))
-                        };
-                    }
-                }
-                while ended != 0 {
-                    let c = ended.trailing_zeros() as usize / 8;
-                    let k = x + c;
-                    ended &= ended - 1;
-                    if k < line {
-                        if let Some((from, way, n)) = run(px, y * line + k, since[c] as usize * 4 * line + k, line) {
-                            self.lay(px, from, line, way, n, true);
+                let ends = &mut ends[..to.len()];
+                let (any, most) = count([&above[to.clone()], &row[to.clone()]], more, &mut turns[to.clone()], &mut tall[to.clone()], ends);
+                *open = (dark || most >= since).then_some(since);
+                for (j, some) in ends.chunks(16).enumerate().filter(|_| any && !fresh) {
+                    let mut left = word(some);
+                    while left != 0 {
+                        let i = left.trailing_zeros() as usize / 8;
+                        left &= !(255 << (i * 8));
+                        let (x, n, way) = (to.start + j * 16 + i, some[i], turns[to.start + j * 16 + i]);
+                        let mut from = (y * line + x).saturating_sub(n as usize * line);
+                        if n == u8::MAX {
+                            from = (y - 1) * line + x;
+                            while from >= line && px[from] == px[from - line] {
+                                from -= line;
+                            }
+                            if from < line || turn(px[from - line], px[from]) as u8 != way || y - from / line < LEAST {
+                                continue;
+                            }
                         }
+                        self.lay(px, from, line, way as i8, y - from / line, true);
                     }
                 }
             }
+            more = 0;
         }
-        (self.open, self.near, self.since) = (open, near, since);
+        (self.turns, self.tall, self.open) = (turns, tall, open);
     }
 }
 
-fn run(px: &[u8], mut at: usize, mut from: usize, step: usize) -> Option<(usize, i8, usize)> {
-    while px[at] == px[at - step] {
-        at += step;
+fn first(row: &[u8], x: usize, c: usize) -> usize {
+    let mut from = x + c;
+    if x >= 36 {
+        let other = |x: usize| !still(word(&row[x..x + 16]) ^ word(&row[x - 4..x + 12])) >> (c * 8) & LANE;
+        let (near, far) = (other(x - 16), other(x - 32));
+        let back = if near != 0 { near.leading_zeros() } else { 128 + far.leading_zeros() } / 32;
+        from -= back as usize * 4 + 4;
+        if back < 8 {
+            return from;
+        }
+        from += 4;
     }
-    let way = turn(px[at - step], px[at]);
-    if way == 0 {
+    while from >= 4 && row[from] == row[from - 4] {
+        from -= 4;
+    }
+    from
+}
+
+fn reached(px: &[u8], at: usize, from: usize, step: usize) -> Option<(usize, i8, usize)> {
+    let n = (at - from) / step;
+    if from < step || n < LEAST {
         return None;
     }
-    while from >= step && px[from] == px[from - step] {
-        from -= step;
-    }
-    let n = (at - from) / step;
-    (from >= step && n >= LEAST && turn(px[from - step], px[from]) == way).then_some((from, way, n))
+    let way = turn(px[at - step], px[at]);
+    (way != 0 && turn(px[from - step], px[from]) == way).then_some((from, way, n))
 }
 
 fn search(row: &[u8], near: &[bool], solid: bool, runs: &mut Vec<(usize, i8, usize)>) {
@@ -350,10 +372,16 @@ fn search(row: &[u8], near: &[bool], solid: bool, runs: &mut Vec<(usize, i8, usi
                 ended &= !short | if x < 36 { 0 } else { calm(word(&row[x - 32..x - 16]) ^ word(&row[x - 36..x - 20])) };
             }
         }
-        while ended != 0 {
-            let c = ended.trailing_zeros() as usize / 8;
-            ended &= ended - 1;
-            runs.extend(run(row, x + c, since[c] + c, 4));
+        if ended != 0 {
+            let ends = !still(diff) & !ONES;
+            while ended != 0 {
+                let c = ended.trailing_zeros() as usize / 8;
+                ended &= ended - 1;
+                let to = x + ((ends >> (c * 8) & LANE).trailing_zeros() / 32 * 4) as usize + c;
+                if turn(row[to - 4], row[to]) != 0 {
+                    runs.extend(reached(row, to, first(row, since[c], c), 4));
+                }
+            }
         }
         x += 16;
     }
@@ -488,6 +516,20 @@ mod tests {
             found += want.iter().any(|v| *v != 0) as usize;
         }
         assert!(found > 500, "{found}");
+    }
+
+    #[test]
+    fn a_step_that_begins_far_above_the_dark_is_found_whole() {
+        let (w, h) = (300, 900);
+        let px = wide(|x, y| {
+            let light = if (400..420).contains(&y) || x > 280 && y > 600 { 20 } else { 200 };
+            [light, 60 + (y / 300) as u8, light, 255]
+        }, w, h);
+        let want = plainly(&px, w);
+        assert!(want.iter().any(|v| *v != 0));
+        slopes(&px, w, |got| for (y, want) in want.chunks_exact(w * 4).enumerate() {
+            assert!(got.row(y).map_or(want.iter().all(|v| *v == 0), |row| row == want), "row {y}");
+        });
     }
 
     #[test]

@@ -67,12 +67,23 @@ pub fn held() -> usize {
     HELD.load(Ordering::Relaxed)
 }
 
-pub fn size(px: usize, aa: usize) -> (usize, usize) {
-    ((px * aa * aa).min(MOST / PARTS + MOST / 8) * 40, px * 13 + (px * aa * aa).min(MOST / PARTS + MOST / 8) * 4 + (64 << 20))
+pub fn size(px: usize, aa: usize, cuts: usize) -> (usize, usize) {
+    let one = (px * aa * aa).min(MOST / cuts + MOST / 8);
+    (one * 40, px * 13 + one * 4 + (64 << 20))
 }
 
 pub fn share(slots: usize) {
     SHARE.store(slots, Ordering::Relaxed);
+}
+
+static SPENT: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+pub fn spent() -> [f64; 3] {
+    SPENT.each_ref().map(|s| s.load(Ordering::Relaxed) as f64 / 1e6)
+}
+
+fn add(k: usize, since: std::time::Instant) {
+    SPENT[k].fetch_add(since.elapsed().as_micros() as u64, Ordering::Relaxed);
 }
 
 struct Sent(Vec<(Id, Given)>);
@@ -114,7 +125,6 @@ impl Drop for Pool {
 
 const SOURCE: &str = include_str!("chip.metal");
 const MOST: usize = 4_400_000;
-const PARTS: usize = 4;
 pub const SLOTS: usize = 2;
 
 #[repr(C)]
@@ -269,6 +279,47 @@ struct Scene {
     pond_w: u32,
     pond_h: u32,
     panes: [[f32; 4]; 6],
+    lit: [u32; 4],
+    veil: [u32; 4],
+}
+
+fn reach<'a>(subs: impl Iterator<Item = &'a Sub>, ss: usize, [w, h]: [usize; 2]) -> [u32; 4] {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for s in subs {
+        for x in s.scr.iter().map(|p| p[0]) {
+            (b[0], b[2]) = (b[0].min(x), b[2].max(x));
+        }
+        (b[1], b[3]) = (b[1].min(s.low), b[3].max(s.high));
+    }
+    if b[0] > b[2] {
+        return [0; 4];
+    }
+    let ss = ss as f32;
+    [b[0] / ss - 1.0, b[1] / ss - 1.0, (b[2] / ss + 2.0).min(w as f32), (b[3] / ss + 2.0).min(h as f32)].map(|v| v.max(0.0) as u32)
+}
+
+struct Strip {
+    solid: [usize; 3],
+    clear: [usize; 2],
+}
+
+fn strips(subs: &[Sub], [plain, solids]: [usize; 2], place: &[u32], rows: &[[f32; 2]]) -> (Vec<u32>, Vec<Strip>) {
+    let mut lists: Vec<[Vec<u32>; 3]> = rows.iter().map(|_| Default::default()).collect();
+    for (s, &at) in subs.iter().zip(place) {
+        let kind = if (at as usize) < plain { 0 } else { 1 + (at as usize >= solids) as usize };
+        for ([from, to], list) in rows.iter().zip(&mut lists) {
+            if !(s.high < from - 1.0 || s.low > to + 1.0) {
+                list[kind].push(at);
+            }
+        }
+    }
+    let mut all = vec![];
+    let cuts = lists.iter().map(|[a, b, c]| {
+        let from = all.len();
+        [a, b, c].into_iter().flatten().for_each(|t| all.extend([t * 3, t * 3 + 1, t * 3 + 2]));
+        Strip { solid: [from, a.len(), b.len()], clear: [from + (a.len() + b.len()) * 3, c.len()] }
+    }).collect();
+    (all, cuts)
 }
 
 struct Buffer {
@@ -307,6 +358,7 @@ impl Buffer {
     }
 }
 
+const CLEAR: u32 = 1 << 11;
 const TRIS: usize = 0;
 const THINGS: usize = 1;
 const NEAR: usize = 2;
@@ -324,7 +376,8 @@ const HALO: usize = 13;
 const POND: usize = 14;
 const FAR_AWAY: usize = 15;
 const LEFT: usize = 16;
-const KINDS: usize = 17;
+const ORDER: usize = 17;
+const KINDS: usize = 18;
 
 struct Sheets {
     size: (usize, usize),
@@ -657,11 +710,12 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
     let skins = world.skins.metal.0.get_or_init(|| fixed(chip, world)).as_ref()?;
     let _pool = Pool::new();
     let mut lent = Lent(chip, chip.take());
+    let begun = std::time::Instant::now();
     let slot = lent.1.as_mut()?;
     let ss = job.ss;
     let (w, h, bw, bh) = (job.w, job.h, job.w * ss, job.h * ss);
     let span = (MOST / (bw * ss) / 8 * 8).clamp(8, h.next_multiple_of(8)).min(h);
-    let tall = span.div_ceil(PARTS).next_multiple_of(8).min(span);
+    let tall = span.div_ceil(super::cuts()).next_multiple_of(8).min(span);
     let size = (bw, tall * ss);
     let clears = job.subs.iter().rev().take_while(|s| s.clear).count();
     let sheets = chip.sheets(size, clears > 0, clears > 0 && job.lenses)?;
@@ -670,12 +724,17 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
         let ms = &world.things[s.who as usize].mesh.mats;
         ms[(s.mat as usize).min(ms.len() - 1)].cut.is_some()
     };
+    let glows = |s: &Sub| {
+        let ms = &world.things[s.who as usize].mesh.mats;
+        ms[(s.mat as usize).min(ms.len() - 1)].glow
+    };
     let solids = &job.subs[..job.subs.len() - clears];
     let holes = solids.iter().filter(|s| kind(s)).count();
     let plain = solids.len() - holes;
     let to = slot.buffers[TRIS].hold(chip, std::mem::size_of::<GTri>() * job.subs.len())?.cast::<GTri>();
     let moved = job.lits.places();
     let (mut a, mut b) = (0, plain);
+    let mut place = Vec::with_capacity(job.subs.len());
     for (i, s) in job.subs.iter().enumerate() {
         let at = if i >= solids.len() {
             i
@@ -686,6 +745,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
             a += 1;
             a - 1
         };
+        place.push(at as u32);
         let l = job.lits.at(s, job.extra, &moved);
         let many = world.things[s.who as usize].mesh.mats.len() as u32 - 1;
         let g = GTri { scr: s.scr, p: l.p, n: l.n, rest: l.rest, uv: l.uv, area: s.area, who: s.who, mat: (skins.first[s.who as usize] + (s.mat as u32).min(many)) | (s.mat as u32).min(255) << 24 };
@@ -818,7 +878,13 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
         pond_w: job.pond.map_or(1, |p| p.w as u32),
         pond_h: job.pond.map_or(1, |p| p.h as u32),
         panes: job.pane.map_or([[0.0; 4]; 6], |p| p.packed()),
+        lit: reach(solids.iter().filter(|s| glows(s)), ss, [w, h]),
+        veil: reach(job.subs[solids.len()..].iter().filter(|s| glows(s)), ss, [w, h]),
     };
+    let parts: Vec<(usize, usize)> = (0..h).step_by(span).flat_map(|top| (top..(top + span).min(h)).step_by(tall).map(move |from| (top, from))).collect();
+    let rows = parts.iter().map(|&(top, from)| [from * ss, (from + tall).min((top + span).min(h)) * ss].map(|v| v as f32)).collect::<Vec<_>>();
+    let (order, cuts) = strips(job.subs, [plain, solids.len()], &place, &rows);
+    slot.buffers[ORDER].put(chip, &order)?;
     let airs = scene.air.has | scene.was.has | scene.next.has;
     let shown = [things.iter().fold(0, |a, x| a | x.flags), airs, lamps.iter().fold(0, |a, x| a | x.flags)];
     let rare = shown.iter().zip(super::RARE).any(|(on, rare)| on & rare != 0);
@@ -831,7 +897,8 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
     let bound = [b[TRIS].id(), b[THINGS].id(), skins.mats.id(), skins.tex.id(), skins.holes.id(), b[NEAR].id(), b[MID].id(), b[FAR].id(), b[DEPTH].id(), b[FINE].id(), b[ROUGH].id(), b[LEAST].id(), b[LAMPS].id(), b[CONES].id()];
     let more = [sheets.lens.as_ref(), sheets.more.as_ref().map(|m| &m[0]), sheets.more.as_ref().map(|m| &m[1])].map(|x| x.map_or(std::ptr::null_mut(), |x| x.0));
     let mut sent = Sent(vec![]);
-    for (top, from) in (0..h).step_by(span).flat_map(|top| (top..(top + span).min(h)).step_by(tall).map(move |from| (top, from))) {
+    for (&(top, from), cut) in parts.iter().zip(&cuts) {
+        scene.flags = scene.flags & !CLEAR | if cut.clear[1] > 0 { CLEAR } else { 0 };
         scene.top = top as u32;
         scene.from = from as u32;
         let rows = tall.min((top + span).min(h) - from);
@@ -850,11 +917,11 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
                 send!((), a, c"setStoreAction:", usize = 1);
                 send!((), a, c"setClearColor:", Tone = Tone(tone, tone, tone, tone));
             };
-            let depths = |d: Id, load: usize| {
+            let depths = |d: Id, load: usize, keep: bool| {
                 let a = send!(Id, d, c"depthAttachment");
                 send!((), a, c"setTexture:", Id = depth);
                 send!((), a, c"setLoadAction:", usize = load);
-                send!((), a, c"setStoreAction:", usize = 1);
+                send!((), a, c"setStoreAction:", usize = keep as usize);
                 send!((), a, c"setClearDepth:", f64 = 0.0);
             };
             let pass = || send!(Id, objc_getClass(c"MTLRenderPassDescriptor".as_ptr()), c"renderPassDescriptor");
@@ -876,7 +943,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
             let run = |e: Id, how: Id, from: usize, many: usize| {
                 if many > 0 {
                     send!((), e, c"setRenderPipelineState:", Id = how);
-                    send!((), e, c"drawPrimitives:vertexStart:vertexCount:", usize = 3, usize = from * 3, usize = many * 3);
+                    send!((), e, c"drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:", usize = 3, usize = many * 3, usize = 1, Id = b[ORDER].id(), usize = from * 4);
                 }
             };
             let set = |how: Id, textures: &[Id], last: Id| {
@@ -904,10 +971,11 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
             };
             let d = pass();
             sheet(d, 0, vis, 2, 4294967295.0);
-            depths(d, 2);
+            let (behind, clear) = (job.deep || job.beams, cut.clear[1] > 0);
+            depths(d, 2, behind || clear);
             let e = begin(d, chip.deeper.0);
-            run(e, chip.solid.0, 0, plain);
-            run(e, chip.holed.0, plain, holes);
+            run(e, chip.solid.0, cut.solid[0], cut.solid[1]);
+            run(e, chip.holed.0, cut.solid[0] + cut.solid[1] * 3, cut.solid[2]);
             send!((), e, c"endEncoding");
             let grid = Size3(w, rows, 1);
             let e = send!(Id, cmd, c"blitCommandEncoder");
@@ -919,7 +987,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
                 send!((), e, c"dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:", Id = b[LEFT].id(), usize = 0, Size3 = Size3(32, 1, 1));
                 send!((), e, c"endEncoding");
             }
-            if clears > 0 {
+            if clear {
                 if job.lenses {
                     let e = send!(Id, cmd, c"blitCommandEncoder");
                     send!((), e, c"copyFromTexture:toTexture:", Id = px, Id = more[0]);
@@ -929,10 +997,10 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
                 sheet(d, 0, px, 1, 0.0);
                 sheet(d, 1, more[1], 2, -1.0);
                 sheet(d, 2, more[2], 2, 0.0);
-                depths(d, 1);
+                depths(d, 1, behind);
                 let e = begin(d, chip.seen.0);
                 send!((), e, c"setFragmentTexture:atIndex:", Id = more[0], usize = 0);
-                run(e, passes.clear.0, solids.len(), clears);
+                run(e, passes.clear.0, cut.clear[0], cut.clear[1]);
                 send!((), e, c"endEncoding");
             }
             work(chip.finish.0, &[vis, px, depth, if clears > 0 { more[2] } else { px }], grid, b[OUT].id());
@@ -943,12 +1011,36 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
             send!((), cmd, c"commit");
         }
     }
+    add(0, begun);
+    let begun = std::time::Instant::now();
     if !sent.all() {
         return None;
     }
+    add(1, begun);
+    let begun = std::time::Instant::now();
     let own = |p: *mut u8, n: usize| unsafe { std::slice::from_raw_parts(p, n) }.to_vec();
     let kept = if job.glowing { own(kept, w * h) } else { vec![] };
     let halo = if job.glowing { unsafe { std::slice::from_raw_parts(halo.cast::<[f32; 3]>(), hw * hh) }.to_vec() } else { vec![] };
     let deep = if job.deep { unsafe { std::slice::from_raw_parts(deep.cast::<f32>(), w * h) }.to_vec() } else { vec![] };
-    Some(Drawn { out: own(out, w * h * 4), kept, halo, deep })
+    let done = Drawn { out: own(out, w * h * 4), kept, halo, deep };
+    add(2, begun);
+    Some(done)
+}
+
+#[cfg(test)]
+#[test]
+fn a_strip_gets_the_triangles_that_reach_it_in_their_order() {
+    let sub = |low: f32, high: f32| Sub { scr: [[30.0, low, 1.0], [60.0, high, 1.0], [45.0, high, 1.0]], area: 1.0, full: 0, from: super::super::Place::Extra, who: 0, mat: 0, low, high, clear: false, stage: 0, far: 0.0 };
+    let subs = [sub(0.0, 9.0), sub(50.0, 250.0), sub(210.0, 220.0), sub(120.0, 130.0), sub(f32::NAN, f32::NAN)];
+    let (order, cuts) = strips(&subs, [2, 3], &[0, 1, 2, 3, 4], &[[0.0, 100.0], [100.0, 200.0], [200.0, 300.0]]);
+    let of = |k: usize| {
+        let (Strip { solid: [from, a, b], clear: [last, c] }, one) = (&cuts[k], |at: usize, n: usize| order[at..at + n * 3].iter().step_by(3).map(|v| v / 3).collect::<Vec<_>>());
+        [one(*from, *a), one(from + a * 3, *b), one(*last, *c)]
+    };
+    assert_eq!(of(0), [vec![0, 1], vec![], vec![4]]);
+    assert_eq!(of(1), [vec![1], vec![], vec![3, 4]]);
+    assert_eq!(of(2), [vec![1], vec![2], vec![4]]);
+    assert!(order.chunks_exact(3).all(|t| t[1] == t[0] + 1 && t[2] == t[0] + 2));
+    assert_eq!(reach(subs[..1].iter(), 3, [100, 100]), [9, 0, 22, 5]);
+    assert_eq!(reach(subs[..0].iter(), 3, [100, 100]), [0; 4]);
 }

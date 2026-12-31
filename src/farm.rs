@@ -113,7 +113,7 @@ fn spread_out(a: &Args, tasks: &[Task], on: &str) -> Result<bool, String> {
         let Some(film) = crate::open(&t.file, a.json, a.size)? else { continue };
         let d = render::render(&film, Path::new(&t.out), &pack::home(&t.file), &set)?;
         crate::stale::remember(&t.file, &t.out, &t.way, &t.row)?;
-        let sheet = crate::overview(&film, &t.out, &pack::home(&t.file), d.looks)?;
+        let sheet = crate::overview(&film, &t.out, &pack::home(&t.file), d.looks, &d.mids)?;
         let notes = crate::past::checked(&film, Path::new(&t.file), a.size, "render", None, Some(&t.out)).notes.into_iter().chain(crate::owes(&film)).collect::<Vec<_>>();
         if a.json {
             made.push(json!({"film": t.out, "length": film.dur, "pieces": d.pieces, "drawn_here": d.made, "tested": d.tested, "sheet": sheet, "notes": notes}));

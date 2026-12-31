@@ -28,27 +28,36 @@ static SMALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 #[cfg(test)]
 pub static LOOK: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
-pub struct Small;
+thread_local!(static SKETCHES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+pub fn sketches(on: bool) {
+    SKETCHES.set(on);
+}
+
+pub struct Small(bool);
 
 impl Small {
     pub fn on() -> Small {
+        if SKETCHES.get() {
+            return Small(false);
+        }
         if SMALL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
             crate::draw::forget();
         }
-        Small
+        Small(true)
     }
 }
 
 impl Drop for Small {
     fn drop(&mut self) {
-        if SMALL.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+        if self.0 && SMALL.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) == 1 {
             crate::draw::forget();
         }
     }
 }
 
 pub fn rough() -> bool {
-    SMALL.load(std::sync::atomic::Ordering::Relaxed) > 0
+    SKETCHES.get() || SMALL.load(std::sync::atomic::Ordering::Relaxed) > 0
 }
 
 pub fn small(w: usize, h: usize) -> f64 {

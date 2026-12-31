@@ -37,6 +37,8 @@ pub struct Done {
     pub tested: String,
     pub bad: crate::proof::Spoiled,
     pub looks: Vec<(f64, Look)>,
+    pub moments: Vec<f64>,
+    pub mids: Vec<crate::midway::Mid>,
 }
 
 pub enum Look {
@@ -211,14 +213,18 @@ pub const LOOKS: usize = 12;
 pub const MIDS: usize = 4;
 
 pub fn moments(film: &Film) -> Vec<f64> {
+    chosen(film).0
+}
+
+pub fn chosen(film: &Film) -> (Vec<f64>, Vec<crate::midway::Mid>) {
     let mut all: Vec<f64> = (0..LOOKS).map(|i| if i == 0 { 0.0 } else { film.end() * (i as f64 + 0.4) / LOOKS as f64 }).collect();
     let mids = crate::midway::all(film, MIDS);
     let mut turns = events(film);
     turns.retain(|t| !mids.iter().any(|m| (m.t - t).abs() < 0.3));
-    let mut now = mids;
+    let mut now = mids.clone();
     now.extend(turns.into_iter().take(LOOKS - 2 - MIDS).map(|t| crate::midway::Mid { t, why: String::new() }));
     crate::midway::into(&mut all, &now);
-    all
+    (all, mids)
 }
 
 fn events(film: &Film) -> Vec<f64> {
@@ -512,6 +518,19 @@ pub fn measure(film: &Film) {
     }
 }
 
+pub fn hands_beside(film: &Film, light: bool) -> Option<rayon::ThreadPool> {
+    let cores = room::cores(std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let filmed = film.scenes.iter().flat_map(|s| &s.nodes).any(|n| matches!(&n.kind, Kind::Clip(c) if c.spots.is_none()));
+    if light || filmed || cores < 4 || room::asked().is_some() || room::free().is_none_or(|b| b < 4096 * MB) {
+        return None;
+    }
+    let ready = |_: usize| {
+        chip::pass();
+        crate::clip::sketches(true);
+    };
+    rayon::ThreadPoolBuilder::new().num_threads(cores / 2).stack_size(16 * MB).start_handler(ready).build().ok()
+}
+
 pub fn glass(film: &Film) -> bool {
     worlds(film).any(|w| !chip::draws(w.glass, w.live))
 }
@@ -730,10 +749,11 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
     };
     let size_of_look = sheet(film).1;
     let start = |i: usize, k: usize| plan[i].0[..k].iter().rposition(|x| *x != plan[i].0[k]).map_or(0, |j| j + 1);
-    let spots: Vec<(usize, usize)> = if set.part.is_some() || set.only.is_some() || total == 0 {
+    let (moments, mids) = if set.part.is_some() || set.only.is_some() || total == 0 { (vec![], vec![]) } else { chosen(film) };
+    let spots: Vec<(usize, usize)> = if moments.is_empty() {
         vec![]
     } else {
-        moments(film).into_iter().map(|t| ((t * fps as f64).round() as usize).min(total - 1)).map(|f| (f / fps, f % fps)).collect()
+        moments.iter().map(|t| ((t * fps as f64).round() as usize).min(total - 1)).map(|f| (f / fps, f % fps)).collect()
     };
     let source = |i: usize, k: usize| (first.get(plan[i].1.as_path()).copied().unwrap_or(i), start(i, k));
     let wanted: HashSet<(usize, usize)> = spots.iter().map(|&(i, k)| source(i, k)).collect();
@@ -915,7 +935,7 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
         return Err(e);
     }
     if set.part.is_some() || set.only.is_some() {
-        return Ok(Done { pieces: pieces.len(), made: made.into_inner(), frames: total, drawn: drawn.into_inner(), chip: solid.then_some(chip), times: times(), tested: String::new(), bad: Default::default(), looks: vec![] });
+        return Ok(Done { pieces: pieces.len(), made: made.into_inner(), frames: total, drawn: drawn.into_inner(), chip: solid.then_some(chip), times: times(), tested: String::new(), bad: Default::default(), looks: vec![], moments, mids });
     }
     crate::beat::now(format!("putting {title} together"));
     CANVAS.take();
@@ -924,7 +944,7 @@ fn again(film: &Film, out: &Path, cache: &Path, set: &Set, left: usize) -> Resul
     crate::reuse::shrink(0);
     let caught = caught.into_inner().unwrap_or_default();
     let looks = spots.iter().map(|&(i, k)| ((i * fps + k) as f64 / fps as f64, caught.get(&source(i, k)).map_or_else(|| Look::Kept(plan[i].1.clone(), k), |x| Look::Drawn(x.clone())))).collect();
-    let mut done = Done { pieces: pieces.len(), made: made.into_inner(), frames: total, drawn: drawn.into_inner(), chip: solid.then_some(chip), times: times(), tested: String::new(), bad: Default::default(), looks };
+    let mut done = Done { pieces: pieces.len(), made: made.into_inner(), frames: total, drawn: drawn.into_inner(), chip: solid.then_some(chip), times: times(), tested: String::new(), bad: Default::default(), looks, moments, mids };
     let ending = if gif { "gif".into() } else { out.extension().map_or("mp4".into(), |e| e.to_string_lossy().to_string()) };
     let fresh = out.with_file_name(format!(".{}-{}.{ending}", out.file_stem().map_or("film".into(), |s| s.to_string_lossy().to_string()), std::process::id()));
     let mp4 = gif.then(|| cache.join(format!("gif-{}.mp4", std::process::id())));

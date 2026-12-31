@@ -251,8 +251,13 @@ fn apart<T>(make: impl FnOnce() -> T) -> T {
 #[cfg(not(target_arch = "wasm32"))]
 fn apart<T: Send>(make: impl FnOnce() -> T + Send) -> T {
     let many = rayon::current_num_threads();
+    let rough = crate::clip::rough();
+    let ready = move |_: usize| {
+        crate::world::chip::pass();
+        crate::clip::sketches(rough);
+    };
     let work = move || {
-        let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).stack_size(8 * MB).start_handler(|_| crate::world::chip::pass()).exit_handler(|_| settle()).build();
+        let pool = |n: usize| rayon::ThreadPoolBuilder::new().num_threads(n).stack_size(8 * MB).start_handler(ready).exit_handler(|_| settle()).build();
         let hands = pool(many).or_else(|_| pool(1)).expect("the system gives no more threads");
         hands.install(|| {
             let before = HERE.get();
@@ -333,9 +338,10 @@ pub fn holds(key: u64) -> bool {
 }
 
 fn trim(s: &mut Store, but: Option<u64>) {
-    let mut sum: usize = s.held.iter().map(|h| h.1).sum();
+    let huge = s.held.iter().rev().find(|h| s.most > 0 && h.1 > s.most).map(|h| h.0);
+    let mut sum: usize = s.held.iter().filter(|h| Some(h.0) != huge).map(|h| h.1).sum();
     while sum > s.most {
-        let Some(i) = s.held.iter().position(|h| h.1 > 0 && Some(h.0) != but) else { break };
+        let Some(i) = s.held.iter().position(|h| h.1 > 0 && Some(h.0) != but && Some(h.0) != huge) else { break };
         sum -= s.held.remove(i).1;
     }
 }
@@ -505,6 +511,20 @@ mod tests {
         assert_eq!(fence("9223372036854771712", "5", ""), None);
         assert_eq!(vm("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:   10.\nPages active: 7.\nPages inactive:  20.\nPages speculative: 5.\n"), Some(35 * 16384));
         assert!(free().is_some_and(|m| m > MB));
+    }
+
+    #[test]
+    fn a_thing_larger_than_the_store_stays_until_another_one_comes() {
+        let store = |held: &[(u64, usize)], most: usize| Store { held: held.iter().map(|(k, n)| (*k, *n, Slot::default())).collect(), most };
+        let left = |mut s: Store, but: Option<u64>| {
+            trim(&mut s, but);
+            s.held.iter().map(|h| h.0).collect::<Vec<_>>()
+        };
+        assert_eq!(left(store(&[(1, 90), (2, 5), (3, 5)], 25), Some(3)), [1, 2, 3]);
+        assert_eq!(left(store(&[(1, 90), (2, 15), (3, 15)], 25), Some(3)), [1, 3]);
+        assert_eq!(left(store(&[(1, 90), (2, 5), (3, 80)], 25), Some(3)), [2, 3]);
+        assert_eq!(left(store(&[(1, 90), (2, 5)], 25), None), [1, 2]);
+        assert!(left(store(&[(1, 90), (2, 5)], 0), None).is_empty());
     }
 
     #[test]

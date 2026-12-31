@@ -1,5 +1,6 @@
 use crate::{draw::{self, Canvas, Shot}, film::{self, Enter, Film, Kind, Problem}, render};
 use image::{RgbaImage, imageops};
+use rayon::prelude::*;
 use std::{collections::BTreeMap, path::Path, sync::atomic::Ordering};
 use vello_cpu::kurbo::{Point, Rect, Vec2};
 
@@ -507,6 +508,13 @@ fn picture(film: &Film, canvas: &mut Canvas, t: f64) -> Result<RgbaImage, String
     RgbaImage::from_raw(film.w as u32, film.h as u32, render::over_grey(canvas.average(film, t.clamp(0.0, film.dur - 0.001), 1, 0.0))).ok_or("the picture could not be made".into())
 }
 
+fn pictures(film: &Film, list: &[Moment]) -> Result<std::collections::VecDeque<(Vec<u8>, RgbaImage)>, String> {
+    list.par_iter().map_init(|| Canvas::new(film), |canvas, m| {
+        let bare = render::over_grey(canvas.draw(&shot(film, m.t).unlettered(film), false).to_vec());
+        Ok((bare, picture(film, canvas, m.t)?))
+    }).collect()
+}
+
 fn apart(a: (&std::path::Path, u64, usize, f64), b: (&std::path::Path, u64, usize, f64)) -> f64 {
     let small = |p: (&std::path::Path, u64, usize, f64)| -> Vec<f64> {
         let m = crate::clip::frame(p.0, p.1, p.2);
@@ -651,7 +659,6 @@ pub fn facts(film: &Film, most: usize, own: &[f64], buttons: usize) -> Result<Se
     let list = if own.is_empty() { story(film, &all, &leaps, most) } else { own.iter().map(|t| Moment { t: *t, why: "asked for".into() }).collect() };
     let (w, h) = (film.w as f64, film.h as f64);
     let (side, step) = (w.min(h), 1.0 / film.fps as f64);
-    let mut canvas = Canvas::new(film);
     let mut out = format!("{} moments of {:.1} s, {}×{}. x y and size in px; % is the share of the frame; contrast is typical / at its weakest tenth; since: against the moment before.\n", list.len(), film.dur, film.w, film.h) + &crate::seam::line(film).map_or(String::new(), |l| l + "\n") + &footage(film, &all) + &beats(film, &all) + &captions(film) + &crate::zones::facts(film, buttons);
     let mut seen = Seen { times: vec![], text: String::new(), notes: vec![], whys: vec![], shots: vec![] };
     let mut fixes: BTreeMap<(String, u8), (f64, f64, f64, usize, String)> = BTreeMap::new();
@@ -665,13 +672,16 @@ pub fn facts(film: &Film, most: usize, own: &[f64], buttons: usize) -> Result<Se
     let mut before: Vec<Thing> = vec![];
     let mut last: BTreeMap<Key, Vec<String>> = BTreeMap::new();
     let mut left_out = false;
-    for m in &list {
+    let mut ready = std::collections::VecDeque::new();
+    for (k, m) in list.iter().enumerate() {
+        if ready.is_empty() {
+            ready = pictures(film, &list[k..(k + 12).min(list.len())])?;
+        }
+        let Some((bare, full)) = ready.pop_front() else { break };
         let now = shot(film, m.t);
         let mixing = film.scenes.get(scene(film, m.t)).is_some_and(|s| m.t < s.start + s.over);
         let mut fix = |who: &str, kind: u8, t: f64, bad: f64, text: String| if mixing { left_out = true } else { fix(who, kind, t, bad, text) };
         let things = sorted(film, &now, m.t);
-        let bare = render::over_grey(canvas.draw(&now.unlettered(film), false).to_vec());
-        let full = picture(film, &mut canvas, m.t)?;
         let size = (film.w as usize, film.h as usize);
         let (t0, t1) = ((m.t - step).max(0.0), (m.t + step).min(film.end() - 0.001));
         let (a, b) = if scene(film, t0) == scene(film, m.t) { (at(film, t0), at(film, t1)) } else { (things.clone(), at(film, t1)) };
@@ -905,9 +915,10 @@ pub fn sheet(film: &Film, seen: &Seen, big: bool, small: bool) -> Result<RgbaIma
     let rows = (seen.shots.len() as u32).div_ceil(columns);
     let mut page = RgbaImage::from_pixel(width, rows * (high + tall) + 8, image::Rgba([44, 46, 50, 255]));
     let mut body = String::new();
-    for (i, (full, note)) in seen.shots.iter().zip(&seen.notes).enumerate() {
+    let small: Vec<RgbaImage> = seen.shots.par_iter().map(|full| imageops::resize(full, wide, high, imageops::FilterType::Triangle)).collect();
+    for (i, (small, note)) in small.iter().zip(&seen.notes).enumerate() {
         let (x, y) = (8 + (i as u32 % columns) * (wide + 8), 8 + (i as u32 / columns) * (high + tall));
-        imageops::replace(&mut page, &imageops::resize(full, wide, high, imageops::FilterType::Triangle), x as i64, y as i64);
+        imageops::replace(&mut page, small, x as i64, y as i64);
         body += &label(x as f64, (y + high + 3) as f64, wide as f64, size, "", &fitting(note, wide as f64, size, lines));
     }
     overlay(&mut page, &body)?;

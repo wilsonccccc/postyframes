@@ -7,6 +7,7 @@ use vello_cpu::kurbo::{BezPath, PathEl, Point, flatten};
 
 const SEEN: f64 = 0.02;
 
+#[derive(Clone)]
 pub struct Mid {
     pub t: f64,
     pub why: String,

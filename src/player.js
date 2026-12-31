@@ -459,6 +459,7 @@ export class Engine {
     } catch (e) {
       this.why = e.message;
       this.gpu = null;
+      gpu.clear();
       x.pf_chip(0, 0);
       if (gpu.lost) given = null;
     }

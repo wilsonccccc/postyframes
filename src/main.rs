@@ -196,6 +196,7 @@ static HEAP: room::Counted = room::Counted;
 static SET: std::sync::OnceLock<(Vec<(String, String)>, usize)> = std::sync::OnceLock::new();
 
 use film::{Film, Kind, Problem};
+use rayon::prelude::*;
 use serde_json::json;
 use std::{fmt::Write as _, path::{Path, PathBuf}, process::ExitCode, time::Instant};
 
@@ -912,13 +913,13 @@ fn busy(full: &image::RgbaImage) -> Vec<f64> {
     vec![all as f64 / 144.0, busy[0] as f64, busy[1] as f64, busy[2] as f64]
 }
 
-fn tiles(film: &Film, (columns, (wide, high)): (usize, (u32, u32)), all: &[image::RgbaImage], times: &[f64]) -> image::RgbaImage {
+fn tiles(film: &Film, (columns, (wide, high)): (usize, (u32, u32)), all: &[image::RgbaImage], times: &[f64], mids: &[midway::Mid]) -> image::RgbaImage {
     let rows = all.len().div_ceil(columns) as u32;
     let mut page = image::RgbaImage::from_pixel(columns as u32 * (wide + 8) + 8, rows * (high + 8) + 8, image::Rgba([128, 128, 128, 255]));
     for (i, small) in all.iter().enumerate() {
         image::imageops::replace(&mut page, small, (8 + (i % columns) as u32 * (wide + 8)) as i64, (8 + (i / columns) as u32 * (high + 8)) as i64);
     }
-    let marks: String = times.iter().enumerate().filter(|(_, t)| midway::all(film, render::MIDS).iter().any(|m| (m.t - **t).abs() < 0.6 / film.fps as f64)).map(|(i, t)| {
+    let marks: String = times.iter().enumerate().filter(|(_, t)| mids.iter().any(|m| (m.t - **t).abs() < 0.6 / film.fps as f64)).map(|(i, t)| {
         see::label((8 + (i % columns) as u32 * (wide + 8) + 4) as f64, (8 + (i / columns) as u32 * (high + 8) + high.saturating_sub(22)) as f64, 140.0, 13.0, "", &format!("{t:.1} s, in a change")).replace("width: 140px", "width: auto; padding: 2px 6px; background: #000000")
     }).collect();
     if !marks.is_empty() {
@@ -929,19 +930,20 @@ fn tiles(film: &Film, (columns, (wide, high)): (usize, (u32, u32)), all: &[image
 
 fn page(film: &Film, times: &[f64]) -> Result<(image::RgbaImage, f64), String> {
     let (wide, high) = render::tile(film, times.len());
-    let mut canvas = draw::Canvas::new(film);
-    let (mut fill, mut all) = (0.0, vec![]);
-    for t in times {
-        let px = render::over_grey(canvas.average(film, t.min(film.dur - 0.01), 1, 0.0));
-        alive::keep(found::mark(film, t.min(film.dur - 0.01)), &px, film);
+    let small: Vec<(image::RgbaImage, f64)> = times.par_iter().map_init(|| draw::Canvas::new(film), |canvas, t| {
+        let t = t.min(film.dur - 0.01);
+        let px = render::over_grey(canvas.average(film, t, 1, 0.0));
+        let key = found::mark(film, t);
+        alive::keep(key, &px, film);
         let full = image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).ok_or("the picture could not be made")?;
         let cells = busy(&full);
-        let part = if check::pictured(film, &draw::shot(film, t.min(film.dur - 0.01)).facts) { 1.0 } else { cells[0] };
-        memo::put(found::mark(film, t.min(film.dur - 0.01)), &cells);
-        fill += part / times.len().max(1) as f64;
-        all.push(image::imageops::resize(&full, wide, high, image::imageops::FilterType::Triangle));
-    }
-    Ok((tiles(film, (render::columns(film, times.len()), (wide, high)), &all, times), fill))
+        let part = if check::pictured(film, &draw::shot(film, t).facts) { 1.0 } else { cells[0] };
+        memo::put(key, &cells);
+        Ok((image::imageops::resize(&full, wide, high, image::imageops::FilterType::Triangle), part))
+    }).collect::<Result<_, String>>()?;
+    let fill = small.iter().fold(0.0, |sum, s| sum + s.1 / times.len().max(1) as f64);
+    let all: Vec<image::RgbaImage> = small.into_iter().map(|s| s.0).collect();
+    Ok((tiles(film, (render::columns(film, times.len()), (wide, high)), &all, times, &midway::all(film, render::MIDS)), fill))
 }
 
 fn numbered(list: &[Problem]) {
@@ -958,7 +960,7 @@ fn check_one(file: &str, json: bool, size: Option<(u32, u32)>, number: bool, qui
     let Some(film) = open(file, json, size)? else { return Ok(None) };
     beat::now(format!("checking every frame of {file}"));
     let _small = clip::Small::on();
-    memo::open(&Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes"), false);
+    memo::open(&Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes"), true);
     let src = film::source(Path::new(file), size).ok();
     let wishes = past::text(Path::new(file)).map(|t| past::whole(Path::new(file), &t)).unwrap_or_default();
     let all = found::find(&film, file, src.as_deref(), &wishes, true, None);
@@ -1035,11 +1037,20 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
     let home = Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes");
     render::measure(film);
     beat::now(format!("checking {file}"));
-    let errors = {
+    let faults = || {
         let _small = clip::Small::on();
-        check::check(film).into_iter().filter(|p| p.error).count()
+        check::errors(film)
     };
-    let d = render::render(film, Path::new(out), &home, &render::Set { blur: a.blur, draft: a.draft, small: a.small, light: a.light, part: a.part, only: None, plain: false })?;
+    let draw = || render::render(film, Path::new(out), &home, &render::Set { blur: a.blur, draft: a.draft, small: a.small, light: a.light, part: a.part, only: None, plain: false });
+    let (errors, d) = match render::hands_beside(film, a.light) {
+        Some(hands) => std::thread::scope(|s| {
+            let errors = s.spawn(move || hands.install(faults));
+            let d = draw();
+            (errors.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), d)
+        }),
+        None => (faults(), draw()),
+    };
+    let d = d?;
     let why = world::chip::why();
     let way = match d.chip {
         Some(true) => ", 3D by the graphics chip".to_string(),
@@ -1078,9 +1089,9 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
     if errors > 0 {
         println!("This film has {errors} error{}. Run: postyframes check {file}", if errors == 1 { "" } else { "s" });
     }
-    println!("The sheet shows {} s, left to right, then down. One moment larger: postyframes still {file} --at {:.1} -o a.png", render::moments(film).iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" "), (film.dur * 5.0).floor() / 10.0);
+    println!("The sheet shows {} s, left to right, then down. One moment larger: postyframes still {file} --at {:.1} -o a.png", d.moments.iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(" "), (film.dur * 5.0).floor() / 10.0);
     println!("{}", d.tested);
-    println!("Look at the whole film before you hand it over: {}", overview(film, out, &home, d.looks)?.display());
+    println!("Look at the whole film before you hand it over: {}", overview(film, out, &home, d.looks, &d.mids)?.display());
     Ok(())
 }
 
@@ -1106,12 +1117,12 @@ fn help_for(command: &str) -> Option<String> {
     Some(out.trim_end().to_string())
 }
 
-fn overview(film: &Film, out: &str, home: &Path, looks: Vec<(f64, render::Look)>) -> Result<PathBuf, String> {
+fn overview(film: &Film, out: &str, home: &Path, looks: Vec<(f64, render::Look)>, mids: &[midway::Mid]) -> Result<PathBuf, String> {
     beat::count(format!("making the overview picture of {out} from finished frames"), 0, looks.len());
     let sheet = home.join(format!("{}-sheet.png", Path::new(out).file_stem().map_or("film".into(), |s| s.to_string_lossy())));
     let layout = render::sheet(film);
     let times: Vec<f64> = looks.iter().map(|l| l.0).collect();
-    let whole = tiles(film, layout, &render::stills(film, looks, layout.1)?, &times);
+    let whole = tiles(film, layout, &render::stills(film, looks, layout.1)?, &times, mids);
     std::fs::create_dir_all(home).map_err(|e| format!("can't make {}: {e}", home.display()))?;
     film::free(&sheet)?;
     tidy::overview(image::DynamicImage::ImageRgba8(whole).to_rgb8(), &sheet).map_err(|e| format!("can't write {}: {e}", sheet.display()))?;
@@ -2451,30 +2462,28 @@ fn run() -> Result<bool, String> {
                 past::looked(&film, Path::new(a.files.first().map_or("", String::as_str)), &a.at, false);
                 return Ok(true);
             }
-            let mut canvas = draw::Canvas::new(&film);
-            for t in &times {
+            let told: Vec<String> = times.par_iter().map_init(|| draw::Canvas::new(&film), |canvas, t| {
                 let px = canvas.average(&film, *t, 1, 0.0);
                 let file = if times.len() == 1 { name.clone() } else { format!("{}-{t}.png", name.trim_end_matches(".png")) };
                 if film.clear {
                     film::free(&file)?;
                     image::save_buffer(&file, &render::straight(px), film.w as u32, film.h as u32, image::ExtendedColorType::Rgba8).map_err(|e| format!("can't write {file}: {e}"))?;
-                    println!("{file}  {t:.2}s  {:.0} ms, see-through", ms());
-                    continue;
+                    return Ok(format!("{file}  {t:.2}s  {:.0} ms, see-through", ms()));
                 }
                 let rgb: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
                 let long = film.w.max(film.h) as f64;
                 if a.big || long <= 960.0 {
                     film::free(&file)?;
                     image::save_buffer(&file, &rgb, film.w as u32, film.h as u32, image::ExtendedColorType::Rgb8).map_err(|e| format!("can't write {file}: {e}"))?;
-                    println!("{file}  {t:.2}s  {:.0} ms", ms());
-                    continue;
+                    return Ok(format!("{file}  {t:.2}s  {:.0} ms", ms()));
                 }
                 let (w, h) = ((film.w as f64 * 960.0 / long).round() as u32, (film.h as f64 * 960.0 / long).round() as u32);
                 let full = image::RgbImage::from_raw(film.w as u32, film.h as u32, rgb).ok_or("the picture has the wrong size")?;
                 film::free(&file)?;
                 image::imageops::resize(&full, w, h, image::imageops::FilterType::CatmullRom).save(&file).map_err(|e| format!("can't write {file}: {e}"))?;
-                println!("{file}  {t:.2}s  {:.0} ms  {w}×{h}, --big for all {}×{} pixels", ms(), film.w, film.h);
-            }
+                Ok(format!("{file}  {t:.2}s  {:.0} ms  {w}×{h}, --big for all {}×{} pixels", ms(), film.w, film.h))
+            }).collect::<Result<_, String>>()?;
+            told.iter().for_each(|l| println!("{l}"));
             past::looked(&film, Path::new(a.files.first().map_or("", String::as_str)), &times, false);
             Ok(true)
         }

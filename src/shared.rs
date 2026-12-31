@@ -25,8 +25,8 @@ pub fn open() -> bool {
 
 static SHARE: AtomicUsize = AtomicUsize::new(SLOTS);
 
-pub fn size(px: usize, aa: usize) -> (usize, usize) {
-    ((px * aa * aa).min(MOST / PARTS + MOST / 8) * 72 + FULL * 8, px * 26 + (128 << 20))
+pub fn size(px: usize, aa: usize, cuts: usize) -> (usize, usize) {
+    ((px * aa * aa).min(MOST / cuts + MOST / 8) * 72 + FULL * 8, px * 26 + (128 << 20))
 }
 
 pub fn share(slots: usize) {
@@ -149,7 +149,16 @@ pub fn ready() -> bool {
             *b = Some(Instant::now());
         }
         std::thread::spawn(move || {
-            let _ = to.send(std::panic::catch_unwind(Chip::new).unwrap_or_else(|_| Err(No::from("its driver broke off".to_string()))));
+            let first = std::panic::catch_unwind(Chip::new);
+            let made = first.or_else(|_| {
+                std::thread::sleep(Duration::from_millis(400));
+                std::panic::catch_unwind(Chip::new)
+            });
+            let _ = to.send(made.unwrap_or_else(|why| {
+                let said = why.downcast_ref::<String>().map(String::as_str).or(why.downcast_ref::<&str>().copied()).unwrap_or_default();
+                let first: String = said.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim().chars().take(200).collect();
+                Err(No::from(if first.is_empty() { "its driver broke off".to_string() } else { format!("its driver broke off: {first}") }))
+            }));
         });
         let most = patience(START);
         let begun = Instant::now();
@@ -400,6 +409,10 @@ impl Chip {
         let (adapter, others) = tried()?;
         if !in_trial() && std::env::var("PF_DRAW").is_ok_and(|v| v == "chip-hangs-late") {
             std::thread::sleep(patience(START) * 100);
+        }
+        static BROKE: AtomicBool = AtomicBool::new(false);
+        if !in_trial() && std::env::var("PF_DRAW").is_ok_and(|v| v == "chip-breaks-loud" || v == "chip-breaks-once" && !BROKE.swap(true, Ordering::SeqCst)) {
+            panic!("no room for {} pictures", 3);
         }
         if in_trial() {
             println!("driver: {}", mark(&adapter.get_info()));
@@ -675,7 +688,7 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         gave_up("the film is wider than the chip can draw".into());
         return None;
     }
-    let Strips { span, tall, each: strip_of } = strips(job, edge, most);
+    let Strips { span, tall, each: strip_of } = strips(job, edge, most, super::cuts());
     let size = (bw, tall * ss);
     let p = parts(world, job);
     let glass = job.glass.as_ref().filter(|_| p.panes > 0);
