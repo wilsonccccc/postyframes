@@ -125,6 +125,22 @@ fn a_film_that_shows_off_its_changes_is_told_so() {
 }
 
 #[test]
+fn lightning_that_strikes_too_often_is_told_and_one_strike_is_fine() {
+    let d = temp("strikes");
+    let f = d.join("f.html");
+    let check = |many: usize| {
+        let keys: String = (0..many).map(|i| format!("{:.2}% {{ filter: lightning(0) }} {:.2}% {{ filter: lightning(1) }} {:.2}% {{ filter: lightning(0) }}", i as f64 * 100.0 / many as f64, (i as f64 + 0.3) * 100.0 / many as f64, (i as f64 + 0.7) * 100.0 / many as f64)).collect();
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\" fps=\"30\"><style>@keyframes storm {{ {keys} }}</style><scene duration=\"2s\"><div style=\"position:absolute; inset:0px; background:#4a5068; animation: storm 2s linear both\"></div></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let text = check(10);
+    assert!(text.contains("flicker"), "{text}");
+    let text = check(1);
+    assert!(!text.contains("flicker"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_scene_opens_through_a_shape_of_a_drawing_and_the_old_picture_on_top_covers_no_words() {
     let d = temp("through");
     let f = d.join("f.html");
@@ -19860,7 +19876,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 53, "{names:?}");
+    assert_eq!(names.len(), 59, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
