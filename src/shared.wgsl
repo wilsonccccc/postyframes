@@ -3,7 +3,7 @@ alias P2 = array<f32, 2>;
 
 struct Tri { scr: array<P3, 3>, p: array<P3, 3>, n: array<P3, 3>, rest: array<P3, 3>, uv: array<P2, 3>, area: f32, who: u32, mat_id: u32 }
 struct Thing { flags: u32, shine: f32, fade: f32, loud: f32, tint: P3, keep: u32, skin: u32, along: u32, grain: f32, snow: f32, top: f32, amp: f32, wave: f32, speed: f32, deep: f32, shore: u32, wet: f32, air: f32 }
-struct Mat { color: vec3f, metal: f32, rough: f32, alpha: f32, cut: f32, flags: u32, tex: u32, holes: u32, w: u32, h: u32, ink: u32 }
+struct Mat { color: vec3f, metal: f32, rough: f32, alpha: f32, cut: f32, flags: u32, tex: u32, holes: u32, w: u32, h: u32, ink: u32, feel: u32, bump: u32 }
 struct Air { sun: vec3f, has: u32, sky: vec3f, x1: f32, sunlight: vec3f, x2: f32, ground: vec3f, x3: f32, back: vec3f, x4: f32, zenith: vec3f, x5: f32, horizon: vec3f, x6: f32 }
 struct Lamp { p: P3, reach: f32, c: P3, flags: u32, aim: P3, out: f32, full: f32, beam: f32, right: P3, up: P3, dir: P3, k: f32, size: u32, at: u32 }
 struct Scene {
@@ -59,19 +59,19 @@ fn quad(i: u32) -> vec4f { return bitcast<vec4f>(quads[i]); }
 fn has(v: u32, bit: u32) -> bool { return (v & bit) != 0u; }
 fn v3(a: P3) -> vec3f { return vec3f(a[0], a[1], a[2]); }
 fn v2(a: P2) -> vec2f { return vec2f(a[0], a[1]); }
-fn mat_from(a: vec4u, b: vec4u, c: vec4u, ink: u32) -> Mat {
+fn mat_from(a: vec4u, b: vec4u, c: vec4u, d: vec3u) -> Mat {
     let x = bitcast<vec4f>(a);
     let y = bitcast<vec3f>(b.xyz);
-    return Mat(x.xyz, x.w, y.x, y.y, y.z, b.w, c.x, c.y, c.z, c.w, ink);
+    return Mat(x.xyz, x.w, y.x, y.y, y.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z);
 }
 fn fixed4(o: u32) -> vec4u { return vec4u(fixed[o], fixed[o + 1u], fixed[o + 2u], fixed[o + 3u]); }
 fn mat_of(i: u32) -> Mat {
     if ((i & 0x800000u) != 0u) {
         let o = s.live_at + (i & 0x7FFFFFu) * 4u;
-        return mat_from(quads[o], quads[o + 1u], quads[o + 2u], quads[o + 3u].x);
+        return mat_from(quads[o], quads[o + 1u], quads[o + 2u], quads[o + 3u].xyz);
     }
     let o = s.mats_at + i * 16u;
-    return mat_from(fixed4(o), fixed4(o + 4u), fixed4(o + 8u), fixed[o + 12u]);
+    return mat_from(fixed4(o), fixed4(o + 4u), fixed4(o + 8u), vec3u(fixed[o + 12u], fixed[o + 13u], fixed[o + 14u]));
 }
 fn mat_flags(id: u32) -> u32 {
     let i = tris[id].mat_id & 0xFFFFFFu;
@@ -1170,9 +1170,30 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         if (has(m.flags, SCREEN) && m.metal > 0.0) { glare = studio(n * (2.0 * dot(n, view)) - view, 0.97) * (m.metal * (0.3 + 0.7 * (0.05 + 0.95 * pow(1.0 - facing, 4.0)))); }
         return aired(bits, wp, col, glare, facing);
     }
-    var shine = (1.0 - m.rough) * 0.9;
+    var felt = vec3f(m.rough, m.metal, 1.0);
+    if ((m.feel | m.bump) != 0u) {
+        let a = v2(tris[id].uv[1]) - v2(tris[id].uv[0]);
+        let b = v2(tris[id].uv[2]) - v2(tris[id].uv[0]);
+        let area = cross(e1, e2);
+        let det = a.x * b.y - a.y * b.x;
+        let many = abs(det) / max(sqrt(dot(area, area)), 1e-12);
+        let px = 0.75 * 2.0 * max(dot(wp - eye, s.fwd), 0.05) / (s.f * f32(s.h)) / sqrt(max(abs(dot(smooth_n, view)), 0.12));
+        if (m.feel != 0u) {
+            let x = mat_of(m.feel);
+            felt = tex_seen(x, uv, px * sqrt(many * f32(x.w * x.h)));
+        }
+        if (m.bump != 0u && abs(det) >= 1e-12) {
+            let x = mat_of(m.bump);
+            let c = tex_seen(x, uv, px * sqrt(many * f32(x.w * x.h)));
+            let turn = select(1.0, -1.0, det < 0.0);
+            let way = (e1 * b.y - e2 * a.y) * turn;
+            let up = (e1 * b.x - e2 * a.x) * turn;
+            n = unit(unit(way - n * dot(way, n)) * c.x + unit(up - n * dot(up, n)) * c.y + n * max(c.z, 0.05));
+        }
+    }
+    var shine = (1.0 - felt.x) * 0.9;
     if (has(bits, SHINE)) { shine = things[who].shine; }
-    let metal = m.metal;
+    let metal = felt.y;
     shine = max(shine, wet * 0.54);
     var seen = vec4f(0.0);
     if (pooled) {
@@ -1186,7 +1207,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     }
     var around_here = vec4f(0.0, 0.0, 0.0, 1.0);
     if (!mist) { around_here = around(wp, smooth_n); }
-    let open = around_here.w;
+    let open = around_here.w * felt.z;
     var lit = 1.0;
     if (has(s.flags, SHADE) && !mist) {
         lit = sunny(wp, select(smooth_n, -smooth_n, has(bits, THIN) && dot(smooth_n, s.airs[air].sun) < 0.0));

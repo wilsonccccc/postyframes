@@ -132,6 +132,23 @@ impl Tex {
         Some(made)
     }
 
+    pub fn feel(w: u32, h: u32, px: Vec<[u8; 3]>, rough: f32, metal: f32) -> Tex {
+        Tex::facts(w, h, px, [rough, metal, 1.0].map(|k| std::array::from_fn(|v| (v as f32 / 255.0 * k).clamp(0.0, 1.0))))
+    }
+
+    pub fn bump(w: u32, h: u32, px: Vec<[u8; 3]>, much: f32) -> Tex {
+        let side = |k: f32| std::array::from_fn(|v| ((v as f32 - 127.5) / 127.5 * k).clamp(-4.0, 4.0));
+        Tex::facts(w, h, px, [side(much), side(much), side(1.0)])
+    }
+
+    fn facts(w: u32, h: u32, mut px: Vec<[u8; 3]>, tone: [[f32; 256]; 3]) -> Tex {
+        if px.len() == w as usize * h as usize && w.min(h) > 64 {
+            let more = smaller(w, h, |i| px[i].map(|v| v as f32));
+            px.extend(more.into_iter().map(|c| c.map(|v| (v + 0.5) as u8)));
+        }
+        Tex { w, h, px: Ink::Small(std::sync::Arc::new(px), Box::new(tone)), a: None }
+    }
+
     fn level(&self, uv: [f32; 2], level: usize) -> V3 {
         let (mut from, mut x, mut y) = (0usize, self.w as usize, self.h as usize);
         for _ in 0..level {
@@ -208,6 +225,8 @@ pub struct Mat {
     pub blend: bool,
     pub glow: bool,
     pub screen: Option<f32>,
+    pub feel: Option<std::sync::Arc<Tex>>,
+    pub bump: Option<std::sync::Arc<Tex>>,
 }
 
 impl Mat {
@@ -488,6 +507,20 @@ fn stitch(q: V3, n: V3) -> f32 {
 
 const INSIDE: V3 = [0.45, 0.2, 0.13];
 
+fn bumped(l: &Lit, n: V3, b: V3) -> V3 {
+    let (e1, e2) = (sub(l.p[1], l.p[0]), sub(l.p[2], l.p[0]));
+    let (a, c) = ([0, 1].map(|c| l.uv[1][c] - l.uv[0][c]), [0, 1].map(|k| l.uv[2][k] - l.uv[0][k]));
+    let det = a[0] * c[1] - a[1] * c[0];
+    if det.abs() < 1e-12 {
+        return n;
+    }
+    let side = if det < 0.0 { -1.0 } else { 1.0 };
+    let flat = |v: V3| norm(sub(v, mul(n, dot(v, n))));
+    let along = flat(mul(sub(mul(e1, c[1]), mul(e2, a[1])), side));
+    let up = flat(mul(sub(mul(e1, c[0]), mul(e2, a[0])), side));
+    norm(add(add(mul(along, b[0]), mul(up, b[1])), mul(n, b[2].max(0.05))))
+}
+
 fn sheen(skin: Skin, filmed: bool) -> Option<V3> {
     match skin {
         Skin::Velvet if filmed => Some([0.36, 3.1, 0.1]),
@@ -720,7 +753,7 @@ impl Surface {
 
 impl Mat {
     pub fn plain(color: V3) -> Mat {
-        Mat { color, texture: None, metal: 0.0, rough: 0.6, alpha: 1.0, cut: None, blend: false, glow: false, screen: None }
+        Mat { color, texture: None, metal: 0.0, rough: 0.6, alpha: 1.0, cut: None, blend: false, glow: false, screen: None, feel: None, bump: None }
     }
 }
 
@@ -2008,6 +2041,7 @@ struct Thing {
     scale: Vec<Num>,
     shine: Option<f32>,
     pourable: bool,
+    dent: bool,
     liquid: bool,
     flat: bool,
     ground: bool,
@@ -2166,6 +2200,7 @@ pub struct World {
     window: Option<window::Window>,
     morphs: Vec<morph::Morph>,
     coats: Vec<morph::Coat>,
+    presses: Vec<press::Press>,
     heirs: Vec<(usize, usize)>,
     rides: Vec<std::sync::Arc<Ride>>,
     written: usize,
@@ -2174,6 +2209,7 @@ pub struct World {
 }
 
 pub mod keep;
+mod press;
 pub mod carry;
 pub mod rest;
 pub mod clash;
@@ -3545,6 +3581,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     let mut aims = vec![];
     let mut turns = vec![];
     let mut skins = vec![];
+    let mut presses = vec![];
     let mut steams = vec![];
     let mut props: Vec<Prop> = vec![];
     let mut joins: Vec<carry::Join> = vec![];
@@ -3580,6 +3617,10 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if matches!(c.value().name(), "morph" | "coat") {
             skins.push(c);
+            continue;
+        }
+        if c.value().name() == "press" {
+            presses.push(c);
             continue;
         }
         if c.value().name() == "steam" {
@@ -3803,7 +3844,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if let Some(v) = g("metal") {
             let k = v.parse::<f32>().map_err(|_| format!("{place} metal=\"{v}\" is a number from 0 to 1"))?.clamp(0.0, 1.0);
-            mesh.mats.iter_mut().for_each(|m| (m.metal, m.color) = (k, if filmed { forged(m.color, k) } else { m.color }));
+            mesh.mats.iter_mut().for_each(|m| (m.feel, m.metal, m.color) = (None, k, if filmed { forged(m.color, k) } else { m.color }));
             tint = if !filmed { tint } else { tint.map(|(a, b, at, keep)| (forged(a, k), forged(b, k), at, keep)) };
         }
         let num3 = |k: &str, d: &str, f: f32| nums(g(k).unwrap_or(d), 3, f).map_err(|m| format!("{place} {k}: {m}"));
@@ -3993,7 +4034,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let closed = tag == "mesh" && g("hair").is_none() && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
-        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
+        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
         shy.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).any(|x| x.value().attr("avoid").is_some()));
         pieces.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).find_map(|x| x.value().attr("data-piece")).map(str::to_string));
     }
@@ -4138,6 +4179,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         carry: Default::default(),
         morphs: vec![],
         coats: vec![],
+        presses: vec![],
         heirs: vec![],
         rides: trips,
         written: 0,
@@ -4150,6 +4192,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     if let Some(w) = window::asked(&|k| a(k).map(str::to_string))? {
         made.windowed(&w, long)?;
     }
+    made.pressed(&presses, long)?;
     made.dressed(&skins)?;
     made.steams(steams)?;
     made.plainly()?;
@@ -4605,6 +4648,10 @@ impl World {
         self.still = self.things.iter().zip(&self.shy).enumerate().map(|(k, (th, shy))| !shy && th.live.is_none() && self.stays(th) && !self.bound(k)).collect();
     }
 
+    fn felt(&self) -> bool {
+        self.filmed || self.faithful
+    }
+
     fn stays(&self, th: &Thing) -> bool {
         let one = |n: &Num| matches!(n, Num::Still(_));
         self.firm(th) && one(&th.fade) && th.tint.is_none() && th.show.is_none() && th.inside.iter().map(|g| &self.groups[*g]).all(|g| one(&g.fade) && g.show.is_none())
@@ -4620,7 +4667,7 @@ impl World {
             && th.bend.as_ref().is_none_or(|b| one(&b.1))
             && th.sea.as_ref().is_none_or(|s| s.amp <= 0.0)
             && th.sway.as_ref().is_none_or(|s| matches!(s.0, Num::Still(v) if v <= 0.0))
-            && (th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.rig.is_none() && th.emit.is_none())
+            && (!th.dent && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.rig.is_none() && th.emit.is_none())
             && th.inside.iter().map(|g| &self.groups[*g]).all(|g| still(&g.pos) && still(&g.turn) && still(&g.scale) && !g.float)
     }
 
@@ -4769,6 +4816,14 @@ impl World {
         if out.is_empty() {
             return out;
         }
+        out = self.placed_raw(t, out);
+        if !self.presses.is_empty() {
+            self.dented(t, &mut out);
+        }
+        out
+    }
+
+    fn placed_raw(&self, t: f64, mut out: Vec<Lit>) -> Vec<Lit> {
         let at = self.poses(t);
         out.iter_mut().for_each(|lit| self.carry(lit.who, &at, &mut lit.p, &mut lit.n));
         out
@@ -4792,7 +4847,7 @@ impl World {
     fn weight(&self) -> usize {
         let mut seen = std::collections::HashSet::new();
         self.things.iter().map(|th| {
-            let mut mesh = |m: &Mesh| m.pos.len() * 32 + m.tri.len() * 14 + m.mats.iter().filter_map(|m| m.texture.as_ref()).filter(|x| seen.insert(std::sync::Arc::as_ptr(x))).map(|x| x.px.weight() + x.a.as_ref().map_or(0, |a| a.len())).sum::<usize>();
+            let mut mesh = |m: &Mesh| m.pos.len() * 32 + m.tri.len() * 14 + m.mats.iter().flat_map(|m| [&m.texture, &m.feel, &m.bump]).flatten().filter(|x| seen.insert(std::sync::Arc::as_ptr(x))).map(|x| x.px.weight() + x.a.as_ref().map_or(0, |a| a.len())).sum::<usize>();
             mesh(&th.mesh) * (1 + th.rig.is_some() as usize) + if self.firm(th) { th.mesh.tri.len() * (std::mem::size_of::<Lit>() + 24) } else { 0 } + th.outer.as_ref().map_or(0, mesh) + th.fur.as_ref().map_or(0, |f| f.weight(&th.mesh)) + 1000
         }).sum()
     }
@@ -4808,6 +4863,12 @@ impl World {
             let turn: V3 = [0, 1, 2].map(|i| th.turn[i].at(t));
             let size: V3 = [0, 1, 2].map(|i| th.size.as_ref().map_or(1.0, |s| s[i].at(t)));
             let fresh = th.remake.as_ref().filter(|_| !rough).and_then(|(kind, n, round)| if kind == "pill" { Some(grain::pill(size.map(|v| v.max(1e-4)), *n)) } else { shape(kind, size.map(|v| v.max(1e-4)), *n, 0.3, *round, 360.0).ok() });
+            let fresh = fresh.map(|mut m| {
+                if th.dent {
+                    press::finer(&mut m, [1.0; 3]);
+                }
+                m
+            });
             let curled = th.bend.as_ref().map(|(size, bend)| leaf(*size, bend.at(t)));
             let sc: V3 = [0, 1, 2].map(|i| th.scale[i].at(t) * if fresh.is_some() { 1.0 } else { size[i] });
             let drawn: V3 = if th.surface.is_none() || fresh.is_some() || curled.is_some() { [1.0; 3] } else { size };
@@ -4935,6 +4996,15 @@ impl World {
                     n = m.tri.iter().map(|i| norm(cross(sub(p[i[1] as usize], p[i[0] as usize]), sub(p[i[2] as usize], p[i[0] as usize])))).collect();
                 }
                 self.carry(who, &at, &mut p, &mut n);
+                if th.dent {
+                    for f in self.fields(who, t) {
+                        let mut n = n.iter_mut().filter(|_| !th.flat);
+                        p.iter_mut().for_each(|p| f.push(p, n.next()));
+                    }
+                    if th.flat && !plain {
+                        n.iter_mut().zip(&m.tri).for_each(|(n, i)| *n = press::faced(i.map(|k| p[k as usize]), *n));
+                    }
+                }
                 list.push(Moved { who, p, n, flat: th.flat, rough, drawn, own: fresh.or(curled), seat: None });
                 continue;
             }
@@ -5455,8 +5525,13 @@ impl World {
                 n = norm(sub(n, mul([gx, 0.0, gz], 1.0 - 0.5 * k)));
                 foam = Some(k);
             }
-            let shine = th.shine.unwrap_or((1.0 - mat.rough) * 0.9).max(wet * 0.54);
-            let metal = mat.metal;
+            let px = 2.0 * dot(sub(wp, eye), fwd).max(near) / (f * h as f32) / dot(smooth_n, view).abs().max(0.12).sqrt();
+            let felt = mat.feel.as_ref().filter(|_| self.felt()).map(|x| x.seen(uv, x.wide(fl) * px));
+            if let Some(x) = mat.bump.as_ref().filter(|_| self.felt()) {
+                n = bumped(fl, n, x.seen(uv, x.wide(fl) * px));
+            }
+            let shine = th.shine.unwrap_or((1.0 - felt.map_or(mat.rough, |f| f[0])) * 0.9).max(wet * 0.54);
+            let metal = felt.map_or(mat.metal, |f| f[1]);
             let seen = pooled.map(|p| {
                 let d = sub(wp, eye);
                 let c = dot(d, fwd).max(near);
@@ -5486,6 +5561,7 @@ impl World {
                 _ => air.ground,
             };
             let turned_to = if th.unturned() { dot(n, fill).abs() } else { dot(n, fill).max(0.0) };
+            let open = open * felt.map_or(1.0, |f| f[2]);
             let lifted = 0.72 * turned_to * (1.0 - 0.75 * diff) * open * (1.0 - 0.5 * air.dim);
             let amb = [0, 1, 2].map(|c| (under[c] + (air.sky[c] - under[c]) * hemi) * (open + (1.0 - open) * near_tone[c] * 0.45) + air.sky[c] * lifted);
             let diff = diff * (0.55 + 0.45 * open);

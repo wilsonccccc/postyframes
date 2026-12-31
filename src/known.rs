@@ -39,6 +39,7 @@ const STEAM: [Row; 9] = [("on", Free), ("at", Free), ("from", Time), ("to", Time
 const SHOT: [Row; 14] = [("path", Free), ("drift", Number), ("on", Free), ("move", Free), ("by", Plain), ("over", Plain), ("at", Plain), ("time", Plain), ("angle", Live), ("height", Live), ("clear", Free), ("fill", Plain), ("push", Plain), ("still", Flag)];
 const MOOD: [Row; 3] = [("at", Plain), ("over", Plain), ("light", Free)];
 const MORPH: [Row; 4] = [("on", Free), ("to", Free), ("at", Plain), ("over", Plain)];
+const PRESS: [Row; 4] = [("on", Free), ("by", Free), ("soft", Plain), ("way", Free)];
 const COAT: [Row; 12] = [("on", Free), ("color", Colour), ("surface", Free), ("metal", Plain), ("shine", Plain), ("glow", Flag), ("at", Plain), ("over", Plain), ("way", Free), ("point", Free), ("edge", Colour), ("ragged", Plain)];
 const SKIN: [Row; 2] = [("width", Whole), ("height", Whole)];
 pub const THING: [&str; 42] = ["screen", "screen-start", "screen-skip", "screen-loop", "screen-volume", "screen-fit", "screen-glare", "name", "colors", "id", "join", "path", "lean", "ground", "at", "time", "ease", "loop", "pos", "turn", "scale", "opacity", "from", "to", "float", "falls", "lands", "push", "hang", "moves", "goal", "solid", "bounce", "mass", "grip", "made", "tips", "soft", "sound", "volume", "over-music", "avoid"];
@@ -154,6 +155,7 @@ fn rows(tag: &str) -> Vec<Row> {
         "shot" => SHOT.to_vec(),
         "morph" => MORPH.to_vec(),
         "coat" => COAT.to_vec(),
+        "press" => PRESS.to_vec(),
         "skin" => SKIN.to_vec(),
         "steam" => STEAM.to_vec(),
         "mesh" => [&MESH[..], &PLACED[..], &WAY[..], &looks(&["soft"])[..], &BODY[..]].concat(),
@@ -432,7 +434,7 @@ pub fn world(e: ElementRef) -> Vec<Said> {
 mod tests {
     use super::*;
 
-    const TAGS: [&str; 15] = ["world", "moves", "mood", "group", "thing", "light", "shot", "morph", "coat", "skin", "mesh", "model", "text", "flame", "particles"];
+    const TAGS: [&str; 16] = ["press", "world", "moves", "mood", "group", "thing", "light", "shot", "morph", "coat", "skin", "mesh", "model", "text", "flame", "particles"];
 
     #[test]
     fn no_word_is_told_to_need_one_its_tag_does_not_take() {

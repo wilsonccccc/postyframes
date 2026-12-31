@@ -61,7 +61,7 @@ impl Desk<'_> {
     pub fn takes(&self, sb: &Sub) -> bool {
         let th = &self.world.things[sb.who as usize];
         let mat = &th.mesh.mats[(sb.mat as usize).min(th.mesh.mats.len() - 1)];
-        self.level.is_some() && (th.live.is_none() || sb.mat > 0) && th.sea.is_none() && th.flame.is_none() && th.emit.is_none() && !mat.glow && !mat.blend && self.job.lamps.len() <= 4
+        self.level.is_some() && (th.live.is_none() || sb.mat > 0) && th.sea.is_none() && th.flame.is_none() && th.emit.is_none() && !mat.glow && !mat.blend && (!self.world.felt() || mat.feel.is_none() && mat.bump.is_none()) && self.job.lamps.len() <= 4
     }
 
     pub fn shade(&self, wants: &[Want], out: &mut Vec<V3>) {

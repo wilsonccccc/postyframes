@@ -157,3 +157,11 @@ pub fn lamps_of(job: &Job) -> (Vec<GLamp>, Vec<f32>) {
 pub fn bits(flags: &[bool]) -> u32 {
     flags.iter().enumerate().map(|(k, on)| (*on as u32) << k).sum()
 }
+
+pub fn kept(all: &mut Vec<std::sync::Arc<crate::world::Tex>>, x: &std::sync::Arc<crate::world::Tex>) -> u32 {
+    let at = all.iter().position(|k| std::sync::Arc::ptr_eq(k, x)).unwrap_or(all.len());
+    if at == all.len() {
+        all.push(x.clone());
+    }
+    at as u32
+}

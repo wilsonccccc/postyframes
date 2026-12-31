@@ -5,7 +5,7 @@ typedef packed_float3 P3;
 
 struct Tri { P3 scr[3]; P3 p[3]; P3 n[3]; P3 rest[3]; packed_float2 uv[3]; float area; uint who; uint mat; };
 struct Thing { uint flags; float shine; float fade; float loud; P3 tint; uint keep; uint skin; uint along; float grain; float snow; float top; float amp; float wave; float speed; float deep; uint shore; float wet; float air; };
-struct Mat { P3 color; float metal; float rough; float alpha; float cut; uint flags; uint tex; uint holes; uint w; uint h; uint ink; };
+struct Mat { P3 color; float metal; float rough; float alpha; float cut; uint flags; uint tex; uint holes; uint w; uint h; uint ink; uint feel; uint bump; };
 struct Air { P3 sun; P3 sky; P3 sunlight; P3 ground; P3 back; P3 zenith; P3 horizon; uint has; };
 struct Lamp { P3 p; float reach; P3 c; uint flags; P3 aim; float out; float full; float beam; P3 right; P3 up; P3 dir; float k; uint size; uint at; };
 struct Scene {
@@ -895,7 +895,25 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if ((mat.flags & SCREEN) && mat.metal > 0.0f) glare = studio(s, n * (2.0f * dot(n, view)) - view, 0.97f) * (mat.metal * (0.3f + 0.7f * (0.05f + 0.95f * pow(1.0f - facing, 4.0f))));
         return aired(s, th, wp, col, glare, facing);
     }
-    float shine = th.flags & SHINE ? th.shine : (1.0f - mat.rough) * 0.9f, metal = mat.metal;
+    float3 felt = float3(mat.rough, mat.metal, 1.0f);
+    if (mat.feel | mat.bump) {
+        float2 a = float2(fl.uv[1]) - float2(fl.uv[0]), b = float2(fl.uv[2]) - float2(fl.uv[0]);
+        float3 area = cross(e1, e2);
+        float det = a.x * b.y - a.y * b.x, many = abs(det) / max(sqrt(dot(area, area)), 1e-12f);
+        float px = 0.75f * 2.0f * max(dot(wp - eye, float3(s.fwd)), 0.05f) / (s.f * float(s.h)) / sqrt(max(abs(dot(smooth_n, view)), 0.12f));
+        if (mat.feel) {
+            const device Mat &x = kit.mats[mat.feel];
+            felt = tex_seen(kit, x, uv, px * sqrt(many * float(x.w * x.h)));
+        }
+        if (mat.bump && abs(det) >= 1e-12f) {
+            const device Mat &x = kit.mats[mat.bump];
+            float3 c = tex_seen(kit, x, uv, px * sqrt(many * float(x.w * x.h)));
+            float turn = det < 0.0f ? -1.0f : 1.0f;
+            float3 way = (e1 * b.y - e2 * a.y) * turn, up = (e1 * b.x - e2 * a.x) * turn;
+            n = unit(unit(way - n * dot(way, n)) * c.x + unit(up - n * dot(up, n)) * c.y + n * max(c.z, 0.05f));
+        }
+    }
+    float shine = th.flags & SHINE ? th.shine : (1.0f - felt.x) * 0.9f, metal = felt.y;
     shine = max(shine, wet * 0.54f);
     float4 seen = 0.0f;
     if (pooled) {
@@ -906,7 +924,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         seen = pond_at(kit, float2(u, 1.0f - v));
     }
     float4 around_here = mist ? float4(0, 0, 0, 1) : around(kit, wp, smooth_n);
-    float open = around_here.w, lit = 1.0f;
+    float open = around_here.w * felt.z, lit = 1.0f;
     if ((s.flags & SHADE) && !mist) {
         lit = sunny(kit, wp, (th.flags & THIN) && dot(smooth_n, float3(s.air.sun)) < 0.0f ? -smooth_n : smooth_n);
         lit += (1.0f - lit) * s.faint;

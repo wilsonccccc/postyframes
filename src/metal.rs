@@ -167,6 +167,8 @@ struct GMat {
     w: u32,
     h: u32,
     ink: u32,
+    feel: u32,
+    bump: u32,
 }
 
 #[repr(C)]
@@ -575,36 +577,40 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
     let (mut mats, mut tex, mut holes, mut first) = (vec![], Vec::<V3>::new(), Vec::<u8>::new(), vec![]);
     let mut known: Vec<(*const super::super::Tex, [u32; 3])> = vec![];
     let mut inks: Vec<(*const Vec<[u8; 3]>, u32)> = vec![];
+    let total = world.things.iter().map(|t| t.mesh.mats.len()).sum::<usize>() as u32;
+    let mut more: Vec<Arc<super::super::Tex>> = vec![];
+    let mut lay = |x: &Arc<super::super::Tex>| -> [u32; 3] {
+        let p = Arc::as_ptr(x);
+        if let Some(k) = known.iter().find(|k| k.0 == p) {
+            return k.1;
+        }
+        let (from, hole) = (tex.len() as u32 * 3, holes.len() as u32);
+        holes.extend(x.a.iter().flatten());
+        let ink = match &x.px {
+            Ink::Full(px) => {
+                tex.extend_from_slice(px);
+                0
+            }
+            Ink::Small(px, tone) => {
+                tex.extend(tone.as_flattened().as_chunks::<3>().0);
+                let q = Arc::as_ptr(px);
+                inks.iter().find(|k| k.0 == q).map(|k| k.1).unwrap_or_else(|| {
+                    let at = holes.len() as u32;
+                    holes.extend_from_slice(px.as_flattened());
+                    inks.push((q, at));
+                    at
+                })
+            }
+        };
+        known.push((p, [from, hole, ink]));
+        [from, hole, ink]
+    };
     for th in &world.things {
         first.push(mats.len() as u32);
         for m in &th.mesh.mats {
-            let [at, hole, ink] = m.texture.as_ref().map_or([0; 3], |x| {
-                let p = Arc::as_ptr(x);
-                if let Some(k) = known.iter().find(|k| k.0 == p) {
-                    return k.1;
-                }
-                let (from, hole) = (tex.len() as u32 * 3, holes.len() as u32);
-                holes.extend(x.a.iter().flatten());
-                let ink = match &x.px {
-                    Ink::Full(px) => {
-                        tex.extend_from_slice(px);
-                        0
-                    }
-                    Ink::Small(px, tone) => {
-                        tex.extend(tone.as_flattened().as_chunks::<3>().0);
-                        let q = Arc::as_ptr(px);
-                        inks.iter().find(|k| k.0 == q).map(|k| k.1).unwrap_or_else(|| {
-                            let at = holes.len() as u32;
-                            holes.extend_from_slice(px.as_flattened());
-                            inks.push((q, at));
-                            at
-                        })
-                    }
-                };
-                known.push((p, [from, hole, ink]));
-                [from, hole, ink]
-            });
+            let [at, hole, ink] = m.texture.as_ref().map_or([0; 3], &mut lay);
             let x = m.texture.as_ref();
+            let mut side = |x: &Option<Arc<super::super::Tex>>| x.as_ref().filter(|_| world.felt()).map_or(0, |x| super::chipdata::kept(&mut more, x) + total);
             mats.push(GMat {
                 color: m.color,
                 metal: m.screen.unwrap_or(m.metal),
@@ -617,8 +623,14 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
                 w: x.map_or(1, |x| x.w),
                 h: x.map_or(1, |x| x.h),
                 ink,
+                feel: side(&m.feel),
+                bump: side(&m.bump),
             });
         }
+    }
+    for x in &more {
+        let [at, hole, ink] = lay(x);
+        mats.push(GMat { color: [0.0; 3], metal: 0.0, rough: 0.0, alpha: 1.0, cut: 0.0, flags: 1 << 3 | (matches!(x.px, Ink::Small(..)) as u32) << 5, tex: at, holes: hole, w: x.w, h: x.h, ink, feel: 0, bump: 0 });
     }
     let mut f = Fixed { mats: Buffer::new(), tex: Buffer::new(), holes: Buffer::new(), first };
     f.mats.put(chip, &mats)?;

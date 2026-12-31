@@ -697,41 +697,56 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
     bytes(&mut all, super::super::shades());
     let mats_at = all.len();
     let many: usize = world.things.iter().map(|t| t.mesh.mats.len()).sum();
-    all.resize(mats_at + many * 16, 0);
+    let mut more: Vec<Arc<Tex>> = vec![];
+    if world.felt() {
+        world.things.iter().flat_map(|t| &t.mesh.mats).flat_map(|m| [&m.feel, &m.bump]).flatten().for_each(|x| { super::chipdata::kept(&mut more, x); });
+    }
+    all.resize(mats_at + (many + more.len()) * 16, 0);
     let (mut first, mut k) = (vec![], 0);
     let mut known: Vec<(*const super::super::Tex, [u32; 3])> = vec![];
     let mut inks: Vec<(*const Vec<[u8; 3]>, u32)> = vec![];
+    let mut lay = |all: &mut Vec<u32>, x: &Arc<Tex>| -> [u32; 3] {
+        let p = Arc::as_ptr(x);
+        if let Some(k) = known.iter().find(|k| k.0 == p) {
+            return k.1;
+        }
+        let tex = all.len() as u32;
+        let ink = match &x.px {
+            Ink::Full(px) => {
+                all.extend(px.as_flattened().iter().map(|v| v.to_bits()));
+                0
+            }
+            Ink::Small(px, tone) => {
+                all.extend(tone.as_flattened().iter().map(|v| v.to_bits()));
+                let q = Arc::as_ptr(px);
+                inks.iter().find(|k| k.0 == q).map(|k| k.1).unwrap_or_else(|| {
+                    let at = bytes(all, px.as_flattened());
+                    inks.push((q, at));
+                    at
+                })
+            }
+        };
+        let holes = x.a.as_ref().map_or(0, |a| bytes(all, a));
+        known.push((p, [tex, holes, ink]));
+        [tex, holes, ink]
+    };
     for th in &world.things {
         first.push(k as u32);
         for m in &th.mesh.mats {
-            let at = m.texture.as_ref().map_or([0; 3], |x| {
-                let p = Arc::as_ptr(x);
-                if let Some(k) = known.iter().find(|k| k.0 == p) {
-                    return k.1;
-                }
-                let tex = all.len() as u32;
-                let ink = match &x.px {
-                    Ink::Full(px) => {
-                        all.extend(px.as_flattened().iter().map(|v| v.to_bits()));
-                        0
-                    }
-                    Ink::Small(px, tone) => {
-                        all.extend(tone.as_flattened().iter().map(|v| v.to_bits()));
-                        let q = Arc::as_ptr(px);
-                        inks.iter().find(|k| k.0 == q).map(|k| k.1).unwrap_or_else(|| {
-                            let at = bytes(&mut all, px.as_flattened());
-                            inks.push((q, at));
-                            at
-                        })
-                    }
-                };
-                let holes = x.a.as_ref().map_or(0, |a| bytes(&mut all, a));
-                known.push((p, [tex, holes, ink]));
-                [tex, holes, ink]
-            });
-            all[mats_at + k * 16..][..16].copy_from_slice(&words(m, at, false));
+            let at = m.texture.as_ref().map_or([0; 3], |x| lay(&mut all, x));
+            let mut one = words(m, at, false);
+            for (i, x) in [&m.feel, &m.bump].into_iter().enumerate() {
+                one[13 + i] = x.as_ref().filter(|_| world.felt()).map_or(0, |x| super::chipdata::kept(&mut more, x) + many as u32);
+            }
+            all[mats_at + k * 16..][..16].copy_from_slice(&one);
             k += 1;
         }
+    }
+    for x in more.clone() {
+        let at = lay(&mut all, &x);
+        let one = words(&Mat { texture: Some(x), ..Mat::plain([0.0; 3]) }, at, false);
+        all[mats_at + k * 16..][..16].copy_from_slice(&one);
+        k += 1;
     }
     let size = (all.len() as u64 * 4).max(256);
     if size > chip.limits.max_storage_buffer_binding_size as u64 || size > chip.limits.max_buffer_size || size > u32::MAX as u64 {
