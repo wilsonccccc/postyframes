@@ -547,6 +547,11 @@ pub fn ready(d: &mut Html) {
     }
 }
 
+fn drawn(before: &str) -> bool {
+    let last = |k: &str| before.rfind(k);
+    last("<svg").is_some_and(|i| last("</svg").is_none_or(|e| e < i) && tag_end(&before[i + 1..]).is_some_and(|e| !before[i + 1..i + 1 + e].ends_with('/')))
+}
+
 fn written(scene: &str, count: &mut usize) -> String {
     let (mut out, mut rest) = (String::with_capacity(scene.len()), scene);
     let mut lines: Vec<(f64, String)> = vec![];
@@ -557,7 +562,8 @@ fn written(scene: &str, count: &mut usize) -> String {
         out.push_str(&rest[..=i]);
         rest = &tail[end + 1..];
         let given = attrs(head.trim_end_matches('/'));
-        let Some(from) = given.get("becomes").filter(|f| f.starts_with(['#', '.'])) else {
+        let inner = drawn(&out[..out.len() - 1]);
+        let Some(from) = given.get("becomes").filter(|f| f.starts_with(['#', '.']) && !inner) else {
             out.push_str(head);
             out.push('>');
             continue;

@@ -21407,3 +21407,39 @@ fn a_burner_is_a_ring_of_blue_jets_with_warm_tips() {
     assert!(code != 0 && text.contains("ring=\"wide\""), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn drawings_become_one_and_are_exactly_the_old_before_and_the_new_after() {
+    let d = temp("flow");
+    let f = d.join("f.html");
+    let card = |id: &str, more: &str, place: &str, ink: &str| format!(r##"<g id="{id}" {more} transform="{place}"><rect width="300" height="280" rx="20" fill="#f4f6ff"/><rect x="20" y="60" width="60" height="60" rx="8" fill="{ink}"/><rect x="220" y="200" width="60" height="60" rx="8" fill="{ink}"/><text x="20" y="40" font-size="30">Mon</text></g>"##);
+    let old = [card("a", "", "translate(20 40) rotate(-6)", "#ff5a2a"), card("b", "", "translate(320 260) rotate(6)", "#20b8b0")].concat();
+    let new = |more: &str| card("m", more, "translate(150 160)", "#6c5ce7");
+    let picture = |inner: &str, at: &str| {
+        std::fs::write(&f, format!(r##"<film width="640" height="640" fps="30" style="background:#1b1f3b"><scene duration="4s" style="padding:0px"><svg viewBox="0 0 640 640" style="position:absolute; left:0px; top:0px; width:640px; height:640px">{inner}</svg></scene></film>"##)).unwrap();
+        let png = d.join("p.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let whole = old.clone() + &new(r##"becomes="#a #b" at="1s" time="1s""##);
+    assert!(picture(&whole, "1") == picture(&old, "1"), "before the change only the old is there");
+    assert!(picture(&whole, "2") == picture(&new(""), "2"), "after the change only the new is there");
+    let mid = |p: &image::RgbImage, pick: &dyn Fn(i32, i32, i32) -> bool| {
+        let all: Vec<(f64, f64)> = p.enumerate_pixels().filter(|(_, _, c)| pick(c[0] as i32, c[1] as i32, c[2] as i32)).map(|(x, y, _)| (x as f64, y as f64)).collect();
+        (all.len(), all.iter().map(|p| p.0).sum::<f64>() / all.len().max(1) as f64)
+    };
+    let teal = |r: i32, g: i32, _: i32| r < 90 && g > 150;
+    let (at_first, on_the_way) = (mid(&picture(&whole, "1"), &teal), mid(&picture(&whole, "1.3"), &teal));
+    assert!(on_the_way.0 > 5000 && on_the_way.1 < at_first.1 - 40.0, "the blocks travel with their card: {at_first:?} then {on_the_way:?}");
+    let slot = r##"<rect id="slot" x="280" y="300" width="80" height="60" rx="10" fill="#b8e34b"/><g id="card" becomes="#slot" at="1s" time="1s"><rect x="80" y="120" width="480" height="400" rx="40" fill="#b8e34b"/><circle cx="320" cy="280" r="80" fill="#1b1f3b"/></g>"##;
+    let lime = |r: i32, g: i32, b: i32| g > 180 && b < 140 && r < 220;
+    let grown: Vec<usize> = ["1", "1.3", "1.5", "2"].iter().map(|t| mid(&picture(slot, t), &lime).0).collect();
+    assert!(grown[1] > grown[0] * 2 && grown[2] > grown[1] * 2 && grown[3] >= grown[2], "the slot grows into the card: {grown:?}");
+    for (bad, says) in [(new(r##"becomes="#nobody""##), "#nobody is not in this drawing"), (format!(r##"<g id="m" becomes="#k">{}</g>"##, card("k", "", "", "#000")), "inside each other"), (card("a", "", "", "#000") + r##"<g becomes="#a"><rect width="9" height="9"/></g>"##, "needs an id")] {
+        std::fs::write(&f, format!(r##"<film width="640" height="640"><scene duration="2s"><svg viewBox="0 0 640 640">{bad}</svg></scene></film>"##)).unwrap();
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(says), "{says}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

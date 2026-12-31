@@ -13,7 +13,7 @@ const MOVES: [(&str, &[&str], &[&str]); 13] = [
     ("bounces or shakes", &["bounc", "shake", "shaking", "jolt", "lands", "landing", "landed"], &["goes past and comes back", "bounces", "px down"]),
     ("builds from pieces", &["build", "assembl", "gather", "burst", "scatter", "break"], &["parts"]),
     ("draws itself", &["draws itself", "draw itself", "draws in", "traces", "writes itself"], &["animation: draw", "draw="]),
-    ("becomes another shape", &["becomes", "turns into", "morph", "transform"], &["morph"]),
+    ("becomes another shape", &["becomes", "turns into", "morph", "transform"], &["morph", "becomes="]),
     ("counts", &["count", "ticks up", "climb to"], &["count"]),
 ];
 

@@ -259,6 +259,7 @@ pub struct Drawing {
     pub photo: bool,
     pub lives: Vec<((f64, f64), std::ops::Range<usize>)>,
     pub deeds: Vec<(String, f64)>,
+    pub flows: Vec<crate::flow::Flow>,
 }
 
 #[cfg(test)]

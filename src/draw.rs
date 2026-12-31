@@ -1137,7 +1137,18 @@ impl Walk<'_> {
                 let now_at = Now { t: self.t, u: 0.0, slots: &slots };
                 let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64, Option<(f64, f64)>)> = Default::default();
                 let (mut open, mut wraps): (&[usize], usize) = (&[], 0);
+                let mut flows: Vec<(&crate::flow::Flow, Vec<crate::flow::Caught>)> = d.flows.iter().filter(|f| f.on(self.t)).map(|f| (f, vec![])).collect();
+                flows.sort_by_key(|f| std::cmp::Reverse(f.0.end()));
                 for i in d.now(self.t) {
+                    while flows.last().is_some_and(|f| f.0.end() <= i) {
+                        (0..wraps).for_each(|_| self.shot.ops.push(Op::Pop));
+                        (open, wraps) = (&[], 0);
+                        flows.pop().into_iter().for_each(|(f, caught)| self.shot.ops.extend(f.mixed(caught, self.t)));
+                    }
+                    if d.flows.iter().any(|f| f.hides(i, self.t)) {
+                        continue;
+                    }
+                    let flowing = flows.iter().position(|f| f.0.has(i));
                     let x = &d.pieces[i];
                     if x.groups.iter().any(|g| !d.groups[*g].here(self.t)) {
                         continue;
@@ -1226,7 +1237,7 @@ impl Walk<'_> {
                     let pen = x.pen.as_ref().map(|l| l.at(&now_at)).unwrap_or_default();
                     let nib = |k: &str, d: f64| pen.get(k).and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).map_or(d, |v| v.max(0.0));
                     let (width, over) = (nib("stroke-width", x.width), (nib("fill-opacity", x.opacity.0).min(1.0), nib("stroke-opacity", x.opacity.1).min(1.0)));
-                    if let Some((said, size)) = x.word.as_ref().filter(|_| path.elements().len() > 1 && fill != Ink::None).filter(|_| {
+                    if let Some((said, size)) = x.word.as_ref().filter(|_| flowing.is_none() && path.elements().len() > 1 && fill != Ink::None).filter(|_| {
                         let r = place.transform_rect_bbox(path.bounding_box());
                         clips.iter().all(|(c, m)| m.transform_rect_bbox(c.bounding_box()).intersect(r).area() > r.area() * 0.4)
                     }) {
@@ -1251,7 +1262,7 @@ impl Walk<'_> {
                             self.shot.facts[order].drawn.push(r);
                         }
                     }
-                    if whole && !x.even && !d.photo && own > 0.98 && part > 0.99 && over.0 > 0.98 && matches!(fill, Ink::Own(c) if c.components[3] > 0.98) {
+                    if whole && flowing.is_none() && !x.even && !d.photo && own > 0.98 && part > 0.99 && over.0 > 0.98 && matches!(fill, Ink::Own(c) if c.components[3] > 0.98) {
                         let solid = place * path.clone().into_owned();
                         if solid.bounding_box().intersect(self.view).area() > self.far * self.far * 0.005 {
                             self.shot.covers.push((order, solid));
@@ -1292,9 +1303,14 @@ impl Walk<'_> {
                         }
                     }
                     clips.iter().for_each(|_| self.shot.ops.push(Op::Pop));
+                    if let Some(k) = flowing {
+                        let ops = self.shot.ops.split_off(start);
+                        flows[k].1.push(crate::flow::Caught { piece: i, word: x.word.is_some(), ops });
+                    }
                     self.shot.pieces.push((start, self.shot.ops.len(), i));
                 }
                 (0..wraps).for_each(|_| self.shot.ops.push(Op::Pop));
+                flows.into_iter().rev().for_each(|(f, caught)| self.shot.ops.extend(f.mixed(caught, self.t)));
                 if d.photo {
                     self.shot.ops.push(Op::Pop);
                 }

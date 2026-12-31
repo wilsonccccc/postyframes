@@ -2451,12 +2451,45 @@ impl Loader<'_> {
             self.fail("attribute", place, m);
             None
         });
-        let mut out = Drawing { view, pieces: vec![], groups: vec![], shades: vec![], stagger: stagger.unwrap_or(0.0), lets: vec![], ids: vec![], named: vec![], parts: vec![], letters: vec![], photo: false, lives: vec![], deeds: vec![] };
+        let mut out = Drawing { view, pieces: vec![], groups: vec![], shades: vec![], stagger: stagger.unwrap_or(0.0), lets: vec![], ids: vec![], named: vec![], parts: vec![], letters: vec![], photo: false, lives: vec![], deeds: vec![], flows: vec![] };
         self.names.clear();
         let mut root = style.clone();
         root.pen = style.pen;
         self.pieces(e, &root, &Attrs::new(), &[], &mut out, place);
+        self.flowing(e, &mut out, place);
         out
+    }
+
+    fn flowing(&mut self, e: ElementRef, out: &mut Drawing, place: &str) {
+        const LIKE: &str = "<g id=\"month\" becomes=\"#week-a #week-b\" at=\"2s\" time=\"0.9s\">";
+        for g in e.descendants().skip(1).filter_map(ElementRef::wrap).filter(|g| g.value().attr("becomes").is_some()) {
+            let said = g.value().attr("becomes").unwrap_or("");
+            let name = format!("{place} {}", bare(g));
+            let Some(to) = g.value().id().and_then(|i| out.named.iter().find(|n| n.0 == format!("#{i}"))).map(|n| n.1.clone()) else {
+                self.fail("svg", &name, format!("becomes=\"{said}\" goes on the new thing, which needs an id and shapes inside: {LIKE}"));
+                continue;
+            };
+            let mut from = vec![];
+            for n in said.split([' ', ',']).filter(|n| !n.is_empty()) {
+                let n = format!("#{}", n.trim_start_matches('#'));
+                match out.named.iter().find(|x| x.0 == n).map(|x| x.1.clone()) {
+                    Some(r) if r.start < to.end && to.start < r.end => self.fail("svg", &name, format!("becomes=\"{said}\": {n} and this one lie inside each other. Write the old and the new beside each other: {LIKE}")),
+                    Some(r) => from.push(r),
+                    None => {
+                        let known: Vec<&str> = out.named.iter().map(|x| x.0.as_str()).filter(|x| Some(&x[1..]) != g.value().id()).take(8).collect();
+                        self.fail("svg", &name, format!("becomes=\"{said}\": {n} is not in this drawing. Old and new sit in the same <svg>. {}", if known.is_empty() { "Give the old one an id".into() } else { format!("It has {}", known.join(", ")) }));
+                    }
+                }
+            }
+            let at = g.value().attr("at").map_or(Ok(0.5), |w| self.moment(w));
+            let time = attr_seconds(g, "time").map(|v| v.unwrap_or(1.0).max(0.05));
+            match (at, time) {
+                (Ok(at), Ok(time)) if !from.is_empty() => out.flows.push(crate::flow::Flow { from, to, at, time }),
+                (Err(m), _) => self.fail("svg", &name, format!("at: {m}")),
+                (_, Err(m)) => self.fail("svg", &name, m),
+                _ => {}
+            }
+        }
     }
 
     fn pointed<'e>(&mut self, e: ElementRef<'e>, id: &str, kind: &str) -> Option<ElementRef<'e>> {

@@ -95,6 +95,7 @@ mod physics;
 mod matter;
 mod past;
 mod flicker;
+mod flow;
 mod grounds;
 mod plot;
 mod preview;

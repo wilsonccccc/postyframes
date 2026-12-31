@@ -39,6 +39,7 @@ mod face {
 mod figures;
 mod film;
 mod fonts;
+mod flow;
 mod format;
 mod formula;
 mod gauge;
