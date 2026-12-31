@@ -316,8 +316,10 @@ impl Loud {
         let n = self.power.len();
         let slot = |t: f64| ((t * 100.0).round().max(0.0) as usize).min(n.saturating_sub(1));
         for i in 0..words.len() {
-            let from = (slot(words[i].1) + 5).max(slot(words[i].2 - 0.08));
             let next = words.get(i + 1).map_or(n, |w| slot(w.1));
+            let start = slot(words[i].1);
+            let voiced = (start..next).find(|k| self.at(*k, 0.06)).unwrap_or(start);
+            let from = (voiced + 5).max(slot(words[i].2 - 0.08));
             let hush = (from..next).find(|k| (*k..(*k + 6).min(next.max(*k + 1))).all(|q| !self.at(q, 0.04)) && next - k >= 6);
             words[i].2 = hush.map_or(if i + 1 < words.len() { words[i + 1].1 } else { n as f64 / 100.0 }, |k| k as f64 / 100.0).max(words[i].1);
         }
@@ -450,6 +452,9 @@ mod tests {
         let mut words = said(&[("Fresh", 0.1, 0.4), ("bread.", 0.4, 0.8), ("Now", 1.5, 1.7)]);
         Loud::of(&tone(&[(0.1, 0.95), (1.5, 1.9)], 2.2)).settle(&mut words);
         assert!(words[0].2 == 0.4 && (words[1].2 - 0.95).abs() < 0.02 && (words[2].2 - 1.9).abs() < 0.02, "{words:?}");
+        let mut early = said(&[("Bread.", 0.1, 0.8), ("The", 1.2, 1.3), ("rest", 1.72, 1.9)]);
+        Loud::of(&tone(&[(0.1, 0.8), (1.35, 1.6), (1.72, 1.9)], 2.2)).settle(&mut early);
+        assert!((early[1].2 - 1.6).abs() < 0.02, "a word that is timed too early keeps its sound: {early:?}");
     }
 
     #[test]
