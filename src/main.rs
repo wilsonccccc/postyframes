@@ -1034,7 +1034,10 @@ fn render_one(film: &Film, file: &str, out: &str, a: &Args) -> Result<(), String
     beat::now(format!("checking {file}"));
     let errors = {
         let _small = clip::Small::on();
-        check::check(film).into_iter().filter(|p| p.error).count()
+        clear::BARE.set(true);
+        let errors = check::check(film).into_iter().filter(|p| p.error).count();
+        clear::BARE.set(false);
+        errors
     };
     let d = render::render(film, Path::new(out), &home, &render::Set { blur: a.blur, draft: a.draft, small: a.small, light: a.light, part: a.part, only: None, plain: false })?;
     let why = world::chip::why();
