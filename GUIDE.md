@@ -253,7 +253,7 @@ Tables, films that loop, cards that turn over, motion blur, grain, a see-through
 
 ## Scene changes
 
-`enter="NAME"` on a scene, and after the name, in any order: a time, a direction (`left`, `right`, `up`, `down`), a place (`#id` of an element in this scene or the one before, or across and down: `50% 30%`), for `flash` a colour. `enter="open #button 0.6s"` opens the next scene out of the button, `enter="push up"` moves on like a feed. Two scenes overlap during the change, so the film gets that much shorter.
+`enter="NAME"` on a scene, and after the name, in any order: a time, a direction (`left`, `right`, `up`, `down`), a place (`#id` of an element in this scene or the one before, or across and down: `enter="open 50% 30%"`), for `flash` a colour. `enter="open #button 0.6s"` opens the next scene out of the button, `enter="push up"` moves on like a feed. Two scenes overlap during the change, so the film gets that much shorter.
 
 **Choose by what the change says, and stay with one or two in a film.** Most films need `cut` and one other. A loud one belongs to one moment: the reveal, the price, the turn of the story. `check` warns (`many-changes`) from five kinds on.
 
