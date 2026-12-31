@@ -308,20 +308,39 @@ pub fn toned(skin: [f32; 3]) -> Vec<[u8; 3]> {
     }).collect()
 }
 
+const FOLDS: [[f32; 6]; 11] = [
+    [0.66, 0.5, 0.07, 0.05, 1.3, 0.05],
+    [0.74, 3.4, -0.09, 0.055, 1.5, 0.07],
+    [0.84, 1.9, 0.12, 0.05, 1.2, 0.075],
+    [0.87, 5.2, -0.06, 0.06, 1.6, 0.08],
+    [0.98, 0.2, -0.13, 0.055, 1.4, 0.1],
+    [1.03, 2.9, 0.08, 0.06, 1.7, 0.11],
+    [1.14, 4.6, 0.11, 0.055, 1.3, 0.12],
+    [1.17, 1.2, -0.07, 0.06, 1.6, 0.12],
+    [1.29, 3.0, -0.1, 0.06, 1.7, 0.13],
+    [1.33, 5.9, 0.09, 0.06, 1.6, 0.13],
+    [1.45, 1.7, 0.1, 0.06, 1.8, 0.13],
+];
+
 pub fn sleeve(size: f32, left: bool) -> Mesh {
     const DOWN: V = [-0.051, -0.968, 0.244];
     const WIDE: V = [0.9986, -0.0525, 0.0];
     const DEEP: V = [0.0128, 0.2439, 0.9697];
     let cuts: Vec<(f32, f32)> = [(0.34, 0.9), (0.225, 0.93), (0.205, 0.96), (0.2, 0.995), (0.21, 1.03), (0.235, 1.045), (0.3, 1.05), (0.42, 1.055), (0.45, 1.05), (0.46, 1.03), (0.47, 1.035)].into_iter()
-        .chain((1..=40).map(|k| 0.47 + k as f32 * 0.03).map(|x| (x, 1.04 + (x - 0.47) * 0.16))).chain([(1.7, 1.2), (1.71, 0.6), (1.71, 0.0)]).collect();
+        .chain((1..=80).map(|k| 0.47 + k as f32 * 0.015).map(|x| (x, 1.04 + (x - 0.47) * 0.16))).chain([(1.7, 1.2), (1.71, 0.6), (1.71, 0.0)]).collect();
     let flip = if left { 1.0 } else { -1.0 };
     let mut pos: Vec<V> = vec![];
     for (x, r) in &cuts {
         for k in 0..ROUND {
             let a = k as f32 / ROUND as f32 * std::f32::consts::TAU;
-            let loose = ((x - 0.47) / 0.25).clamp(0.0, 1.0) * if *r < 1.0 { 0.0 } else { 1.0 };
-            let fold = loose * 0.012 * ((x * 21.0 + (a * 2.0).sin() * 1.3).sin() + 0.6 * (x * 34.0 - (a + 0.7).cos() * 2.1).sin());
-            let (u, v) = (0.166 * a.cos() * (r + fold * 3.0), 0.156 * a.sin() * (r + fold * 3.0) + 0.03);
+            let loose = if *r < 1.0 { 0.0 } else { ((x - 0.47) / 0.3).clamp(0.0, 1.0) };
+            let fold = loose * FOLDS.iter().map(|[at, side, lean, wide, reach, high]| {
+                let turn = (a - side + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                let off = (x - at - lean * turn - 0.02 * (turn * 2.3 + side).sin()) / wide;
+                let edge = (1.0 - (turn / reach).powi(2)).max(0.0);
+                high * edge * edge * if off > 0.0 { (-off * off * 0.45).exp() } else { (-off * off * 1.8).exp() }
+            }).sum::<f32>();
+            let (u, v) = (0.166 * a.cos() * (r + fold), 0.156 * a.sin() * (r + fold) + 0.03);
             let p = plus(plus(times(DOWN, *x), times(WIDE, u)), times(DEEP, v));
             pos.push([p[0] * flip * size, p[1] * size, p[2] * size]);
         }
