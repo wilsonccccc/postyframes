@@ -339,7 +339,12 @@ fn native(op: &str, a: &str, b: &str, dir: &std::path::Path, ruler: &std::cell::
     };
     match op {
         "say" => {
-            eprintln!("the film's script says ({a}): {}", b.chars().take(400).collect::<String>());
+            static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
+            let line = format!("the film's script says ({a}): {}", b.chars().take(400).collect::<String>());
+            let again = a == "warning" && SAID.lock().is_ok_and(|mut all| all.contains(&line) || { all.push(line.clone()); all.len() > 200 });
+            if !again {
+                eprintln!("{line}");
+            }
             Ok(String::new())
         }
         "color" => {

@@ -96,9 +96,10 @@ G.__threeSky = () => {
 
 G.__three = (given = {}) => {
   const { document: doc, __page: page } = G, stop = (what, way) => { throw new page.Wrong(`${what} can't be drawn from three.js. ${way}`); };
+  const told = new Set(), warn = (text) => { if (!told.has(text)) { told.add(text); G.console.warn(text); } };
   const canvas = given.canvas ?? doc.createElement("canvas");
   const world = new Map(), things = new Map(), shapes = new Map(), names = new Map(), skins = new Map();
-  let clear = { r: 0, g: 0, b: 0 }, clearAlpha = given.alpha ? 0 : 1, wide = canvas.width || 300, high = canvas.height || 150, ratio = 1, weight = 0, seen = -1;
+  let clear = { r: 0, g: 0, b: 0 }, clearAlpha = given.alpha ? 0 : 1, wide = canvas.width || 300, high = canvas.height || 150, ratio = 1, weight = 0, seen = -1, drawnOf = null;
   const mark = (tracks, key, value) => {
     const f = page.now(), t = tracks.get(key);
     if (!t) { tracks.set(key, [[f, value]]); return; }
@@ -119,6 +120,12 @@ G.__three = (given = {}) => {
     const kind = m.type, out = {};
     if (m.isShaderMaterial || m.isRawShaderMaterial || m.isNodeMaterial) stop(`${kind} on ${o.name || o.type}`, "Own shaders do not run here. Use MeshStandardMaterial with a map, or write the thing as <mesh surface=\"...\"> in a <world>");
     if (["MeshNormalMaterial", "MeshDepthMaterial", "MeshDistanceMaterial", "MeshMatcapMaterial"].includes(kind)) stop(kind, "It shows directions, not a look. Use MeshStandardMaterial");
+    const who = `${kind} on ${o.name || o.type}`;
+    if (Object.hasOwn(m, "onBeforeCompile")) stop(`onBeforeCompile of ${who}`, "Own shaders do not run here. Use MeshStandardMaterial with a map, or write the thing as <mesh surface=\"...\"> in a <world>");
+    if (m.clippingPlanes?.length || it.clippingPlanes.length) stop(`clippingPlanes of ${who}`, "Cut the geometry, or cover the part");
+    if (m.blending > 1) stop(`${{ 2: "AdditiveBlending", 3: "SubtractiveBlending", 4: "MultiplyBlending" }[m.blending] ?? "CustomBlending"} of ${who}`, "Use NormalBlending with a brighter colour, or lay a second canvas over it with mix-blend-mode: screen");
+    if (m.depthTest === false) stop(`depthTest: false of ${who}`, "Move the thing nearer to the camera, or lay a second canvas over the first");
+    for (const k of ["normalMap", "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "emissiveMap", "specularMap", "clearcoatNormalMap"]) if (m[k]) warn(`${k} of ${who} is left out: of all pictures only map is drawn`);
     for (const k of ["alphaMap", "displacementMap"]) if (m[k]) stop(`material.${k}`, "Use a map with transparent places, or change the points of the geometry");
     out.color = m.color ? hex(rgb(m.color)) : "#ffffff";
     if (m.map) {
@@ -133,13 +140,13 @@ G.__three = (given = {}) => {
       else stop(`a ${m.map.isDataTexture ? "DataTexture" : m.map.isVideoTexture ? "VideoTexture" : "texture"} that is no picture file`, "Save the picture as a file and load it with TextureLoader, or draw it on a canvas");
     }
     const plain = !!(m.isMeshBasicMaterial || m.isLineBasicMaterial || m.isPointsMaterial);
-    const shone = m.emissive ? rgb(m.emissive).map((v) => v * (m.emissiveIntensity ?? 1)) : [0, 0, 0];
+    const shone = m.emissive && !m.emissiveMap ? rgb(m.emissive).map((v) => v * (m.emissiveIntensity ?? 1)) : [0, 0, 0];
     if (plain) out["data-raw-plain"] = "";
     else if (Math.max(...shone) > 0.4) { out.color = hex(shone.map((v, i) => v + 0.3 * (m.color ? rgb(m.color)[i] : 0))); out.glow = ""; out.light = "off"; }
     else if (Math.max(...shone) > 0) out.color = hex(rgb(m.color).map((v, i) => v + shone[i]));
     if (!plain) {
-      const rough = m.roughness ?? (m.shininess !== undefined ? 1 - Math.min(0.95, Math.log2(1 + m.shininess) / 10) : 1);
-      out.shine = n(Math.max((1 - rough) * 0.95, (m.clearcoat ?? 0) * 0.95)); out.metal = n(m.metalness ?? 0);
+      const rough = m.roughnessMap ? 0.6 * (m.roughness ?? 1) : m.roughness ?? (m.shininess !== undefined ? 1 - Math.min(0.95, Math.log2(1 + m.shininess) / 10) : 1);
+      out.shine = n(Math.max((1 - rough) * 0.95, (m.clearcoat ?? 0) * 0.95)); out.metal = n(m.metalnessMap ? 0 : m.metalness ?? 0);
       if (m.transmission > 0.3) out.glass = String(n(Math.min(2.4, Math.max(1, m.ior ?? 1.5))));
     }
     return out;
@@ -162,7 +169,7 @@ G.__three = (given = {}) => {
     getSize: (v) => v.set(wide, high), getDrawingBufferSize: (v) => v.set(wide * ratio, high * ratio),
     setClearColor(c, a = 1) { clear = typeof c === "object" ? { r: c.r, g: c.g, b: c.b } : it.hue(c); clearAlpha = a; }, getClearColor: (v) => v.setRGB ? v.setRGB(clear.r, clear.g, clear.b) : v, setClearAlpha(a) { clearAlpha = a; }, getClearAlpha: () => clearAlpha,
     hue(c) { if (typeof c === "string") { const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c); if (!h) stop(`setClearColor("${c}")`, "Write the colour as 0x112233 or \"#112233\""); c = parseInt(h[1].length === 3 ? [...h[1]].map((v) => v + v).join("") : h[1], 16); } return { r: line((c >> 16 & 255) / 255), g: line((c >> 8 & 255) / 255), b: line((c & 255) / 255) }; },
-    setViewport() {}, setScissor() {}, setScissorTest(on) { if (on) stop("renderer.setScissorTest(true)", "Use one renderer and one canvas for each view"); },
+    setViewport(x, y, w, h) { if (x?.isVector4) ({ x, y, z: w, w: h } = x); if (x || y || Math.abs(w - wide) > 1 || Math.abs(h - high) > 1) stop("renderer.setViewport() for a part of the picture", "Use one renderer and one canvas for each view"); }, setScissor() {}, setScissorTest(on) { if (on) stop("renderer.setScissorTest(true)", "Use one renderer and one canvas for each view"); },
     setRenderTarget(t) { if (t) stop("drawing a three.js scene into a texture (setRenderTarget, EffectComposer)", "Render straight to the canvas, and put CSS filter effects on it: filter: bloom(0.4) vignette(0.3)"); }, getRenderTarget: () => null,
     clear() {}, clearDepth() {}, clearColor() {}, clearStencil() {}, compile() {}, compileAsync: async () => {}, dispose() {}, forceContextLoss() {}, resetState() {}, initTexture() {}, getContextAttributes: () => ({ alpha: !!given.alpha }),
     getContext() { stop("renderer.getContext()", "There is no WebGL behind this renderer: the engine draws the scene itself"); },
@@ -172,6 +179,9 @@ G.__three = (given = {}) => {
       const f = page.now(), release = +(G.__THREE__ ?? 0);
       flat = release < 152 && (it.outputEncoding ?? 3000) === 3000;
       const old = release < 155 || it.useLegacyLights === true;
+      if (scene.overrideMaterial) stop("scene.overrideMaterial", "Give the material to each mesh");
+      if (seen === f && !it.autoClear && drawnOf !== scene) stop("a second scene over the first (autoClear = false)", "Put both into one scene, or use a second renderer with { alpha: true } and lay its canvas over the first");
+      drawnOf = scene;
       if (seen === f) for (const x of things.values()) if (x.seen === f) x.seen = -1;
       seen = f;
       if (release < 144 ? scene.autoUpdate !== false : scene.matrixWorldAutoUpdate !== false) scene.updateMatrixWorld();
@@ -198,6 +208,7 @@ G.__three = (given = {}) => {
             if (o.isAmbientLight || o.isLightProbe) l.forEach((v, i) => { sky[i] += v; ground[i] += v; });
             else if (o.isHemisphereLight) { l.forEach((v, i) => { sky[i] += v; }); rgb(o.groundColor).forEach((v, i) => { ground[i] += v * o.intensity * share; }); }
             else if (o.isDirectionalLight) { o.target.updateMatrixWorld?.(); const t = o.target.matrixWorld.elements; suns.push([l, unit(sub(at, [t[12], t[13], t[14]]))]); }
+            else if (o.isRectAreaLight) stop("a RectAreaLight", "Use a SpotLight at the same place");
             else bulbs.push([o, l, at]);
           } else if (o.isMesh || o.isLine || o.isPoints || o.isSprite) drawn.push(o);
         }
@@ -237,8 +248,17 @@ G.__three = (given = {}) => {
           if (o.isLine || (m.wireframe && o.isMesh)) {
             id = keep(stamp(g, `line ${i} ${n(Math.log2(far / scale) | 0)}`), () => {
               const p = g.attributes.position, col = m.vertexColors && g.attributes.color, use = part(g, group), at = (k) => [read(p, k, 0), read(p, k, 1), read(p, k, 2)], tint = (k) => col ? [read(col, k, 0), read(col, k, 1), read(col, k, 2)] : [1, 1, 1], pairs = [];
+              const far0 = m.isLineDashedMaterial && g.attributes.lineDistance, dash = m.dashSize ?? 3, whole = dash + (m.gapSize ?? 1);
+              if (m.isLineDashedMaterial && !far0) warn(`${m.type} on ${o.name || o.type} needs line.computeLineDistances(), without it the line is solid`);
+              const cut = (i, j, to, at, tint) => {
+                const a = at(i), b = at(j), c = tint(i);
+                if (!far0) { to.push([a, b, c]); return; }
+                const s = read(far0, i, 0) * (m.scale ?? 1), e = read(far0, j, 0) * (m.scale ?? 1), long = e - s || 1, on = (d) => a.map((v, k) => v + (b[k] - v) * (d - s) / long);
+                if ((e - s) / whole > 5000) stop(`${m.type} with more than 5000 dashes in one line`, "Make dashSize larger");
+                for (let d = Math.floor(s / whole) * whole; d < e; d += whole) { const from = Math.max(s, d), to2 = Math.min(e, d + dash); if (to2 > from) to.push([on(from), on(to2), c]); }
+              };
               if (o.isMesh) { const once = new Set(); for (let k = 0; k + 2 < use.length; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const [x, y] = [use[k + a], use[k + b]].sort((q, w) => q - w); if (once.has(x * 4e6 + y)) continue; once.add(x * 4e6 + y); pairs.push([at(x), at(y), tint(x)]); } }
-              else for (let k = 0; k + 1 < use.length; k += o.isLineSegments ? 2 : 1) pairs.push([at(use[k]), at(use[k + 1]), tint(use[k])]);
+              else for (let k = 0; k + 1 < use.length; k += o.isLineSegments ? 2 : 1) cut(use[k], use[k + 1], pairs, at, tint);
               if (o.isLineLoop && use.length > 2) pairs.push([at(use[use.length - 1]), at(use[0]), tint(use[0])]);
               return lines(pairs.filter(([a, b]) => size(sub(a, b)) > 1e-9), far * px * 0.6 * (m.linewidth || 1) / scale);
             });

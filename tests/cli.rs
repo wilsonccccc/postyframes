@@ -6382,12 +6382,28 @@ fn what_three_js_code_can_not_have_here_is_named_with_another_way() {
         ("bones", r##"scene.children.push({ ...THREE.box("a", 0, 0, 0, THREE.material("MeshBasicMaterial", 0)), isSkinnedMesh: true });"##, ["SkinnedMesh", "<model"]),
         ("target", "renderer.setRenderTarget({});", ["EffectComposer", "bloom"]),
         ("context", "renderer.getContext();", ["renderer.getContext()", "no WebGL"]),
+        ("back-door", r##"const m = THREE.material("MeshStandardMaterial", 0); m.onBeforeCompile = () => {}; scene.children.push(THREE.box("a", 0, 0, 0, m));"##, ["onBeforeCompile", "MeshStandardMaterial"]),
+        ("adding", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshBasicMaterial", 0, { blending: 2 })));"##, ["AdditiveBlending", "mix-blend-mode"]),
+        ("through", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshBasicMaterial", 0, { depthTest: false })));"##, ["depthTest: false", "camera"]),
+        ("clip", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshBasicMaterial", 0, { clippingPlanes: [{}] })));"##, ["clippingPlanes", "geometry"]),
+        ("override", "scene.overrideMaterial = {};", ["overrideMaterial", "each mesh"]),
+        ("halves", "renderer.setViewport(0, 0, 160, 240);", ["setViewport", "one canvas for each view"]),
+        ("two", "renderer.autoClear = false; renderer.render(THREE.scene(0), camera);", ["second scene", "alpha: true"]),
+        ("area", r##"scene.children.push({ isLight: true, isRectAreaLight: true, children: [], intensity: 1, color: { r: 1, g: 1, b: 1 }, matrixWorld: scene.matrixWorld ?? THREE.box("a", 0, 0, 0, {}).matrixWorld });"##, ["RectAreaLight", "SpotLight"]),
     ] {
         let (d, f) = three_film(&format!("three-{name}"), body);
         let (code, text) = run(&["check", f.to_str().unwrap()]);
         assert!(code == 1 && says.iter().all(|s| text.contains(s)) && !text.contains("scene.js"), "{name}: {text}");
         let _ = std::fs::remove_dir_all(d);
     }
+}
+
+#[test]
+fn a_map_of_three_js_that_is_not_drawn_is_named() {
+    let (d, f) = three_film("three-maps", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshStandardMaterial", 0xff0000, { normalMap: {}, emissiveMap: {}, emissive: { r: 1, g: 1, b: 1 } })));"##);
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && text.matches("normalMap of MeshStandardMaterial on a is left out").count() == 1 && text.contains("emissiveMap of"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
 }
 
 #[test]
