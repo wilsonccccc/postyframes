@@ -85,16 +85,15 @@ pub fn soften(out: &mut [u8], near: &[f32], w: usize, h: usize, f: &Focus) {
     let circle = |z: f32| (1.0 - f.far * z).clamp(0.0, 1.0);
     let mut small = vec![[0.0f32; 4]; sw * sh];
     let mut any = false;
-    for y in 0..h {
-        for x in 0..w {
-            let k = circle(near[y * w + x]);
-            let p = &out[(y * w + x) * 4..(y * w + x) * 4 + 4];
-            if k > 0.02 && p[3] == 255 {
-                any = true;
-                let k = (k * 4.0).min(1.0);
-                let s = &mut small[y / STEP * sw + x / STEP];
-                (0..3).for_each(|c| s[c] += p[c] as f32 * k);
-                s[3] += k;
+    for (y, (line, row)) in near.chunks_exact(w).zip(out.chunks_exact(w * 4)).enumerate() {
+        let to = &mut small[y / STEP * sw..(y / STEP + 1) * sw];
+        for ((s, zs), ps) in to.iter_mut().zip(line.chunks(STEP)).zip(row.chunks(STEP * 4)) {
+            for (z, p) in zs.iter().zip(ps.as_chunks::<4>().0) {
+                let k = circle(*z);
+                let k = if k > 0.02 && p[3] == 255 { (k * 4.0).min(1.0) } else { 0.0 };
+                any |= k > 0.0;
+                let p = [p[0] as f32, p[1] as f32, p[2] as f32, 1.0];
+                (0..4).for_each(|c| s[c] += p[c] * k);
             }
         }
     }
