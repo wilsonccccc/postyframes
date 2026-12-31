@@ -502,8 +502,13 @@ fn hide(q: V3) -> V3 {
     [q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48].map(|v| v * 76.0)
 }
 
-fn slub(x: f32, y: f32, k: f32) -> f32 {
-    if k > 0.0 { (noise([x * 86.0, y * 5.0, 3.0]) + noise([x * 5.0, y * 86.0, 9.0])) * k } else { 0.0 }
+fn slub(x: f32, y: f32, k: f32, far: f32) -> f32 {
+    let thread = |a: f32, b: f32, z: f32| {
+        let v = noise([a * 150.0, b * 5.0, z]);
+        v * 0.07 + smooth(0.28, 0.5, v) * 0.1
+    };
+    let near = if k > 0.0 { (thread(x, y, 3.0) + thread(y, x, 9.0)) * k } else { 0.0 };
+    if far > 0.0 { near + (noise([x * 46.0, y * 3.0, 5.0]) + noise([x * 3.0, y * 46.0, 7.0])) * far * 0.045 } else { near }
 }
 
 fn cracks(q: V3, held: &mut [Option<Cube>]) -> f32 {
@@ -597,6 +602,10 @@ fn glow_edge(kind: Option<V3>, base: V3, facing: f32) -> V3 {
 fn pore(q: V3, b: f32, held: &mut Option<Cube>) -> f32 {
     let k = (1.0 - b * 180.0).clamp(0.0, 1.0);
     if k > 0.0 { smooth(0.1, 0.55, noise_in([q[0] * 5.0, q[1] * 150.0, q[2] * 150.0], held)) * k * k } else { 0.0 }
+}
+
+fn grain(q: V3, k: f32) -> f32 {
+    if k > 0.0 { smooth(0.2, 0.5, noise([q[0] * 8.0 + 2.0, q[1] * 128.0, q[2] * 128.0])) * k } else { 0.0 }
 }
 
 fn close(q: V3, b: f32) -> f32 {
@@ -713,8 +722,8 @@ impl Surface {
             }
             Skin::Linen => {
                 let (x, y) = if n[1].abs() > 0.7 { (q[0], q[2]) } else { (q[0] + q[2], q[1]) };
-                let w = wave(x * 180.0) * wave(y * 180.0) * fine(75.0);
-                grey(0.96 + w * 0.09 + slub(x, y, fine(86.0)) * 0.2 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.1)
+                let w = wave(x * 460.0) * wave(y * 460.0) * fine(180.0);
+                grey(0.99 + w * 0.08 + slub(x, y, fine(150.0), fine(46.0)) + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.05)
             }
             Skin::Rock => {
                 let big = cloud(q.map(|v| v * 2.2), 5, b * 2.2);
@@ -736,7 +745,7 @@ impl Surface {
             Skin::Worn => {
                 let k = fine(76.0);
                 let fold = if k > 0.0 { (cracks(q, &mut [None; 2]) - 0.55) * k } else { 0.0 };
-                grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.26 + fold * 0.3 + crease(q, fine(18.0), &mut None) * 0.1)
+                grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.1 + fold * 0.24 + crease(q, fine(18.0), &mut None) * 0.05)
             }
             Skin::Turned => {
                 let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
@@ -750,7 +759,7 @@ impl Surface {
                 let year = r.floor();
                 let f = r - year;
                 let late = smooth(0.42, 0.93, f) * (1.0 - smooth(0.93, 1.0, f)) * fine(22.0) + 0.27 * (1.0 - fine(22.0));
-                let v = 1.03 - late * (0.11 + 0.08 * cell(year as i32, 3, 9)) + cell(year as i32, 1, 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close([l, a, c], b);
+                let v = 1.03 - late * (0.17 + 0.1 * cell(year as i32, 3, 9)) + cell(year as i32, 1, 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close([l, a, c], b) - grain([l, a, c], fine(128.0)) * 0.17;
                 [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
             }
             Skin::Vein => {
@@ -765,8 +774,8 @@ impl Surface {
             Skin::Flesh => {
                 let big = cloud(q.map(|v| v * 7.0), 3, b * 7.0);
                 let dot = hair(q.map(|v| v * 90.0), 90.0);
-                let v = 1.0 + big * 0.03 + dot * 0.05;
-                [v, v * (0.99 - big * 0.05), v * (0.99 - big * 0.04)]
+                let v = 1.0 + big * 0.05 + dot * 0.09;
+                [v, v * (0.98 - big * 0.08), v * (0.98 - big * 0.07)]
             }
             Skin::Satin => {
                 let i = scratched(self.long, n);
@@ -802,7 +811,11 @@ impl Surface {
                 smooth(0.07 - soft * 0.5, 0.07 + soft, (fx.min(1.0 - fx) * 2.33).min(fy.min(1.0 - fy))) * 0.015
             }
             Skin::Grass => noise_in([q[0] * 38.0, q[1] * 8.0, q[2] * 38.0], &mut held[0]) * fine(38.0) * 0.012,
-            Skin::Fabric | Skin::Linen => {
+            Skin::Linen => {
+                let (x, y) = if n[1].abs() > 0.7 { (q[0], q[2]) } else { (q[0] + q[2], q[1]) };
+                wave(x * 460.0) * wave(y * 460.0) * fine(180.0) * 0.0006 + slub(x, y, fine(150.0), fine(46.0)) * 0.004
+            }
+            Skin::Fabric => {
                 let (x, y) = if n[1].abs() > 0.7 { (q[0], q[2]) } else { (q[0] + q[2], q[1]) };
                 wave(x * 180.0) * wave(y * 180.0) * fine(75.0) * 0.002
             }
@@ -813,12 +826,12 @@ impl Surface {
             Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
             Skin::Worn => {
                 let k = fine(76.0);
-                let fold = if k > 0.0 { cracks(q, &mut held[..2]) * k * 0.002 } else { 0.0 };
+                let fold = if k > 0.0 { cracks(q, &mut held[..2]) * k * 0.0036 } else { 0.0 };
                 fold + crease(q, fine(18.0), &mut held[2]) * 0.007
             }
             Skin::Timber => noise_in([l * 2.4, a * 130.0, c * 130.0], &mut held[0]) * fine(130.0) * 0.0004 - pore([l, a, c], b, &mut held[1]) * 0.0005,
             Skin::Rubber => noise_in(q.map(|v| v * 150.0), &mut held[0]) * fine(150.0) * 0.0005,
-            Skin::Flesh => cloud_in(q.map(|v| v * 60.0), 2, b * 60.0, held) * 0.0012,
+            Skin::Flesh => cloud_in(q.map(|v| v * 60.0), 2, b * 60.0, held) * 0.002,
             Skin::Leather | Skin::Turned | Skin::Satin | Skin::Vein => 0.0,
         }
     }
@@ -4048,7 +4061,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Some(Skin::Marble | Skin::Vein) => 0.7,
                 Some(Skin::Rubber) => 0.16,
                 Some(Skin::Flesh) => 0.3,
-                Some(Skin::Leather | Skin::Worn) => 0.5,
+                Some(Skin::Leather) => 0.5,
+                Some(Skin::Worn) => 0.62,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
                 None if g("hair").is_some() => 0.16,
