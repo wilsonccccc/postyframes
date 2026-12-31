@@ -107,8 +107,8 @@ pub fn draw(map: &mut Pixmap, e: &Effect, s: &Shape, p: &Place) {
                 }
                 let r = 0.05 + 0.06 * chance(i, j * 5 + n, 67);
                 let sway = 0.12 * (t * 1.7 + TAU * chance(i, j, 68)).sin();
-                let cx = 0.25 + 0.5 * chance(i, j * 3 + n, 69) + sway;
-                let cy = 0.2 + 0.6 * chance(i * 3 + n, j, 70);
+                let cx = 0.34 + 0.32 * chance(i, j * 3 + n, 69) + sway;
+                let cy = 0.22 + 0.56 * chance(i * 3 + n, j, 70);
                 let d = (x - x.floor() - cx).hypot(y - y.floor() - cy);
                 let soft = 0.25 + 0.75 * near;
                 smooth(r * (1.0 + soft), r * (1.0 - soft * 0.8), d) * (0.6 + 0.3 * near)
