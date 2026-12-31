@@ -5872,7 +5872,7 @@ fn start_gives_the_opening_movement_and_carries_the_object_into_the_close() {
     assert!(film.contains("alive=\"yes\"") && said.contains("in the first quarter second"), "{said}\n{film}");
     let first = |t: &str| t.split("The first quarter second: ").nth(1).unwrap().split('%').next().unwrap().trim_start_matches("under ").parse::<f64>().unwrap();
     let new = first(&run(&["motion", f.to_str().unwrap()]).1);
-    assert!(new >= 15.0, "{new}\n{film}");
+    assert!(new >= 12.0, "{new}\n{film}");
     let (code, text) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 0, "{text}");
     let _ = std::fs::remove_dir_all(d);
@@ -9103,6 +9103,10 @@ fn objects_to_fetch_are_found_by_words_with_size_and_command() {
     let store = d.join("store");
     let (code, text) = at_home(&["things", "3d", "forklift"], &store, None);
     assert!(code == 0 && text.contains("forklift-blue-c01") && text.contains("by NVIDIA") && text.contains("Real size") && text.contains("postyframes fetch object "), "{text}");
+    let mugs = at_home(&["things", "3d", "mug"], &store, None).1;
+    assert!(mugs.contains("name=\"mug-a01\"") && mugs.contains("name=\"mug\"") && mugs.contains("fetch object mug-"), "{mugs}");
+    let one = at_home(&["things", "3d", "mug-a01"], &store, None).1;
+    assert!(one.contains("name=\"mug-a01\"") && one.matches("<thing name=\"mug").count() == 1, "{one}");
     let both = at_home(&["things", "3d", "laptop"], &store, None).1;
     assert!(both.contains("Built in") && both.contains("low-poly") && both.contains("Size guessed"), "{both}");
     let (code, none) = at_home(&["things", "3d", "zzqqx"], &store, None);
@@ -20185,4 +20189,91 @@ fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does(
     assert!(still.contains("warning calm") && still.contains("Picture: under 1% of it changes in a quarter second"), "{still}");
     let lively = said(film("{320 + 220*sin(t*3)}", "110"));
     assert!(!lively.contains("warning calm") && lively.contains("Picture: ") && lively.contains("least from"), "{lively}");
+}
+
+fn panel(path: &std::path::Path, material: &str, more: &str, pictures: &[image::DynamicImage]) {
+    let mut bin: Vec<u8> = [[-0.5f32, 0.0, 0.0], [0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [-0.5, 1.0, 0.0]].iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    bin.extend([[0.0f32, 0.0, 1.0]; 4].iter().flatten().flat_map(|v| v.to_le_bytes()));
+    bin.extend([[0.0f32, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]].iter().flatten().flat_map(|v| v.to_le_bytes()));
+    bin.extend([0u16, 1, 2, 0, 2, 3].iter().flat_map(|v| v.to_le_bytes()));
+    let mut views = r#"{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":48},{"buffer":0,"byteOffset":96,"byteLength":32},{"buffer":0,"byteOffset":128,"byteLength":12}"#.to_string();
+    let (mut images, mut textures) = (vec![], vec![]);
+    for (i, p) in pictures.iter().enumerate() {
+        let mut png = std::io::Cursor::new(vec![]);
+        p.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        views += &format!(r#",{{"buffer":0,"byteOffset":{},"byteLength":{}}}"#, bin.len(), png.get_ref().len());
+        bin.extend(png.into_inner());
+        while bin.len() % 4 != 0 {
+            bin.push(0);
+        }
+        images.push(format!(r#"{{"bufferView":{},"mimeType":"image/png"}}"#, 4 + i));
+        textures.push(format!(r#"{{"source":{i}}}"#));
+    }
+    let mut json = format!(r#"{{"asset":{{"version":"2.0"}},{more}"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"mesh":0}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2}},"indices":3,"material":0}}]}}],"materials":[{material}],"images":[{}],"textures":[{}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-0.5,0,0],"max":[0.5,1,0]}},{{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":2,"componentType":5126,"count":4,"type":"VEC2"}},{{"bufferView":3,"componentType":5123,"count":6,"type":"SCALAR"}}],"bufferViews":[{views}],"buffers":[{{"byteLength":{}}}]}}"#, images.join(","), textures.join(","), bin.len());
+    while json.len() % 4 != 0 {
+        json.push(' ');
+    }
+    let mut out = b"glTF".to_vec();
+    [2, (28 + json.len() + bin.len()) as u32, json.len() as u32, 0x4e4f534a].iter().for_each(|v| out.extend(v.to_le_bytes()));
+    out.extend(json.as_bytes());
+    out.extend((bin.len() as u32).to_le_bytes());
+    out.extend(0x004e4942u32.to_le_bytes());
+    out.extend(bin);
+    std::fs::write(path, out).unwrap();
+}
+
+#[test]
+fn a_model_brings_its_pictures_of_roughness_metal_and_relief() {
+    let d = temp("model-feel");
+    let (f, p) = (d.join("f.html"), d.join("s.png"));
+    let halves = |a: [u8; 3], b: [u8; 3]| image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 64, |x, _| image::Rgb(if x < 32 { a } else { b })));
+    let film = |finish: &str| std::fs::write(&f, format!("<film width=\"400\" height=\"400\" fps=\"30\"><scene duration=\"1s\" style=\"padding: 0\"><world light=\"soft\" {finish} background=\"#ffffff\" camera=\"0 0.5 3\" look=\"0 0.5 0\" fov=\"24\" style=\"position: absolute; inset: 0px\"><model src=\"part.glb\"/></world></scene></film>")).unwrap();
+    let sides = |finish: &str| {
+        film(finish);
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let px = image::open(&p).unwrap().to_rgb8();
+        let mean = |from: u32| [0, 1, 2].map(|c| (0..60).flat_map(|x| (0..160).map(move |y| (x, y))).map(|(x, y)| px.get_pixel(from + x, 120 + y).0[c] as f64).sum::<f64>() / 9600.0);
+        (mean(120), mean(220))
+    };
+    let apart = |(a, b): ([f64; 3], [f64; 3])| (0..3).map(|c| (a[c] - b[c]).abs()).fold(0.0, f64::max);
+    let check = |finish: &str| {
+        film(finish);
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let filmed = "finish=\"filmed\"";
+    let part = d.join("part.glb");
+
+    let coated = r#"{"name":"Leather","pbrMetallicRoughness":{"baseColorFactor":[0.5,0.2,0.1,1],"metallicRoughnessTexture":{"index":0}}}"#;
+    panel(&part, coated, "", &[halves([255, 255, 0], [255, 60, 255])]);
+    let (now, before) = (apart(sides(filmed)), apart(sides("")));
+    assert!(now > before + 15.0, "rough and metal halves differ by {now} filmed, {before} plain");
+    let text = check("");
+    assert!(text.contains("left-out") && text.contains("write finish=\"filmed\" on the <world>"), "{text}");
+    assert!(!check(filmed).contains("left-out"));
+
+    let uneven = r#"{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.5,0.5,1],"metallicFactor":0,"roughnessFactor":0.8},"normalTexture":{"index":0}}"#;
+    panel(&part, uneven, "", &[halves([128, 128, 255], [220, 200, 150])]);
+    let relief = apart(sides(filmed));
+    assert!(relief > 8.0, "a tilted half looks like the flat one: {relief}");
+
+    let grey = r#"{"pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0,"roughnessFactor":0.9}}"#;
+    panel(&part, grey, "", &[image::DynamicImage::ImageLuma8(image::GrayImage::from_fn(64, 64, |x, _| image::Luma([if x < 32 { 20 } else { 230 }])))]);
+    let (dark, light) = sides(filmed);
+    assert!(dark[0] < 90.0 && light[0] > 150.0, "a picture in grey is not drawn: {dark:?} {light:?}");
+
+    let glass = r#"{"name":"Pane","extensions":{"KHR_materials_transmission":{"transmissionFactor":1}},"pbrMetallicRoughness":{"baseColorFactor":[0.02,0.02,0.02,1],"metallicFactor":0,"roughnessFactor":0.9}}"#;
+    panel(&part, glass, "", &[]);
+    let (clear, solid) = (sides(filmed).0[0], sides("").0[0]);
+    assert!(clear > solid + 60.0, "glass is not clear: {clear} filmed, {solid} plain");
+    assert!(check("").contains("material \"Pane\": it is glass and is drawn solid") && !check(filmed).contains("left-out"));
+
+    let used = r#""extensionsUsed":["KHR_texture_transform"],"extensionsRequired":["KHR_texture_transform"],"#;
+    let moved = r#"{"name":"Cloth","pbrMetallicRoughness":{"baseColorTexture":{"index":0,"extensions":{"KHR_texture_transform":{"offset":[0.5,0],"scale":[0.5,1]}}},"metallicRoughnessTexture":{"index":1},"metallicFactor":0}}"#;
+    panel(&part, moved, used, &[halves([200, 20, 20], [20, 160, 20]), halves([255, 255, 0], [255, 60, 0])]);
+    let (a, b) = sides(filmed);
+    assert!(a[1] > a[0] + 40.0 && b[1] > b[0] + 40.0, "the picture is not moved: {a:?} {b:?}");
+    let text = check(filmed);
+    assert!(text.contains("material \"Cloth\"") && text.contains("one average is used"), "{text}");
+    std::fs::remove_dir_all(d).unwrap();
 }

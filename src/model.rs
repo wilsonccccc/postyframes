@@ -362,8 +362,8 @@ pub fn left(dir: &Path, src: &str, filmed: bool) -> Vec<String> {
         if m["emissiveTexture"].is_object() && m["emissiveFactor"].as_array().is_some_and(|v| v.iter().any(|x| x.as_f64().unwrap_or(0.0) > 0.0)) {
             lost.push("its picture of what glows is not drawn; a <light> at that place helps");
         }
-        if m["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().unwrap_or(0.0) > 0.3 && m["alphaMode"] != "BLEND" {
-            lost.push("it is glass and is drawn solid; give the file alphaMode BLEND with a low alpha for this material");
+        if !filmed && m["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().unwrap_or(0.0) > 0.3 && m["alphaMode"] != "BLEND" {
+            lost.push("it is glass and is drawn solid; finish=\"filmed\" on the <world> makes it clear");
         }
         out.extend(lost.into_iter().map(|l| format!("{src}, {}: {l}", named(m, i))));
     }
@@ -405,33 +405,43 @@ pub fn load(dir: &Path, src: &str, play: Option<&str>, own: bool, alive: bool, r
             let p = m.pbr_metallic_roughness();
             let f = p.base_color_factor();
             let tint = if ours { f } else { [lin(f[0]), lin(f[1]), lin(f[2]), f[3]] };
+            let said = said(&m);
+            let through = said["extensions"]["KHR_materials_transmission"]["transmissionFactor"].as_f64().filter(|v| rich && *v > 0.3 && m.alpha_mode() != gltf::material::AlphaMode::Blend);
             let (cut, blend) = match m.alpha_mode() {
+                _ if through.is_some() => (None, true),
                 gltf::material::AlphaMode::Mask => (Some(m.alpha_cutoff().unwrap_or(0.5)), false),
                 gltf::material::AlphaMode::Blend => (None, true),
                 _ => (None, false),
             };
             let tex = p.base_color_texture().map(|t| t.texture().source().index()).and_then(|k| texture(images.get(k)?, &mut kept[k], tint, blend || cut.is_some()));
-            let said = said(&m);
             let lead = crate::light::lead(said);
             let same = |t: &serde_json::Value| Some(crate::light::shift(t)) == lead;
             let (mut metal, mut rough, mut feel, mut bump) = (p.metallic_factor(), p.roughness_factor(), None, None);
-            if rich || ours {
-                let felt = &said["pbrMetallicRoughness"]["metallicRoughnessTexture"];
-                if let Some((k, (mut px, _))) = p.metallic_roughness_texture().map(|t| t.texture().source().index()).and_then(|k| Some((k, dots(images.get(k)?)?))) {
+            if through.is_some() {
+                metal = 0.0;
+            } else if rich || ours {
+                let taken = |k: usize| images.get(k).and_then(|i| Some((i.width, i.height, dots(i)?.0)));
+                let felt = p.metallic_roughness_texture().and_then(|t| taken(t.texture().source().index()));
+                let open = m.occlusion_texture().filter(|_| same(&said["occlusionTexture"])).and_then(|t| taken(t.texture().source().index()));
+                let fits = felt.is_none() || same(&said["pbrMetallicRoughness"]["metallicRoughnessTexture"]);
+                if rich && fits && let Some((w, h, _)) = felt.as_ref().or(open.as_ref()) {
+                    let px = (0..*h).flat_map(|y| (0..*w).map(move |x| (x, y))).map(|(x, y)| {
+                        let near = |(a, b, px): &(u32, u32, Vec<[u8; 3]>)| px[((y as u64 * *b as u64 / *h as u64) * *a as u64 + x as u64 * *a as u64 / *w as u64) as usize];
+                        let q = felt.as_ref().map_or([255; 3], near);
+                        [q[1], q[2], open.as_ref().map_or(255, |o| near(o)[0])]
+                    });
+                    feel = Some(Arc::new(Tex::feel(*w, *h, px.collect(), rough, metal)));
+                }
+                if let Some((.., px)) = &felt {
                     let n = px.len().max(1) as f64 * 255.0;
                     let (r, b) = px.iter().fold((0.0, 0.0), |s, c| (s.0 + c[1] as f64, s.1 + c[2] as f64));
-                    if rich && same(felt) {
-                        let open = m.occlusion_texture().is_some_and(|t| t.texture().source().index() == k);
-                        px.iter_mut().for_each(|c| *c = [c[1], c[2], if open { c[0] } else { 255 }]);
-                        feel = Some(Arc::new(Tex::feel(images[k].width, images[k].height, px, rough, metal)));
-                    }
                     (rough, metal) = (rough * (r / n) as f32, metal * (b / n) as f32);
                 }
                 if let Some(t) = m.normal_texture().filter(|_| rich && same(&said["normalTexture"])) {
                     bump = images.get(t.texture().source().index()).and_then(|i| Some(Arc::new(Tex::bump(i.width, i.height, dots(i)?.0, t.scale()))));
                 }
             }
-            Mat { color: [tint[0], tint[1], tint[2]], texture: tex, metal: metal.clamp(0.0, 1.0), rough: rough.clamp(0.0, 1.0), alpha: if blend { tint[3] } else { 1.0 }, cut, blend, glow: ours && m.emissive_factor().iter().any(|v| *v > 0.0), screen: None, feel, bump }
+            Mat { color: [tint[0], tint[1], tint[2]], texture: tex, metal: metal.clamp(0.0, 1.0), rough: rough.clamp(0.0, 1.0), alpha: if let Some(v) = through { 1.0 - 0.75 * v.min(1.0) as f32 } else if blend { tint[3] } else { 1.0 }, cut, blend, glow: ours && m.emissive_factor().iter().any(|v| *v > 0.0), screen: None, feel, bump }
         })
         .collect();
     let plain = mats.len();

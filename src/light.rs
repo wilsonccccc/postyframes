@@ -474,28 +474,30 @@ impl Paint {
         }
         let lead = lead(m).unwrap_or(UNMOVED);
         (out.shift, out.set) = lead;
-        if let Some(mut t) = f.picture(&p["metallicRoughnessTexture"]) {
-            if shift(&p["metallicRoughnessTexture"]) == lead {
-                let open = m["occlusionTexture"]["index"] == p["metallicRoughnessTexture"]["index"];
-                let (rough, metal) = (out.rough, out.metal);
-                let kept = |v: u8, k: f32| (v as f32 * k).round().clamp(0.0, 255.0) as u8;
-                let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
-                let shown = image::RgbaImage::from_fn(t.width(), t.height(), |x, y| {
-                    let q = t.get_pixel(x, y);
-                    let v = [if open { q[0] } else { 255 }, kept(q[1], rough), kept(q[2], metal)];
-                    (0..3).for_each(|i| (lo[i], hi[i]) = (lo[i].min(v[i]), hi[i].max(v[i])));
-                    image::Rgba([v[0], v[1], v[2], 255])
-                });
-                out.feel = (0..3).any(|i| hi[i] - lo[i] > 6).then_some(shown);
-            }
-            t.pixels_mut().for_each(|q| q[3] = 255);
+        let felt = f.picture(&p["metallicRoughnessTexture"]);
+        let open = Some(&m["occlusionTexture"]).filter(|t| shift(t) == lead).and_then(|t| f.picture(t));
+        if (felt.is_none() || shift(&p["metallicRoughnessTexture"]) == lead) && let Some((w, h)) = felt.as_ref().or(open.as_ref()).map(|t| t.dimensions()) {
+            let (rough, metal) = (out.rough, out.metal);
+            let kept = |v: u8, k: f32| (v as f32 * k).round().clamp(0.0, 255.0) as u8;
+            let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
+            let shown = image::RgbaImage::from_fn(w, h, |x, y| {
+                let near = |t: &image::RgbaImage| t.get_pixel((x as u64 * t.width() as u64 / w as u64) as u32, (y as u64 * t.height() as u64 / h as u64) as u32).0;
+                let q = felt.as_ref().map_or([255; 4], near);
+                let v = [open.as_ref().map_or(255, |o| near(o)[0]), kept(q[1], rough), kept(q[2], metal)];
+                (0..3).for_each(|i| (lo[i], hi[i]) = (lo[i].min(v[i]), hi[i].max(v[i])));
+                image::Rgba([v[0], v[1], v[2], 255])
+            });
+            out.feel = (0..3).any(|i| hi[i] - lo[i] > 6).then_some(shown);
+        }
+        if let Some(t) = felt {
             let n = (t.width() * t.height()) as f64 * 255.0;
             let (g, b) = t.pixels().fold((0.0, 0.0), |s, q| (s.0 + q[1] as f64, s.1 + q[2] as f64));
             out.rough *= (g / n) as f32;
             out.metal *= (b / n) as f32;
         }
         let relief = &m["normalTexture"];
-        if shift(relief) == lead && let Some(t) = f.picture(relief) {
+        if shift(relief) == lead && let Some(mut t) = f.picture(relief) {
+            t.pixels_mut().for_each(|q| q[3] = 255);
             let much = num(&relief["scale"], 1.0);
             out.bump = (much != 0.0 && t.pixels().any(|q| q[0].abs_diff(128) > 3 || q[1].abs_diff(128) > 3)).then_some((t, much));
         }
@@ -1092,4 +1094,43 @@ fn lighter(s: Soup, most: usize, painted: &dyn Fn(u16) -> bool) -> Soup {
     }
     o.tri = tri.into_iter().zip(alive).filter(|t| t.1).map(|t| t.0).collect();
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_smaller_copy_keeps_roughness_metal_and_relief() {
+        let mut out = Out { bin: vec![], views: vec![] };
+        let flat = |v: &[f32]| v.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        out.view(&flat(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]));
+        out.view(&flat(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]));
+        let halves = |a: [u8; 3], b: [u8; 3]| {
+            let mut png = std::io::Cursor::new(vec![]);
+            image::RgbImage::from_fn(32, 32, |x, _| image::Rgb(if x < 16 { a } else { b })).write_to(&mut png, image::ImageFormat::Png).unwrap();
+            png.into_inner()
+        };
+        out.view(&halves([10, 200, 0], [10, 100, 250]));
+        out.view(&halves([128, 128, 255], [200, 128, 200]));
+        out.view(&halves([255, 0, 0], [40, 0, 0]));
+        let doc = json!({
+            "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}], "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "material": 0}]}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}, {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC2"}],
+            "images": [{"bufferView": 2}, {"bufferView": 3}, {"bufferView": 4}], "textures": [{"source": 0}, {"source": 1}, {"source": 2}],
+            "materials": [{"pbrMetallicRoughness": {"metallicRoughnessTexture": {"index": 0}, "roughnessFactor": 0.5}, "normalTexture": {"index": 1, "scale": 0.7}, "occlusionTexture": {"index": 2}}]
+        });
+        let made = make(&pack(doc, out, "x"), &Wish { credit: "x", most: 100, turn: 0.0 }).unwrap();
+        let f = File::open(&made.glb).unwrap();
+        let m = &f.doc["materials"][0];
+        let felt = f.picture(&m["pbrMetallicRoughness"]["metallicRoughnessTexture"]).unwrap();
+        for (x, want) in [(4, [255, 100, 0]), (28, [40, 50, 250])] {
+            let q = felt.get_pixel(x, 16).0;
+            assert!((0..3).all(|i| q[i].abs_diff(want[i]) < 12), "{q:?} instead of {want:?}");
+        }
+        assert_eq!((m["pbrMetallicRoughness"]["roughnessFactor"].as_f64(), m["pbrMetallicRoughness"]["metallicFactor"].as_f64()), (Some(1.0), Some(1.0)));
+        assert!((m["normalTexture"]["scale"].as_f64().unwrap() - 0.7).abs() < 1e-4 && f.picture(&m["normalTexture"]).is_some());
+        let again = Paint::read(&f, m);
+        assert!((again.rough - 0.294).abs() < 0.02 && (again.metal - 0.49).abs() < 0.02, "{} {}", again.rough, again.metal);
+    }
 }

@@ -347,7 +347,11 @@ pub fn exact(name: &str) -> Option<&'static Object> {
 }
 
 pub fn list(words: &str) -> Option<String> {
-    let found = exact(words.trim()).filter(|o| o.offered()).map_or_else(|| find(words), |o| vec![o]);
+    let mut found = find(words);
+    if let Some(o) = exact(words.trim()).filter(|o| o.offered()) {
+        found.retain(|x| !o.real() && x.real());
+        found.push(o);
+    }
     if found.is_empty() {
         return None;
     }

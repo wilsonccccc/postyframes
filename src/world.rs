@@ -2177,7 +2177,7 @@ pub struct World {
     shots: Vec<Shot>,
     props: Vec<Prop>,
     floor: Option<f32>,
-    filmed: bool,
+    pub filmed: bool,
     faithful: bool,
     camera: Vec<Num>,
     look: Vec<Num>,

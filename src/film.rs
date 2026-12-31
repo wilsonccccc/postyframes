@@ -2016,9 +2016,8 @@ impl Loader<'_> {
         match crate::world::read(e, self.dir, self.scene.1, (w, h, fps), &texts) {
             Ok(mut world) => {
                 let mut left: Vec<String> = e.value().attr("data-left-out").filter(|_| e.value().attr("data-raw-world").is_some()).into_iter().flat_map(|v| v.split('|')).map(str::to_string).collect();
-                let filmed = e.value().attr("finish").is_some_and(|v| v.trim() == "filmed");
                 for src in e.descendent_elements().filter(|x| x.value().name() == "model").filter_map(|x| x.value().attr("src")) {
-                    left.extend(crate::model::left(self.dir, src, filmed));
+                    left.extend(crate::model::left(self.dir, src, world.filmed));
                 }
                 for text in left {
                     if !self.problems.iter().any(|q| q.text == text) {
