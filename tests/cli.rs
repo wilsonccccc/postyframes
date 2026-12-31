@@ -7191,7 +7191,7 @@ fn reading_a_film_downloads_nothing_and_says_what_is_missing() {
     let f = d.join("f.html");
     let p = f.to_str().unwrap();
     let see = |args: &[&str]| at_home(args, &d.join("store"), Some(&path));
-    for (head, fetch, size, need) in [("", "postyframes fetch voice en`", "2400 MB", "by itself, once, about 1300 MB"), ("lang=\"fr\"", "postyframes fetch voice fr`", "1100 MB", "by itself, once, about 1100 MB")] {
+    for (head, fetch, size, need) in [("", "postyframes fetch voice en`", "2040 MB", "by itself, once, about 1300 MB"), ("lang=\"fr\"", "postyframes fetch voice fr`", "740 MB", "by itself, once, about 740 MB")] {
         std::fs::write(&f, spoken_film(head, "<voice>Say the word Radio and wait.</voice><captions/>", "Radio")).unwrap();
         let (code, text) = see(&["check", p]);
         assert!(code == 0 && text.contains(" 0 errors") && text.matches("voice-away").count() == 1, "{text}");
@@ -9545,7 +9545,7 @@ fn hindi_has_a_voice_and_other_languages_have_more_by_name() {
     };
     let hindi = "रात दस बजे से पहले ऑर्डर करें, और आपकी रोटी तैयार मिलेगी।";
     let (code, text) = see("lang=\"hi\"", &format!("<voice>{hindi}</voice>"));
-    assert!(code != 1 && text.contains("the Hindi voice is not on this computer yet") && text.contains("fetch voice hi`") && text.contains("about 1334 MB"), "{text}");
+    assert!(code != 1 && text.contains("the Hindi voice is not on this computer yet") && text.contains("fetch voice hi`") && text.contains("about 1330 MB"), "{text}");
     assert!(!text.contains("voice-language") && !text.contains("Pokka"), "{text}");
     let (_, text) = see("lang=\"fr\"", &format!("<voice>{hindi}</voice>"));
     assert!(text.contains("voice-language") && text.contains("Write lang=\"hi\""), "{text}");
@@ -19357,7 +19357,7 @@ fn small_answers_leave_nothing_to_guess() {
     let (_, fetch) = run(&["fetch", "--help"]);
     let guide = run(&["guide", "sound"]).1;
     for (who, text) in [("voices", &voices), ("fetch --help", &fetch), ("guide sound", &guide)] {
-        assert!(text.contains("2400 MB") && text.contains("1100 MB") && text.contains("1300 MB"), "{who}: {text}");
+        assert!(text.contains("2040 MB") && text.contains("740 MB") && text.contains("1300 MB"), "{who}: {text}");
     }
     assert!(run(&["parts"]).1.contains("only together with position: absolute"));
     assert!(run(&["guide"]).1.contains("<h1 count-from=\"0\" count-duration=\"2s\">57 °C</h1>"));

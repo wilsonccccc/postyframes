@@ -373,11 +373,16 @@ fn stands(tool: &Tool) -> bool {
     })
 }
 
+fn about(mb: u64) -> u64 {
+    if mb > 100 { (mb + 5) / 10 * 10 } else { mb }
+}
+
 fn command(words: &[&str]) -> String {
     let own = |w: &str| w == "hi" || MORE.iter().any(|m| m.name == w);
     let (one, other) = (words.iter().any(|w| *w == "en" || own(w)), words.iter().any(|w| *w != "hearing" && !own(w)));
     let tools = [(&SPEAKER, one), (&TALKER, other)];
     let size: u64 = tools.iter().filter(|t| t.1).map(|t| t.0).filter(|t| !stands(t)).map(|t| t.size).sum::<u64>() + words.iter().map(|w| listen::missing(Some(heard_as(w)))).max().unwrap_or(0) + if words.contains(&"hearing") && !listen::ready(None) { 4 } else { 0 };
+    let size = about(size);
     let uv = if !one && !other || Command::new("uv").arg("--version").output().is_ok() { "" } else { ". It needs \"uv\" first (astral.sh/uv)" };
     format!("`postyframes fetch voice {}` brings {}, once, about {size} MB{uv}", words.join(" "), if *words == ["hearing"] || words.iter().all(|w| MORE.iter().any(|m| m.name == *w)) { "it" } else { "every voice of the language, for work without network" })
 }
@@ -410,6 +415,7 @@ pub fn lacking(cache: &Path, lines: &[Line]) -> Option<String> {
     let (one, other) = (open.iter().any(|l| kokoro(l) || more(l).is_some()), open.iter().any(|l| !kokoro(l) && more(l).is_none()));
     let timed: std::collections::BTreeSet<&str> = open.iter().filter(|l| !kokoro(l) || more(l).is_some()).map(|l| l.lang.as_str()).filter(|l| !hears(l)).collect();
     let need = [(&SPEAKER, one), (&TALKER, other)].iter().filter(|t| t.1 && !stands(t.0)).map(|t| t.0.size).sum::<u64>() + timed.iter().map(|l| listen::missing(Some(l))).sum::<u64>();
+    let need = about(need);
     Some(format!("the {} voice is not on this computer yet, and only commands that make the film download it. So {} of {} spoken lines {} not heard: word times and scene lengths are estimated from the text and can shift, and the sound was not measured. Rendering this film fetches what it needs by itself, once, about {need} MB. {}", names.join(" and "), open.len(), lines.len(), if open.len() == 1 { "was" } else { "were" }, command(&words)) + ". Without a download: your own recording, <voice src=\"me.wav\" words=\"me.json\">")
 }
 
