@@ -191,6 +191,7 @@ static HEAP: room::Counted = room::Counted;
 static SET: std::sync::OnceLock<(Vec<(String, String)>, usize)> = std::sync::OnceLock::new();
 
 use film::{Film, Kind, Problem};
+use rayon::prelude::*;
 use serde_json::json;
 use std::{fmt::Write as _, path::{Path, PathBuf}, process::ExitCode, time::Instant};
 
@@ -924,18 +925,19 @@ fn tiles(film: &Film, (columns, (wide, high)): (usize, (u32, u32)), all: &[image
 
 fn page(film: &Film, times: &[f64]) -> Result<(image::RgbaImage, f64), String> {
     let (wide, high) = render::tile(film, times.len());
-    let mut canvas = draw::Canvas::new(film);
-    let (mut fill, mut all) = (0.0, vec![]);
-    for t in times {
-        let px = render::over_grey(canvas.average(film, t.min(film.dur - 0.01), 1, 0.0));
-        alive::keep(found::mark(film, t.min(film.dur - 0.01)), &px, film);
+    let small: Vec<(image::RgbaImage, f64)> = times.par_iter().map_init(|| draw::Canvas::new(film), |canvas, t| {
+        let t = t.min(film.dur - 0.01);
+        let px = render::over_grey(canvas.average(film, t, 1, 0.0));
+        let key = found::mark(film, t);
+        alive::keep(key, &px, film);
         let full = image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).ok_or("the picture could not be made")?;
         let cells = busy(&full);
-        let part = if check::pictured(film, &draw::shot(film, t.min(film.dur - 0.01)).facts) { 1.0 } else { cells[0] };
-        memo::put(found::mark(film, t.min(film.dur - 0.01)), &cells);
-        fill += part / times.len().max(1) as f64;
-        all.push(image::imageops::resize(&full, wide, high, image::imageops::FilterType::Triangle));
-    }
+        let part = if check::pictured(film, &draw::shot(film, t).facts) { 1.0 } else { cells[0] };
+        memo::put(key, &cells);
+        Ok((image::imageops::resize(&full, wide, high, image::imageops::FilterType::Triangle), part))
+    }).collect::<Result<_, String>>()?;
+    let fill = small.iter().fold(0.0, |sum, s| sum + s.1 / times.len().max(1) as f64);
+    let all: Vec<image::RgbaImage> = small.into_iter().map(|s| s.0).collect();
     Ok((tiles(film, (render::columns(film, times.len()), (wide, high)), &all, times), fill))
 }
 
