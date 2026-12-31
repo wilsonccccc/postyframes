@@ -1336,6 +1336,13 @@ struct Lamp {
     flame: Option<u32>,
     grow: Num,
     cone: Option<(Vec<Num>, Num, Num)>,
+    body: Option<Body>,
+}
+
+struct Body {
+    who: usize,
+    wide: f32,
+    scale: Vec<Num>,
 }
 
 struct Bulb {
@@ -3802,7 +3809,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if c.value().name() == "light" {
             let get = |k: &str, d: &str, want: usize| nums(c.value().attr(k).unwrap_or(d), want, 0.0).map_err(|m| format!("<light> {k}: {m}"));
-            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None } });
+            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None }, body: None });
             continue;
         }
         let lit = lamps.len();
@@ -4123,7 +4130,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Num::Still(v) => Num::Still(v + s * 0.55),
                 live => live.clone(),
             };
-            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None });
+            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None, body: None });
         }
         if tag == "mesh" && g("glow").is_some() && g("light") != Some("off") && g("air").is_none() && g("night").is_none() && lamps.len() < 8 {
             let size: Vec<f32> = g("size").unwrap_or("1").split_whitespace().filter_map(|v| v.parse().ok()).collect();
@@ -4133,7 +4140,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     Num::Still(v) => Num::Still(v * 0.8),
                     live => live,
                 };
-                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None });
+                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None, body: Some(Body { who: things.len(), wide, scale: num3("scale", "1", 1.0)? }) });
             }
         }
         let glass = match g("glass").map(str::trim) {
@@ -5466,7 +5473,7 @@ impl World {
             .filter_map(|l| {
                 let mut p: V3 = [0, 1, 2].map(|i| l.pos[i].at(t));
                 let mut to = l.cone.as_ref().map(|c| -> V3 { [0, 1, 2].map(|i| c.0[i].at(t)) });
-                let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5);
+                let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5) * self.there(l, t);
                 if let Some(s) = l.flame {
                     power *= 1.0 + 0.16 * noise([t as f32 * 9.0, s as f32 * 3.7, 0.0]);
                 }
