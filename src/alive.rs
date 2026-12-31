@@ -537,16 +537,22 @@ fn one_ground(mut text: String, path: &Path) -> (String, String) {
             continue;
         }
         let at: Vec<f64> = (0..4).map(|i| from + (to - from) * (i as f64 + 0.5) / 4.0).collect();
-        let grade = |film: &Film| -> f64 {
+        let grade = |film: &Film, most: f64| -> Option<f64> {
             let who: Vec<(usize, usize)> = film.scenes[0].nodes.iter().enumerate().filter(|(_, n)| matches!(n.kind, Kind::Text(_))).map(|(j, _)| (0, j)).collect();
-            let all: Vec<f64> = at.par_iter().map_init(|| Canvas::new(film), |c, t| behind(film, c, *t, &who).iter().map(|b| uneven(&b.2)).fold(1.0, f64::max)).collect();
-            all.iter().sum::<f64>() / all.len() as f64
+            let mut all: Vec<f64> = vec![];
+            for some in at.chunks(2) {
+                all.extend(some.par_iter().map_init(|| Canvas::new(film), |c, t| behind(film, c, *t, &who).iter().map(|b| uneven(&b.2)).fold(1.0, f64::max)).collect::<Vec<_>>());
+                if (all.iter().sum::<f64>() + (at.len() - all.len()) as f64) / at.len() as f64 > most + 1e-9 {
+                    return None;
+                }
+            }
+            Some(all.iter().sum::<f64>() / all.len() as f64)
         };
-        let was = grade(&film);
+        let Some(was) = grade(&film, f64::MAX) else { continue };
         if was < GROUNDS {
             continue;
         }
-        let held = state(&film);
+        let held = std::cell::OnceCell::new();
         let t = tags(&text, "shot")[k];
         let tag = text[t.0..t.1].to_string();
         let num = |n: &str| value(&tag, n).and_then(|v| v.parse::<f64>().ok());
@@ -571,11 +577,11 @@ fn one_ground(mut text: String, path: &Path) -> (String, String) {
             };
             let out = swap(&text, t, &new);
             let Some(now) = sound(&out, path) else { continue };
-            let g = grade(&now);
+            let Some(g) = grade(&now, best.as_ref().map_or(f64::MAX, |b| b.0).min(was * 0.72)) else { continue };
             if g > was * 0.72 || best.as_ref().is_some_and(|b| g >= b.0) {
                 continue;
             }
-            let s = state(&now);
+            let (s, held) = (state(&now), held.get_or_init(|| state(&film)));
             if s.words <= held.words + 0.02 && s.whole >= held.whole.min(0.98) - 0.02 && s.large >= held.large * 0.85 && s.first >= held.first.min(GOAL) * 0.8 {
                 best = Some((g, out, now, way.iter().map(|(n, v)| format!("{n}=\"{v:.0}\"")).collect::<Vec<_>>().join(" ")));
             }
