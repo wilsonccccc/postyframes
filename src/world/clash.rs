@@ -272,19 +272,18 @@ impl World {
             let bigger = |who: &[usize]| {
                 let size = |k: &usize| { let c = World::corners(self, *k, times[worst.0], &ats[worst.0]); bounds(c.iter()).map_or(0.0, |b| dot(sub(b.1, b.0), sub(b.1, b.0))) };
                 let named = |k: &usize| self.props.iter().any(|x| x.named && x.who.len() == 1 && x.who[0] == *k);
-                who.iter().copied().max_by(|x, y| (named(x), size(x)).partial_cmp(&(named(y), size(y))).unwrap_or(std::cmp::Ordering::Equal)).map_or(String::new(), |k| self.told(&[k], false))
+                who.iter().copied().max_by(|x, y| (named(x), size(x)).partial_cmp(&(named(y), size(y))).unwrap_or(std::cmp::Ordering::Equal))
             };
-            let (one, other) = (bigger(&p), bigger(&q));
-            let kind = |n: &str| n.split([',', '(']).nth(usize::from(n.contains('('))).unwrap_or(n).split(" in line").next().unwrap_or("").to_lowercase();
-            if one.contains("sphere") && kind(&one) == kind(&other) {
-                return None;
-            }
+            let who = (bigger(&p), bigger(&q));
             let end = bad.last().map_or(worst.0, |f| f.0);
             let lets = self.lets.iter().map(|(n, v)| (n.clone(), v.at(lo), v.at(times[worst.0]))).filter(|(_, x, y)| x.is_finite() && y.is_finite() && (x - y).abs() > 0.02 * x.abs().max(y.abs()).max(0.05)).collect();
-            Some(Clash { from: times[bad[0].0] - 0.02, to: (times[end] - 0.02 + PACE).min(long), touch: lo, a: one, b: other, part: worst.1.0, deep: worst.1.1, lets })
+            Some((who, Clash { from: times[bad[0].0] - 0.02, to: (times[end] - 0.02 + PACE).min(long), touch: lo, a: String::new(), b: String::new(), part: worst.1.0, deep: worst.1.1, lets }))
         };
         let pairs: Vec<(usize, usize)> = (0..parts.len()).flat_map(|a| (a + 1..parts.len()).map(move |b| (a, b))).collect();
-        let mut out: Vec<Clash> = pairs.into_par_iter().filter_map(meet).collect();
+        let met: Vec<((Option<usize>, Option<usize>), Clash)> = pairs.into_par_iter().filter_map(meet).collect();
+        let name = |k: Option<usize>| k.map_or(String::new(), |k| self.told(&[k], false));
+        let kind = |n: &str| n.split([',', '(']).nth(usize::from(n.contains('('))).unwrap_or(n).split(" in line").next().unwrap_or("").to_lowercase();
+        let mut out: Vec<Clash> = met.into_iter().map(|(who, c)| Clash { a: name(who.0), b: name(who.1), ..c }).filter(|c| !(c.a.contains("sphere") && kind(&c.a) == kind(&c.b))).collect();
         out.sort_by(|x, y| y.part.total_cmp(&x.part));
         out
     }

@@ -955,7 +955,7 @@ fn check_one(file: &str, json: bool, size: Option<(u32, u32)>, number: bool, qui
     let Some(film) = open(file, json, size)? else { return Ok(None) };
     beat::now(format!("checking every frame of {file}"));
     let _small = clip::Small::on();
-    memo::open(&Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes"), false);
+    memo::open(&Path::new(file).parent().unwrap_or(Path::new("")).join(".postyframes"), true);
     let src = film::source(Path::new(file), size).ok();
     let wishes = past::text(Path::new(file)).map(|t| past::whole(Path::new(file), &t)).unwrap_or_default();
     let all = found::find(&film, file, src.as_deref(), &wishes, true, None);
@@ -2442,30 +2442,28 @@ fn run() -> Result<bool, String> {
                 past::looked(&film, Path::new(a.files.first().map_or("", String::as_str)), &a.at, false);
                 return Ok(true);
             }
-            let mut canvas = draw::Canvas::new(&film);
-            for t in &times {
+            let told: Vec<String> = times.par_iter().map_init(|| draw::Canvas::new(&film), |canvas, t| {
                 let px = canvas.average(&film, *t, 1, 0.0);
                 let file = if times.len() == 1 { name.clone() } else { format!("{}-{t}.png", name.trim_end_matches(".png")) };
                 if film.clear {
                     film::free(&file)?;
                     image::save_buffer(&file, &render::straight(px), film.w as u32, film.h as u32, image::ExtendedColorType::Rgba8).map_err(|e| format!("can't write {file}: {e}"))?;
-                    println!("{file}  {t:.2}s  {:.0} ms, see-through", ms());
-                    continue;
+                    return Ok(format!("{file}  {t:.2}s  {:.0} ms, see-through", ms()));
                 }
                 let rgb: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
                 let long = film.w.max(film.h) as f64;
                 if a.big || long <= 960.0 {
                     film::free(&file)?;
                     image::save_buffer(&file, &rgb, film.w as u32, film.h as u32, image::ExtendedColorType::Rgb8).map_err(|e| format!("can't write {file}: {e}"))?;
-                    println!("{file}  {t:.2}s  {:.0} ms", ms());
-                    continue;
+                    return Ok(format!("{file}  {t:.2}s  {:.0} ms", ms()));
                 }
                 let (w, h) = ((film.w as f64 * 960.0 / long).round() as u32, (film.h as f64 * 960.0 / long).round() as u32);
                 let full = image::RgbImage::from_raw(film.w as u32, film.h as u32, rgb).ok_or("the picture has the wrong size")?;
                 film::free(&file)?;
                 image::imageops::resize(&full, w, h, image::imageops::FilterType::CatmullRom).save(&file).map_err(|e| format!("can't write {file}: {e}"))?;
-                println!("{file}  {t:.2}s  {:.0} ms  {w}×{h}, --big for all {}×{} pixels", ms(), film.w, film.h);
-            }
+                Ok(format!("{file}  {t:.2}s  {:.0} ms  {w}×{h}, --big for all {}×{} pixels", ms(), film.w, film.h))
+            }).collect::<Result<_, String>>()?;
+            told.iter().for_each(|l| println!("{l}"));
             past::looked(&film, Path::new(a.files.first().map_or("", String::as_str)), &times, false);
             Ok(true)
         }

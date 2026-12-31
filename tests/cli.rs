@@ -20808,6 +20808,25 @@ fn a_film_for_a_newer_program_says_so() {
 }
 
 #[test]
+fn check_remembers_what_it_measured_but_never_an_old_picture() {
+    let d = temp("remembers");
+    let f = d.join("f.html");
+    std::fs::write(&f, "<film width=\"540\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><img src=\"p.png\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><svg viewBox=\"0 0 540 540\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><rect x=\"{100 + 60*t}\" y=\"200\" width=\"90\" height=\"90\" fill=\"#fff\"/></svg></scene></film>").unwrap();
+    let see = |rich: bool| {
+        image::RgbImage::from_fn(540, 540, |x, y| if rich && (x / 20 + y / 20) % 2 == 0 { image::Rgb([250, 90, 30]) } else { image::Rgb([20, 20, 30]) }).save(d.join("p.png")).unwrap();
+        let all = run(&["check", f.to_str().unwrap()]).1;
+        all.lines().filter(|l| l.starts_with("warning") || l.starts_with("error") || l.starts_with("Picture:")).map(str::to_string).collect::<Vec<_>>()
+    };
+    let (full, again) = (see(true), see(true));
+    assert!(full.iter().any(|l| l.starts_with("Picture:")), "{full:#?}");
+    assert_eq!(full, again);
+    let bare = see(false);
+    assert!(bare != full && bare.iter().any(|l| l.contains("empty")), "{bare:#?}");
+    assert_eq!(see(true), full);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     let d = temp("clash");
     let f = d.join("f.html");
@@ -20818,6 +20837,7 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     let cups = |far: f64| format!("<mesh id=\"left\" shape=\"box\" size=\"1 1 1\" pos=\"{{-2 + {far}*fold}} 1 0\" color=\"#444\"/><mesh id=\"right\" shape=\"box\" size=\"1 1 1\" pos=\"{{2 - {far}*fold}} 1 0\" color=\"#855\"/>");
     let bad = see(&cups(1.7));
     assert!(bad.contains("#left") && bad.contains("#right") && bad.contains("0.40 deep") && bad.contains("fold is 0.88 there"), "{bad}");
+    assert_eq!(bad.matches(", line 1)").count(), 2, "each part is named with its line: {bad}");
     for (why, body) in [
         ("they stop side by side", cups(1.49)),
         ("they stand in each other from the start", "<mesh shape=\"box\" size=\"1 1 1\" pos=\"0 1 0\" color=\"#444\"/><mesh shape=\"box\" size=\"1 1 1\" pos=\"0.4 1 0\" color=\"#855\"/>".into()),
