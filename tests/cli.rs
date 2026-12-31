@@ -19924,6 +19924,43 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
 }
 
 #[test]
+fn drops_stay_clear_at_round_corners_stars_sit_on_lights_and_a_faded_picture_keeps_its_edge() {
+    let d = temp("effect-edges");
+    let f = d.join("f.html");
+    let shot = |css: &str, inside: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"300\"><scene duration=\"3s\" style=\"background: #3a4a5c; padding: 0\"><div style=\"position: absolute; left: 50px; top: 50px; width: 300px; height: 200px; {css}\">{inside}</div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    for round in [50, 90] {
+        let p = shot(&format!("background: #f0d0a0; border-radius: {round}px; filter: drops(1)"), "", "1");
+        let black = p.pixels().filter(|c| c.0.iter().map(|v| *v as u32).sum::<u32>() < 60).count();
+        assert_eq!(black, 0, "{black} black pixels in drops at corners of {round}px");
+    }
+    for blur in ["zoom-blur(0.4)", "spin-blur(20deg)"] {
+        for fade in ["1", "0.5", "0.2"] {
+            let p = shot(&format!("background: #ffffff; opacity: {fade}; filter: {blur}"), "", "1");
+            let (edge, middle) = (p.get_pixel(53, 150).0[0], p.get_pixel(200, 150).0[0]);
+            assert!(edge.abs_diff(middle) < 4, "{blur} at opacity {fade}: {edge} at the edge, {middle} in the middle");
+        }
+    }
+    let turned = shot("background: #ffffff; transform: rotate(20deg) scale(0.6); filter: zoom-blur(0.6)", "", "1");
+    let jump = (1..299).flat_map(|y| (1..400).map(move |x| (x, y))).map(|(x, y)| turned.get_pixel(x, y).0[0].abs_diff(turned.get_pixel(x - 1, y).0[0])).max().unwrap();
+    assert!(jump < 40, "the soft edge of a turned picture is cut off: a step of {jump}");
+    let flat = shot("background: #d8d8d8", "", "1");
+    for t in ["0.4", "1", "1.7", "2.4"] {
+        assert!(shot("background: #d8d8d8; filter: sparkle(1)", "", t) == flat, "a plain bright picture has no light to sparkle, {t} s");
+    }
+    let lamp = "<div style=\"position: absolute; left: 140px; top: 90px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff\"></div>";
+    let (dark, star) = (shot("background: #303848", lamp, "1"), shot("background: #303848; filter: sparkle(1)", lamp, "1"));
+    let near = dark.enumerate_pixels().zip(star.pixels()).filter(|((_, _, a), b)| a.0[0].abs_diff(b.0[0]) > 6).map(|((x, y, _), _)| (x.abs_diff(200), y.abs_diff(150))).collect::<Vec<_>>();
+    assert!(near.len() > 40 && near.iter().all(|n| n.0 < 80 && n.1 < 80), "{} pixels, farthest {:?}", near.len(), near.iter().max());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn weather_moves_by_itself_and_a_shine_crosses_once() {
     let d = temp("weather");
     let f = d.join("f.html");

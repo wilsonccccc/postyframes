@@ -152,9 +152,11 @@ pub fn draw(map: &mut Pixmap, e: &Effect, s: &Shape, p: &Place) {
         }
         "sparkle" => {
             const N: usize = 6;
-            let small = Small::mean(map, N, |c| [if c[3] < 200.0 { 0.0 } else { (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / c[3] }, 0.0, 0.0, 0.0]);
+            let small = Small::mean(map, N, |c| [(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255.0, c[3] / 255.0, 0.0, 0.0]);
+            let most = small.px.iter().map(|c| c[1]).fold(0.0, f32::max);
+            let grey = |c: &Four| if c[1] > 1e-4 { c[0] / c[1] } else { 0.0 };
             let around = Small { w: small.w, h: small.h, k: N, px: small.px.clone() }.soft(short * scale * 0.05);
-            let mut all: Vec<(f32, usize)> = small.px.iter().zip(&around.px).enumerate().filter(|(_, (a, b))| a[0] > 0.5 && a[0] - b[0] > 0.07).map(|(i, (a, b))| (a[0] - b[0] * 0.5, i)).collect();
+            let mut all: Vec<(f32, usize)> = small.px.iter().zip(&around.px).enumerate().filter(|(_, (a, _))| a[1] > most * 0.95).map(|(i, (a, b))| (i, grey(a), grey(b))).filter(|(_, a, b)| *a > 0.4 && a - b > 0.03).map(|(i, a, b)| (a * 0.4 + (a - b), i)).collect();
             all.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
             let mut spots: Vec<Spot> = vec![];
             for (_, i) in all {
@@ -216,7 +218,10 @@ pub fn draw(map: &mut Pixmap, e: &Effect, s: &Shape, p: &Place) {
                                 }
                                 let bow = 0.96 + 2.72 * d * d;
                                 let (a, b) = ((mid.0 - dx * r * bow).clamp(0.0, w) + left, (mid.1 - dy * r * bow).clamp(0.0, h) + top);
-                                let q = s.held(s.tap(&src, c[0] * a + c[2] * b + c[4], c[1] * a + c[3] * b + c[5]), o[3] as f32);
+                                let q = s.tap(&src, c[0] * a + c[2] * b + c[4], c[1] * a + c[3] * b + c[5]);
+                                let own = o[3] as f32;
+                                let (k, rest) = if q[3] > own { (own / q[3], 0.0) } else { (1.0, 1.0 - q[3] / own) };
+                                let q: Rgb = std::array::from_fn(|i| q[i] * k + o[i] as f32 * rest);
                                 let rim = smooth(0.62, 1.0, d) * (0.5 - 0.35 * dy);
                                 let glint = smooth(0.24, 0.1, (dx + 0.36).hypot(dy + 0.42)) * 0.9 + smooth(0.8, 0.95, d) * smooth(0.1, 0.9, dy) * 0.25;
                                 let soft = smooth(1.0, 1.0 - (2.0 / (r * scale)).min(0.5), d);

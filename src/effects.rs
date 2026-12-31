@@ -676,7 +676,8 @@ impl Shape {
         let scale = det.abs().sqrt();
         let px = map.data_as_u8_slice().as_chunks::<4>().0;
         let (wide, high) = (x1 - x0, y1 - y0);
-        let hard = |i: usize| (px[i][3] > 250) as usize;
+        let most = (y0..y1).flat_map(|y| px[y * w + x0..y * w + x1].iter()).map(|p| p[3]).max().unwrap_or(255) as u32;
+        let hard = |i: usize| (px[i][3] as u32 * 255 > most * 250) as usize;
         let rim = (x0..x1).map(|x| hard(y0 * w + x) + hard((y1 - 1) * w + x)).sum::<usize>() + (y0..y1).map(|y| hard(y * w + x0) + hard(y * w + x1 - 1)).sum::<usize>();
         let full = !beyond && rim * 10 > (wide + high) * 2 * 7;
         let more = if full { 0.0 } else { more };
@@ -1109,7 +1110,13 @@ fn corner(s: &Shape, x: usize, y: usize) -> f32 {
 
 fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
     let name = e.spec().name;
-    let Some(s) = Shape::of(map, p, reach(e), name == "outline") else { return };
+    let farthest = || (e.n[1].max(1.0 - e.n[1]) * p.own.width()).hypot(e.n[2].max(1.0 - e.n[2]) * p.own.height());
+    let more = match name {
+        "zoom-blur" => farthest() * e.n[0].abs() * 0.25 + 2.0,
+        "spin-blur" => farthest() * e.n[0].to_radians().abs() * 0.5 + 2.0,
+        _ => reach(e),
+    };
+    let Some(s) = Shape::of(map, p, more, name == "outline") else { return };
     let k = e.n[0] as f32;
     let scale = s.scale as f32;
     let (w, h) = (s.w, s.h);
