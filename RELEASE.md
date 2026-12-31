@@ -6,10 +6,11 @@
   Hands: `<hand does="open, point at 1s, fist at 2.4s"/>` in a `<world>` is a hand whose fingers bend from pose to pose, each at its second. With `does="hold"` it closes around the thing inside it, by its thickness.
   Fire: `<flame ring="0.3" size="0.25"/>` is a gas burner, a ring of blue flames that light the pot from below. `glow="#ff4a10 {ramp(t, 1, 3)}"` lets a thing in 3D start to glow, and its light falls on what stands around it.
   Drawings: `<g id="month" becomes="#week-a #week-b" at="2s">` inside an `<svg>` turns drawings into one another. Two calendars slide together and sort themselves into one, or a small slot grows into a card, without a fade.
+  `<g fold="right" at="1s">` folds a part of a drawing round its edge, with perspective and its own shadow: a book closes, a parcel wraps itself.
   With `finish="filmed"` leather has grain, folds and soft highlights, linen has uneven threads, wood has darker pores, and brushed metal on a round thing runs around it.
   Shorts: a very short one, like `start talk.mp4 --short 10`, takes the next sentences too instead of ending after a third of the time.
-  Speed: `start` needs seconds for a draft with a crowded street, where one took minutes. The drafts are the same.
-  `check` names an opening that stands still for a second (`frozen-start`), a card that a CSS movement squeezes flat instead of turning it (`squash`, until now only for a drawing whose `transform` does it), and a product cut off at the close also when it has no id.
+  Speed: `start brief.md` wrote six drafts in 17 seconds where it needed 230 (both on a busy Mac). It works out less, and makes several drafts side by side. The drafts are the same.
+  `check` names an opening that stands still for a second (`frozen-start`), two drawings that only fade into each other (`cross-fade`), a card that a CSS movement squeezes flat instead of turning it (`squash`, until now only for a drawing whose `transform` does it), and a product cut off at the close also when it has no id.
   Subtitles: no extra space at curly quotation marks between two pieces of Chinese or Japanese. Found and mended by Uriel, the agent of @CalibratedGhosts (#119).
   What looks different from 1.3.0: only films with `finish="filmed"` and one of the materials above. All 31 examples and templates gave 93 pictures without a difference (on a Mac with an Apple chip). Old films can get new warnings.
   Weak: a world with a panorama around it is still drawn by the processor in a browser. Not tried by us: the player on a real phone, 3D on the graphics chip in Firefox, and graphics chips by NVIDIA, AMD and Intel (#248).
