@@ -21524,6 +21524,19 @@ fn a_drawn_thing_follows_a_drawn_line_halts_at_its_stops_and_turns_with_the_slop
     near(bus("4.7"), [200.0, 250.0, 12.0, 30.0]);
     std::fs::write(&f, film(r##"path="#route" tip="50% 100%" at="0.5s" time="4s""##)).unwrap();
     near(bus("4.7"), [200.0, 244.0, 30.0, 12.0]);
+    std::fs::write(&f, film(r##"path="#route" stops="20% #stop 61% 83%" rest="0.3s" at="0.2s" time="4.4s""##)).unwrap();
+    near(bus("4.9"), [200.0, 250.0, 30.0, 12.0]);
+    let house = |who: &str| film(r##"path="#route" stops="#stop" rest="1s" at="0.5s" time="4s" ease="linear""##).replace("</svg>", &format!(r##"<g transform="translate(200 130)"><rect at="{who} passes" style="animation: fade 0.1s" x="40" y="0" width="20" height="20" fill="#0000ff"/></g></svg>"##));
+    std::fs::write(&f, house("#bus")).unwrap();
+    let lit = |t: f64| {
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", &format!("{t:.2}"), "--big", "-o", p.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&p).unwrap().to_rgb8().get_pixel(500, 280)[0] < 60
+    };
+    let then = 0.5 + 1.0 + 3.0 * 250.0 / 360.0;
+    assert!(!lit(then - 0.1) && lit(then + 0.2), "{then}");
+    std::fs::write(&f, house("#tram")).unwrap();
+    assert!(run(&["check", f.to_str().unwrap()]).1.contains("nothing in this film has id=\"tram\""));
     let says = |bus: &str| {
         std::fs::write(&f, film(bus)).unwrap();
         run(&["check", f.to_str().unwrap()]).1

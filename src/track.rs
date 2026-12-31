@@ -18,13 +18,14 @@ pub enum Who {
     Node(usize, usize),
     Group(usize, usize, usize),
     Piece(usize, usize, usize),
+    Part(usize, usize, usize),
     Prop(usize, usize, usize),
 }
 
 impl Who {
     pub fn scene(&self) -> usize {
         match *self {
-            Who::Scene(s) | Who::Node(s, _) | Who::Group(s, ..) | Who::Piece(s, ..) | Who::Prop(s, ..) => s,
+            Who::Scene(s) | Who::Node(s, _) | Who::Group(s, ..) | Who::Piece(s, ..) | Who::Part(s, ..) | Who::Prop(s, ..) => s,
         }
     }
     pub fn solid(&self) -> bool {
@@ -180,6 +181,9 @@ pub fn find(film: &Film, id: &str, near: usize) -> Option<Who> {
                     if let Some(p) = d.ids.iter().find(|p| p.0 == id) {
                         return Some(Who::Piece(s, i, p.1));
                     }
+                    if let Some(k) = d.named.iter().position(|p| p.0 == id) {
+                        return Some(Who::Part(s, i, k));
+                    }
                 }
                 Kind::Clip(c) => {
                     if let Some(k) = c.spots.as_ref().and_then(|x| x.names.iter().position(|p| p.1 && p.0 == id)) {
@@ -198,7 +202,7 @@ pub fn names(film: &Film) -> Vec<String> {
     for n in film.scenes.iter().flat_map(|s| &s.nodes) {
         out.extend(n.label.split(' ').next().filter(|l| l.starts_with('#')).map(String::from));
         match &n.kind {
-            Kind::Drawing(d) => out.extend(d.groups.iter().map(|g| g.name.clone()).chain(d.ids.iter().map(|i| i.0.clone())).filter(|l| l.starts_with('#'))),
+            Kind::Drawing(d) => out.extend(d.groups.iter().map(|g| g.name.clone()).chain(d.ids.iter().map(|i| i.0.clone())).chain(d.named.iter().map(|i| i.0.clone())).filter(|l| l.starts_with('#'))),
             Kind::Clip(c) => out.extend(c.spots.iter().flat_map(|s| s.names.iter().filter(|p| p.1).map(|p| p.0.clone()))),
             _ => {}
         }
@@ -321,6 +325,7 @@ fn members(d: &Drawing, who: Who) -> Vec<usize> {
     match who {
         Who::Group(_, _, g) => (0..d.pieces.len()).filter(|p| d.pieces[*p].groups.contains(&g)).collect(),
         Who::Piece(_, _, p) => vec![p],
+        Who::Part(_, _, k) => d.named.get(k).map_or(vec![], |r| r.1.clone().collect()),
         _ => (0..d.pieces.len()).collect(),
     }
 }
@@ -421,7 +426,7 @@ pub fn clouds(film: &Film, who: Who, t: f64) -> Vec<Cloud> {
             let (m, seen) = above(film, s, i, t);
             node_clouds(film, s, i, t, m, seen, &mut out);
         }
-        Who::Group(s, i, _) | Who::Piece(s, i, _) => {
+        Who::Group(s, i, _) | Who::Piece(s, i, _) | Who::Part(s, i, _) => {
             let n = &film.scenes[s].nodes[i];
             let Kind::Drawing(d) = &n.kind else { return out };
             let (m, seen) = above(film, s, i, t);
@@ -672,7 +677,7 @@ pub fn life(film: &Film, who: Who) -> Life {
             }
             out.goes = settled(&units, 1.0);
         }
-        Who::Group(_, i, _) | Who::Piece(_, i, _) => {
+        Who::Group(_, i, _) | Who::Piece(_, i, _) | Who::Part(_, i, _) => {
             let Kind::Drawing(d) = &film.scenes[s].nodes[i].kind else { return out };
             let mine = members(d, who);
             let from = if let Who::Group(_, _, g) = who { Some(g) } else { None };
@@ -729,7 +734,7 @@ pub fn leaving(film: &Film, who: Who) -> Vec<f64> {
     let ends = |m: &[Move]| m.iter().filter(|m| m.anim.name == "leave").map(|m| m.anim.delay + m.anim.dur).collect::<Vec<_>>();
     match who {
         Who::Node(s, i) => film.scenes[s].nodes[i].parents.iter().chain([&i]).flat_map(|k| { let n = &film.scenes[s].nodes[*k]; let mut out = ends(&n.moves); out.extend(story(n)); out }).collect(),
-        Who::Group(s, i, _) | Who::Piece(s, i, _) => {
+        Who::Group(s, i, _) | Who::Piece(s, i, _) | Who::Part(s, i, _) => {
             let mut out = leaving(film, Who::Node(s, i));
             if let Kind::Drawing(d) = &film.scenes[s].nodes[i].kind {
                 let own: Vec<usize> = members(d, who).first().map_or(vec![], |p| d.pieces[*p].groups.clone());
@@ -822,6 +827,56 @@ pub fn contact(film: &Film, a: Who, b: Who, nth: usize) -> Result<f64, (f64, f64
     Err(best.unwrap_or((NEVER, 0.0, [0.0; 3])))
 }
 
+fn middle(film: &Film, who: Who, t: f64) -> Option<P> {
+    let flat = |r: Rect| Some([r.center().x, r.center().y, 0.0]);
+    match who {
+        Who::Node(s, i) => flat(draw::node_rect(&film.scenes[s].nodes, i, t)),
+        Who::Group(s, i, _) | Who::Piece(s, i, _) | Who::Part(s, i, _) => {
+            let all = &film.scenes[s].nodes;
+            let Kind::Drawing(d) = &all[i].kind else { return None };
+            members(d, who).into_iter().filter_map(|p| draw::part_rect(all, i, p, p + 1, t)).reduce(|a, b| a.union(b)).and_then(flat)
+        }
+        Who::Prop(s, i, k) => {
+            let Kind::Clip(crate::clip::Clip { spots: Some(x), .. }) = &film.scenes[s].nodes[i].kind else { return None };
+            let held = x.world.get();
+            let c = held.as_ref().as_ref()?.clouds(k, t).concat();
+            (!c.is_empty()).then(|| mid(&c))
+        }
+        Who::Scene(_) => None,
+    }
+}
+
+pub fn closest(film: &Film, a: Who, b: Who) -> Result<f64, bool> {
+    const RATE: f64 = 30.0;
+    let dur = film.scenes[a.scene()].dur;
+    let n = (dur * RATE).ceil() as usize;
+    let at = |t: f64| Some(long(sub(middle(film, a, t)?, middle(film, b, t)?)));
+    let all: Vec<Option<f64>> = (0..=n).into_par_iter().map(|i| at((i as f64 / RATE).min(dur))).collect();
+    let (k, low) = all.iter().enumerate().filter_map(|(i, d)| d.map(|d| (i, d))).min_by(|x, y| x.1.total_cmp(&y.1)).ok_or(false)?;
+    let high = all.iter().flatten().fold(0.0, |m: f64, d| m.max(*d));
+    let small = close(a);
+    if high - low < small * 2.0 {
+        return Err(true);
+    }
+    let d = |t: f64| at(t).unwrap_or(f64::MAX);
+    let (mut x, mut y) = ((k as f64 - 1.0).max(0.0) / RATE, ((k + 1) as f64 / RATE).min(dur));
+    for _ in 0..20 {
+        let (p, q) = (x + (y - x) * 0.382, x + (y - x) * 0.618);
+        if d(p) <= d(q) { y = q } else { x = p }
+    }
+    let least = d((x + y) / 2.0).min(low) + small;
+    let first = all.iter().position(|v| v.is_some_and(|v| v <= least)).map_or((x + y) / 2.0, |i| (i as f64 / RATE).min((x + y) / 2.0));
+    let (mut x, mut y) = ((first - 1.0 / RATE).max(0.0), first);
+    if d(x) <= least {
+        return Ok(x);
+    }
+    for _ in 0..12 {
+        let m = (x + y) / 2.0;
+        if d(m) <= least { y = m } else { x = m }
+    }
+    Ok(y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -871,7 +926,7 @@ pub fn placed_clip(film: &Film, s: usize, i: usize, t: f64, size: (u16, u16)) ->
 pub fn turn(film: &Film, who: Who, t: f64) -> f64 {
     let (s, i) = match who {
         Who::Scene(_) | Who::Prop(..) => return 0.0,
-        Who::Node(s, i) | Who::Group(s, i, _) | Who::Piece(s, i, _) => (s, i),
+        Who::Node(s, i) | Who::Group(s, i, _) | Who::Piece(s, i, _) | Who::Part(s, i, _) => (s, i),
     };
     let n = &film.scenes[s].nodes[i];
     let mut m = above(film, s, i, t).0 * draw::carried(n, t) * draw::pose(&n.style, &n.moves, t, draw::area(n, t)).at;

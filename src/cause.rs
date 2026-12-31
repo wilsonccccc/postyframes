@@ -37,6 +37,7 @@ pub enum What {
     Ends,
     Leaves,
     Meets(String),
+    Passes(String),
 }
 
 #[derive(Clone, Debug)]
@@ -47,6 +48,7 @@ pub struct Want {
     pub add: f64,
 }
 
+#[derive(Clone)]
 pub enum Miss {
     Name(String),
     Never(String),
@@ -76,7 +78,7 @@ struct Item {
     line: usize,
 }
 
-const EVENTS: [&str; 5] = ["starts", "lands", "ends", "leaves", "meets"];
+const EVENTS: [&str; 6] = ["starts", "lands", "ends", "leaves", "meets", "passes"];
 const TIMES: [&str; 8] = ["tips", "at", "until", "start", "from", "to", "falls", "lands"];
 const FAR: f64 = 5000.0;
 const LONG: f64 = 60.0;
@@ -174,7 +176,7 @@ fn label(src: &str, t: &Tag) -> String {
 }
 
 pub fn parse(v: &str) -> Result<Want, String> {
-    const HOW: &str = "Say it like \"#lid lands\", \"#steam ends + 0.3s\" or \"#ball meets #cup\". The events are starts, lands, ends, leaves and meets";
+    const HOW: &str = "Say it like \"#lid lands\", \"#steam ends + 0.3s\" or \"#ball meets #cup\". The events are starts, lands, ends, leaves, meets and passes";
     let v = v.trim();
     let cut = v.find(|c: char| c.is_whitespace() || c == '+').unwrap_or(v.len());
     let (id, rest) = v.split_at(cut);
@@ -203,6 +205,7 @@ pub fn parse(v: &str) -> Result<Want, String> {
         "ends" => What::Ends,
         "leaves" => What::Leaves,
         "meets" => What::Meets(it.next().filter(|w| w.len() > 1 && w.starts_with('#')).ok_or(format!("\"meets\" needs the id of the other thing, like \"{id} meets #cup\""))?),
+        "passes" => What::Passes(it.next_if(|w| w.len() > 1 && w.starts_with('#')).unwrap_or_default()),
         w => {
             let near = match w {
                 "begins" | "begin" | "appears" | "enters" | "moves" => Some("starts"),
@@ -210,6 +213,7 @@ pub fn parse(v: &str) -> Result<Want, String> {
                 "touches" | "hits" | "reaches" | "strikes" | "touch" | "hit" => Some("meets"),
                 "exits" | "goes" | "disappears" | "gone" => Some("leaves"),
                 "drops" | "arrives" | "falls" => Some("lands"),
+                "crosses" | "overtakes" | "nears" => Some("passes"),
                 _ => closest(w, &EVENTS),
             };
             return Err(match near {
@@ -246,7 +250,7 @@ fn timed(v: &str) -> usize {
 }
 
 fn beyond(v: &str) -> bool {
-    says(v) && (v.contains('+') || v.contains(" - ") || v.split_whitespace().nth(1).is_some_and(|w| matches!(w.to_ascii_lowercase().as_str(), "lands" | "ends" | "leaves" | "meets")))
+    says(v) && (v.contains('+') || v.contains(" - ") || v.split_whitespace().nth(1).is_some_and(|w| matches!(w.to_ascii_lowercase().as_str(), "lands" | "ends" | "leaves" | "meets" | "passes")))
 }
 
 fn stay(film: &Film, who: Who, id: &str) -> String {
@@ -321,6 +325,18 @@ pub fn event(film: &Film, w: &Want, near: usize) -> Result<(usize, f64), Miss> {
             })
         });
     }
+    if let What::Passes(b) = &w.what {
+        let other = find(b, s)?;
+        if other.scene() != s || who.solid() != other.solid() {
+            return Err(Miss::Never(format!("{id} and {b} are not in the same scene and space, so {id} never passes it")));
+        }
+        if w.nth.is_some() {
+            return Err(Miss::Never(format!("\"{id} passes {b}\" is the moment when they are closest, and there is only one. Leave the number out")));
+        }
+        return track::closest(film, who, other).map(|t| (s, t)).map_err(|still| {
+            Miss::Never(if still { format!("{id} always stays equally far from {b}, so it never passes it. Give {id} a movement, like <g path=\"#route\" at=\"1s\" time=\"6s\">") } else { format!("{id} or {b} has nothing drawn, so there is no moment when it passes") })
+        });
+    }
     if w.what == What::Leaves {
         let out = track::leaving(film, who).into_iter().reduce(f64::max);
         return Ok((s, out.or_else(|| track::gone(film, who)).unwrap_or(dur)));
@@ -345,8 +361,11 @@ pub fn event(film: &Film, w: &Want, near: usize) -> Result<(usize, f64), Miss> {
     Ok((s, t))
 }
 
-fn value(film: &Film, it: &Item, voice: Option<usize>) -> Result<f64, Miss> {
-    let (s, t) = event(film, &it.want, it.scene.unwrap_or(0))?;
+type Known = HashMap<(String, usize), Result<(usize, f64), Miss>>;
+
+fn value(film: &Film, it: &Item, voice: Option<usize>, known: &mut Known) -> Result<f64, Miss> {
+    let near = it.scene.unwrap_or(0);
+    let (s, t) = known.entry((format!("{} {:?} {:?}", it.want.id, it.want.what, it.want.nth), near)).or_insert_with(|| event(film, &it.want, near)).clone()?;
     let t = t + it.want.add;
     if it.scene == Some(s) && voice.is_none() {
         return Ok(t);
@@ -521,6 +540,12 @@ pub fn solve(first: &str, build: &mut dyn FnMut(&str) -> Built) -> Built {
             src.replace_range(t.from..end, &gap);
         }
     }
+    if src.contains(" passes") {
+        let bare: Vec<usize> = scan(&src).iter().filter(|t| t.name != "let" && t.get(&src, "id").is_none() && t.scene.is_some()).filter(|t| t.attrs.iter().any(|a| parse(&src[a.1..a.2]).is_ok_and(|w| w.what == What::Passes(String::new())))).map(|t| t.from + 1 + t.name.len()).collect();
+        for (n, at) in bare.into_iter().enumerate().rev() {
+            src.insert_str(at, &format!(" id=\"passed-{}\"", n + 1));
+        }
+    }
     let hint = src.contains("=\"#") || src.contains("='#") || src.contains("=\" #") || !tokens.is_empty();
     let tags = if hint { scan(&src) } else { vec![] };
     let mut items: Vec<Item> = vec![];
@@ -547,7 +572,20 @@ pub fn solve(first: &str, build: &mut dyn FnMut(&str) -> Built) -> Built {
                 it.spot = (a + open, a + v.trim_end_matches('}').len());
             }
             match parse(&raw) {
-                Ok(w) => it.want = w,
+                Ok(w) => {
+                    it.want = w;
+                    if let What::Passes(b) = &mut it.want.what
+                        && b.is_empty()
+                    {
+                        match t.get(&src, "id").filter(|_| !named) {
+                            Some(id) => *b = format!("#{id}"),
+                            None => {
+                                it.want.id.clear();
+                                problems.push(told(&label(&src, t), &it, "it does not say what is passed. Name it: \"#bus passes #house\"".into()));
+                            }
+                        }
+                    }
+                }
                 Err(m) => problems.push(told(&label(&src, t), &it, m)),
             }
             items.push(it);
@@ -602,6 +640,7 @@ pub fn solve(first: &str, build: &mut dyn FnMut(&str) -> Built) -> Built {
     while open.contains(&true) {
         let now: Vec<f64> = (0..n).map(|i| if !open[i] { vals[i] } else if items[i].key == "duration" { LONG } else { FAR + 100.0 * i as f64 }).collect();
         let film = try_with(&now)?.0;
+        let mut known = Known::new();
         let mut got = false;
         let mut stuck: Vec<(usize, Vec<usize>, Option<String>)> = vec![];
         let was = open.clone();
@@ -611,7 +650,7 @@ pub fn solve(first: &str, build: &mut dyn FnMut(&str) -> Built) -> Built {
                 stuck.push((i, needs, None));
                 continue;
             }
-            match value(&film, &items[i], voice(i)) {
+            match value(&film, &items[i], voice(i), &mut known) {
                 Ok(v) if v < FAR - 1000.0 && (needs.is_empty() || items[i].want.what != What::Leaves && (items[i].want.what != What::Ends || items[i].want.nth.is_some())) => {
                     (vals[i], open[i], got) = (v, false, true);
                 }
@@ -658,9 +697,10 @@ pub fn solve(first: &str, build: &mut dyn FnMut(&str) -> Built) -> Built {
     if problems.is_empty() && !sure {
         for turn in 0..=n + 8 {
             let film = try_with(&vals)?.0;
+            let mut known = Known::new();
             let mut worst = (0.0, 0);
             for i in &good {
-                match value(&film, &items[*i], voice(*i)) {
+                match value(&film, &items[*i], voice(*i), &mut known) {
                     Ok(v) => {
                         let d = (v - vals[*i]).abs();
                         if d > worst.0 {
