@@ -148,6 +148,21 @@ fn lost(film: &Film) -> Vec<Problem> {
     out
 }
 
+fn stumps(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for x in s.nodes.iter().filter_map(|n| if let Kind::Clip(c) = &n.kind { c.spots.as_ref() } else { None }) {
+            let held = x.world.get();
+            let Some(world) = held.as_ref().as_ref().filter(|w| w.has_arms()) else { continue };
+            let seen = (0..=24).map(|k| s.dur * k as f64 / 24.0).find_map(|t| world.stumps(t.min(s.dur - 0.01), film.w as usize, film.h as usize).first().cloned().map(|n| (t, n)));
+            if let Some((t, name)) = seen {
+                out.push(Problem { error: false, code: "cut-arm", text: format!("the arm of a <hand> ends inside the picture{}, and the viewer sees the closed end of its sleeve. Turn the hand so that the arm runs out of the picture, like turn=\"0 0 -90\" for an arm from the left, move it nearer to that edge, or make it larger", if name.starts_with('#') { format!(" ({name})") } else { String::new() }), place: s.id.clone(), time: Some((s.start + t, s.start + s.dur)) });
+            }
+        }
+    }
+    out
+}
+
 struct Cut {
     name: String,
     named: bool,
@@ -225,6 +240,7 @@ fn shorn(film: &Film) -> Option<Cut> {
 
 pub fn problems(film: &Film) -> Vec<Problem> {
     let mut out = lost(film);
+    out.extend(stumps(film));
     if film.dur <= 3.0 {
         return out;
     }

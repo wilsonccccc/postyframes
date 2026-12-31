@@ -73,6 +73,7 @@ mod skies;
 mod moves;
 mod note;
 mod parts;
+mod palm;
 mod people;
 mod hands;
 mod outline;

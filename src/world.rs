@@ -2166,6 +2166,7 @@ struct Thing {
     head: String,
     ask: Option<crate::physics::Ask>,
     weave: Option<Weave>,
+    palm: Option<crate::palm::Palm>,
     letters: Option<usize>,
     lamps: (usize, usize),
     glass: Option<f32>,
@@ -3453,7 +3454,7 @@ fn line_of(e: scraper::ElementRef) -> Option<String> {
 fn named(e: scraper::ElementRef) -> &'static str {
     let tag = e.value().name();
     let kind = if tag == "mesh" { e.value().attr("shape").unwrap_or("box") } else { tag };
-    ["sphere", "cylinder", "capsule", "cone", "torus", "disc", "wedge", "pyramid", "plane", "lathe", "body", "pipe", "leaf", "cut", "mountain", "flag", "rope", "chain", "cloth", "sea", "text", "model", "flame", "particles"].into_iter().chain(crate::scenery::SHAPES).find(|k| *k == kind).unwrap_or("box")
+    ["sphere", "cylinder", "capsule", "cone", "torus", "disc", "wedge", "pyramid", "plane", "lathe", "body", "pipe", "leaf", "cut", "mountain", "flag", "rope", "chain", "cloth", "sea", "hand", "sleeve", "text", "model", "flame", "particles"].into_iter().chain(crate::scenery::SHAPES).find(|k| *k == kind).unwrap_or("box")
 }
 
 pub type Lettered = (vello_cpu::kurbo::BezPath, Vec<(String, vello_cpu::kurbo::BezPath)>);
@@ -3748,7 +3749,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let lit = lamps.len();
         let tag = c.value().name();
         let g = |k: &str| c.value().attr(k);
-        let place = format!("<{tag}>");
+        let place = if matches!(g("shape"), Some("hand" | "sleeve")) { "<hand>".to_string() } else { format!("<{tag}>") };
         let mut rig = None;
         let mut figure = None;
         let mut speed = Num::Still(1.0);
@@ -3757,6 +3758,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let mut grain = None;
         let mut curl = None;
         let mut weave = None;
+        let mut palm = None;
         let mut mesh = match tag {
             "mesh" => {
                 let given = g("size").unwrap_or("1");
@@ -3807,6 +3809,13 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     }
                     "pressed" => pressed(g("d").unwrap_or(""), size, g("deep").map_or(Ok(0.04), |v| v.parse::<f32>().map_err(|_| format!("{place} deep=\"{v}\" is how far the shapes are pressed in, in units, like deep=\"0.04\"")))?).map_err(|x| format!("{place} {x}"))?,
                     "cut" => cut(g("d").unwrap_or(""), size, round).map_err(|x| format!("{place} {x}"))?,
+                    "hand" => {
+                        let p = crate::palm::Palm::read(g("does"), g("side"), size[0]).map_err(|x| format!("{place} {x}"))?;
+                        let made = p.mesh();
+                        palm = Some(p);
+                        made
+                    }
+                    "sleeve" => crate::palm::sleeve(size[0], g("side") == Some("left")),
                     "raw" => raw(g("data-raw").unwrap_or("")).map_err(|x| format!("{place} {x}"))?,
                     k if crate::scenery::SHAPES.contains(&k) => crate::scenery::shape(k, size, &g, &colour).map_err(|x| format!("{place} {x}"))?,
                     "mountain" => mountain(size, g("detail").map_or(110, |_| detail), g("seed").and_then(|v| v.parse().ok()).unwrap_or(1.0)),
@@ -3862,7 +3871,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 m
             }
             "sound" | "audio" | "voice" | "captions" | "camera" => return Err(format!("<{tag}> can't be inside <world>: put it after </world>, in the same scene")),
-            other => return Err(format!("<{other}> can't be inside <world>. Use <mesh shape=\"box\"/>, <model src=\"chair.glb\"/>, <text>Halo</text>, <particles/>, <flame/>, <steam on=\"#cup\"/>, <light pos=\"0 1 0\"/>, <shot/> or a <group> of them")),
+            other => return Err(format!("<{other}> can't be inside <world>. Use <mesh shape=\"box\"/>, <model src=\"chair.glb\"/>, <hand does=\"point\"/>, <text>Halo</text>, <particles/>, <flame/>, <steam on=\"#cup\"/>, <light pos=\"0 1 0\"/>, <shot/> or a <group> of them")),
         };
         let mut tint = None;
         let mut hues = None;
@@ -3893,6 +3902,14 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         if g("shape") == Some("pressed") {
             let c = g("ink").or(g("color").filter(|v| !v.contains('{'))).map(colour).transpose().map_err(|m| format!("{place} ink: {m}"))?;
             mesh.mats[1].color = c.unwrap_or(mesh.mats[1].color);
+        }
+        if palm.is_some() {
+            let skin = match g("color") {
+                Some(v) => crate::style::color(v).map(|c| c.components).map_err(|m| format!("{place} skin: {m}"))?,
+                None => [0.75, 0.57, 0.48, 1.0],
+            };
+            let px = crate::palm::toned([skin[0], skin[1], skin[2]]);
+            mesh.mats[0].texture = Some(std::sync::Arc::new(Tex { w: crate::palm::TONED.0, h: crate::palm::TONED.1, px: Ink::small(std::sync::Arc::new(px), [1.0; 3]), a: None }));
         }
         let disc = g("shape") == Some("disc");
         let (mut live, mut shows) = (None, None);
@@ -4150,7 +4167,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let closed = tag == "mesh" && g("hair").is_none() && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
-        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
+        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, palm, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
         shy.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).any(|x| x.value().attr("avoid").is_some()));
         pieces.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).find_map(|x| x.value().attr("data-piece")).map(str::to_string));
     }
@@ -4786,7 +4803,7 @@ impl World {
             && th.bend.as_ref().is_none_or(|b| one(&b.1))
             && th.sea.as_ref().is_none_or(|s| s.amp <= 0.0)
             && th.sway.as_ref().is_none_or(|s| matches!(s.0, Num::Still(v) if v <= 0.0))
-            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.rig.is_none() && th.emit.is_none())
+            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()))
             && th.inside.iter().map(|g| &self.groups[*g]).all(|g| still(&g.pos) && still(&g.turn) && still(&g.scale) && !g.float)
     }
 
@@ -5068,6 +5085,8 @@ impl World {
             } else if let Some(w) = th.weave.as_ref().filter(|w| w.spun.is_some()) {
                 let made = w.mesh(&w.at(t));
                 Some((made.pos, made.nor))
+            } else if let Some(p) = th.palm.as_ref().filter(|p| p.moves()) {
+                Some(p.bend(t))
             } else if let Some((amp, wide, wind)) = &th.wave {
                 let (amp, wide, wind) = (amp.at(t), *wide, *wind);
                 let tt = t as f32 * 6.0 * wind;
@@ -7099,6 +7118,27 @@ impl World {
         }).collect();
         let all: Vec<_> = times.iter().map(|t| self.places(&own, *t, w, h)).collect();
         own.iter().enumerate().map(|(i, p)| (p.name.clone(), all.iter().map(|a| a[i]).collect())).collect()
+    }
+
+    pub fn has_arms(&self) -> bool {
+        self.things.iter().any(|th| th.kind == "sleeve")
+    }
+
+    pub fn stumps(&self, t: f64, w: usize, h: usize) -> Vec<String> {
+        let v = self.view(t, w, h);
+        let fades = self.fades(t);
+        let arms: Vec<bool> = self.things.iter().enumerate().map(|(i, th)| th.kind == "sleeve" && fades[i] > 0.3).collect();
+        let mut ends: Vec<Vec<V3>> = vec![vec![]; self.things.len()];
+        for tri in self.set_of(t, false, Some(&arms)).iter() {
+            ends[tri.who].extend(tri.p);
+        }
+        ends.iter().enumerate().filter(|(_, p)| !p.is_empty()).filter_map(|(i, p)| {
+            let p = p[p.len() - p.len().min(crate::palm::CAP * 3)..].iter().fold([0.0; 3], |a, b| add(a, mul(*b, 1.0 / p.len().min(crate::palm::CAP * 3) as f32)));
+            let d = sub(p, v.eye);
+            let z = dot(d, v.fwd);
+            let (x, y) = (dot(d, v.right) * v.f / v.aspect / z, dot(d, v.up) * v.f / z);
+            (z > 0.05 && x.abs() < 0.98 && y.abs() < 0.98).then(|| self.things[i].head.clone())
+        }).collect()
     }
 
     fn places(&self, props: &[Prop], t: f64, w: usize, h: usize) -> Vec<[f32; 4]> {

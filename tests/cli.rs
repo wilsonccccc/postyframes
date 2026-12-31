@@ -20590,3 +20590,61 @@ fn check_says_how_much_of_the_picture_changes_and_names_a_film_that_hardly_does(
     let lively = said(film("{320 + 220*sin(t*3)}", "110"));
     assert!(!lively.contains("warning calm") && lively.contains("Picture: ") && lively.contains("least from"), "{lively}");
 }
+
+#[test]
+fn a_hand_in_a_world_bends_its_fingers_and_is_there_at_its_second() {
+    let d = temp("palm");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let film = |hands: &str| std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30" style="background:#ffffff"><scene duration="4s"><world light="soft" fov="30" camera="0 0.45 4" look="0 0.45 0" style="position:absolute;inset:0">{hands}</world></scene></film>"##)).unwrap();
+    let still = |t: &str| {
+        let (code, text) = run(&["still", &s("f.html"), "--at", t, "--big", "-o", &s("p.png")]);
+        assert_eq!(code, 0, "{text}");
+        image::open(d.join("p.png")).unwrap().to_rgb8()
+    };
+    let top = |p: &image::RgbImage| p.enumerate_pixels().filter(|(_, _, c)| c.0.iter().any(|v| *v < 200)).map(|(_, y, _)| y).min().unwrap();
+    let apart = |a: &image::RgbImage, b: &image::RgbImage| a.pixels().zip(b.pixels()).filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24)).count();
+    film(r##"<hand does="open, point at 1s, fist at 2s, thumb at 3s"/>"##);
+    let poses = ["0.3", "1.0", "2.0", "3.0"].map(still);
+    assert!(top(&poses[0]) + 90 < top(&poses[2]) && top(&poses[1]) + 60 < top(&poses[2]), "{:?}", poses.each_ref().map(top));
+    assert!(poses.windows(2).all(|w| apart(&w[0], &w[1]) > 3000));
+    assert_eq!(apart(&poses[2], &still("2.4")), 0);
+    film(r##"<hand does="fist"/>"##);
+    assert_eq!(apart(&poses[2], &still("1.0")), 0);
+    film(r##"<hand/>"##);
+    let right = still("1.0");
+    film(r##"<hand side="left"/>"##);
+    let left = still("1.0");
+    let side = |p: &image::RgbImage| p.enumerate_pixels().filter(|(_, y, c)| *y < 420 && c.0.iter().any(|v| *v < 200)).map(|(x, _, _)| x as i64 - 320).sum::<i64>();
+    assert!(side(&right).signum() == -side(&left).signum(), "{} {}", side(&right), side(&left));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_hand_in_a_world_says_what_is_wrong_and_when_its_arm_ends_in_the_picture() {
+    let d = temp("palm-words");
+    let s = |n: &str| d.join(n).to_str().unwrap().to_string();
+    let check = |hands: &str| {
+        std::fs::write(d.join("f.html"), format!(r##"<film width="640" height="640" fps="30"><scene duration="3s"><world light="soft" fov="30" camera="0 0.45 4" look="0 0.45 0" style="position:absolute;inset:0">{hands}</world></scene></film>"##)).unwrap();
+        run(&["check", &s("f.html")]).1
+    };
+    for (hand, says) in [
+        (r##"<hand does="fst"/>"##, "Did you mean fist?"),
+        (r##"<hand does="tap #buy at 1s"/>"##, "does=\"point\""),
+        (r##"<hand does="open, fist"/>"##, "needs its time, like fist at 1s"),
+        (r##"<hand does="open at 1s, fist at 1.05s"/>"##, "0.15s or more"),
+        (r##"<hand side="up"/>"##, "write left or right"),
+        (r##"<hand x="3"/>"##, "its wrist stands at pos="),
+        (r##"<hand size="big"/>"##, "from the wrist to the tip"),
+        (r##"<hand skin="no"/>"##, "from 1, light, to 6, dark"),
+    ] {
+        let text = check(hand);
+        assert!(text.contains("error") && text.contains("<hand>") && text.contains(says), "{hand}: {text}");
+    }
+    let fine = check(r##"<hand does="open, point at 1s"/>"##);
+    assert!(fine.contains(" 0 errors") && !fine.contains("cut-arm"), "{fine}");
+    let small = check(r##"<hand id="arm" size="0.3"/>"##);
+    assert!(small.contains("warning cut-arm") && small.contains("sleeve"), "{small}");
+    let (code, told) = run(&["things", "hand"]);
+    assert!(code == 0 && told.contains("In a <world>") && told.contains("pinch, hold"), "{told}");
+    let _ = std::fs::remove_dir_all(d);
+}

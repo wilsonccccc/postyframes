@@ -785,6 +785,7 @@ pub(super) fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Opti
         hues: None,
         surface,
         weave: None,
+        palm: None,
         wave: None,
         sea: None,
         flame: None,
