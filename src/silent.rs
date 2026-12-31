@@ -16,7 +16,7 @@ const CSS: &str = "align-content align-items align-self animation animation-dela
 const SKIP: [&str; 14] = ["moves", "world", "mark", "let", "source", "expect", "camera", "set", "script", "style", "story", "note", "title", "mood"];
 const STILL: [&str; 5] = ["row", "backdrop", "meter", "phone", "browser"];
 
-const OWN: [(&str, &str); 43] = [
+const OWN: [(&str, &str); 44] = [
     ("hand", crate::hands::OWN),
     ("person", crate::people::OWN),
     ("film", "width height fps feel grain shutter alive loop brand dir voice sound for loud needs beat"),
@@ -52,6 +52,7 @@ const OWN: [(&str, &str); 43] = [
     ("goal", "from to label time"),
     ("solid", "shape size sides colors spin tilt turn"),
     ("burst", "n hole colors"),
+    ("around", "src person look text value label ink color colors ground line skip speed volume focus font until"),
     ("meter", "n of look"),
     ("swarm", "n bad out hole icon"),
     ("phone", ""),
@@ -116,7 +117,7 @@ fn own(tag: &str) -> Option<&'static str> {
 }
 
 fn part(tag: &str) -> bool {
-    crate::parts::NAMES.contains(&tag)
+    tag == "around" || crate::parts::NAMES.contains(&tag)
 }
 
 fn table(tag: &str, flat: bool) -> Vec<&'static str> {

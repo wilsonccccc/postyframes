@@ -1009,7 +1009,7 @@ impl Walk<'_> {
         }
         let first = if s.looks.len() == now.looks.len() { s.first } else { 0 };
         let look = |list: &[Effect]| {
-            let live = list.iter().any(|e| e.spec().sort == crate::effects::Sort::Live && !e.idle());
+            let live = list.iter().any(|e| e.moves() && !e.idle());
             let list: Vec<Effect> = list.iter().filter(|e| !e.idle()).cloned().collect();
             (!list.is_empty()).then(|| Op::Look(Arc::new(list), own, m, if live { self.held } else { 0.0 }))
         };

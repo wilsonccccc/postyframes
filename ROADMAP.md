@@ -59,7 +59,7 @@ First what the judges marked down in our own films.
 | | Task | Done when |
 |---|---|---|
 | 🔨 | Better cut-outs: dark scenes, flying hair, walking people, groups, no person seen where none is ([#111](https://github.com/xhusnain/postyframes/issues/111)) | Next Stepout version passes a fixed set of clips |
-| 🙋 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
+| 🔨 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
 | 🔨 | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
 | ✅ | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
 | ✅ | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |

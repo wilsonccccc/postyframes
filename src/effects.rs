@@ -98,6 +98,8 @@ pub const ALL: &[Spec] = &[
     spec("glow", Sort::Near, &[amount(0.5), slot("size", Unit::Size, 0.03, 1.0, 400.0, None), slot("from", Unit::Share, 0.6, 0.0, 1.0, None)], &[]),
     spec("halation", Sort::Near, &[amount(0.5), slot("size", Unit::Size, 0.012, 1.0, 400.0, None)], &[]),
     spec("outline", Sort::Near, &[slot("size", Unit::Size, 0.008, 0.0, 200.0, Some(0.0))], &[[255, 255, 255]]),
+    spec("contour", Sort::Near, &[slot("size", Unit::Size, 0.012, 0.0, 200.0, Some(0.0)), slot("gap", Unit::Size, 0.0, 0.0, 200.0, None), slot("wobble", Unit::Share, 0.0, 0.0, 1.0, None)], &[[255, 255, 255]]),
+    spec("firm", Sort::Near, &[amount(1.0)], &[]),
     spec("scanlines", Sort::Near, &[amount(0.3), slot("size", Unit::Size, 0.004, 3.0, 100.0, None)], &[]),
     spec("paper", Sort::Near, &[amount(0.5)], &[]),
     spec("tv", Sort::Live, &[amount(0.7)], &[]),
@@ -247,6 +249,10 @@ impl Effect {
         self.mix < 0.002 || self.spec().slots.first().is_some_and(|s| s.none.is_some_and(|v| (self.n[0] - v).abs() < 1e-4))
     }
 
+    pub fn moves(&self) -> bool {
+        self.spec().sort == Sort::Live || self.spec().name == "contour" && self.n[2] > 0.0
+    }
+
     pub fn sized(&self, own: Rect) -> Effect {
         let short = own.width().min(own.height());
         let mut out = self.clone();
@@ -394,6 +400,9 @@ const MEANT: &[(&str, &str)] = &[
     ("engraving", "hatch"),
     ("scratches", "dust"),
     ("stroke", "outline"),
+    ("sticker", "contour"),
+    ("cutout-line", "contour"),
+    ("matte", "firm"),
     ("leak", "light-leak"),
     ("burn", "film-burn"),
     ("led", "dots"),
@@ -627,6 +636,7 @@ fn reach(e: &Effect) -> f64 {
         "halation" => e.n[1] * 2.0,
         "split" | "streak" => e.n[0],
         "lens-blur" | "tilt-shift" | "outline" => e.n[0] + 2.0,
+        "contour" => (e.n[0] + e.n[1]) * 1.1 + 2.0,
         _ => 0.0,
     }
 }
@@ -1017,6 +1027,88 @@ fn far(alpha: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     out
 }
 
+struct Contour {
+    w: usize,
+    h: usize,
+    step: f32,
+    far: Vec<f32>,
+}
+
+impl Contour {
+    fn of(map: &Pixmap, short: f32, reach: f32) -> Contour {
+        let step = ((short / 360.0).round() as usize).clamp(1, 8);
+        let (fw, fh) = (map.width() as usize, map.height() as usize);
+        let (w, h) = (fw.div_ceil(step), fh.div_ceil(step));
+        let px = map.data();
+        let mut near: Vec<f32> = (0..w * h).map(|i| {
+            let (x, y) = (i % w * step, i / w * step);
+            let (x1, y1) = ((x + step).min(fw), (y + step).min(fh));
+            let sum: f32 = (y..y1).flat_map(|v| px[v * fw + x..v * fw + x1].iter()).map(|p| p.a as f32).sum();
+            smooth(0.3, 0.6, sum / ((x1 - x) * (y1 - y)) as f32 / 255.0)
+        }).collect();
+        near = islands(near, w, h);
+        let r = (short / step as f32 * 0.009).round().max(1.0) as usize;
+        for _ in 0..2 {
+            near = across(&near, w, h, r);
+            near = across(&near, h, w, r);
+        }
+        near.iter_mut().for_each(|v| *v = ((*v - 0.5) * r as f32 * 1.6 + 0.5).clamp(0.0, 1.0));
+        let most = (reach * 1.3 / step as f32).ceil() as usize + 2;
+        Contour { w, h, step: step as f32, far: far(&near, w, h, most) }
+    }
+
+    fn at(&self, x: f32, y: f32) -> f32 {
+        let (x, y) = ((x / self.step - 0.5).clamp(0.0, (self.w - 1) as f32), (y / self.step - 0.5).clamp(0.0, (self.h - 1) as f32));
+        let (i, j) = (x as usize, y as usize);
+        let (u, v) = (x - i as f32, y - j as f32);
+        let (k, l) = ((i + 1).min(self.w - 1), (j + 1).min(self.h - 1));
+        let f = |x: usize, y: usize| self.far[y * self.w + x];
+        ((f(i, j) * (1.0 - u) + f(k, j) * u) * (1.0 - v) + (f(i, l) * (1.0 - u) + f(k, l) * u) * v) * self.step
+    }
+}
+
+fn across(from: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; w * h];
+    let n = (2 * r + 1) as f32;
+    for y in 0..h {
+        let row = &from[y * w..(y + 1) * w];
+        let at = |i: isize| row[i.clamp(0, w as isize - 1) as usize];
+        let mut sum: f32 = (-(r as isize)..=r as isize).map(at).sum();
+        for x in 0..w {
+            out[x * h + y] = sum / n;
+            sum += at(x as isize + r as isize + 1) - at(x as isize - r as isize);
+        }
+    }
+    out
+}
+
+fn islands(mut near: Vec<f32>, w: usize, h: usize) -> Vec<f32> {
+    let mut seen = vec![0u32; w * h];
+    let mut sizes = vec![0usize];
+    for i in 0..w * h {
+        if near[i] < 0.5 || seen[i] > 0 {
+            continue;
+        }
+        let id = sizes.len() as u32;
+        let (mut open, mut n) = (vec![i], 0);
+        seen[i] = id;
+        while let Some(k) = open.pop() {
+            n += 1;
+            let (x, y) = (k % w, k / w);
+            for (x, y) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
+                if x < w && y < h && near[y * w + x] >= 0.5 && seen[y * w + x] == 0 {
+                    seen[y * w + x] = id;
+                    open.push(y * w + x);
+                }
+            }
+        }
+        sizes.push(n);
+    }
+    let most = sizes.iter().copied().max().unwrap_or(0);
+    near.iter_mut().zip(&seen).for_each(|(v, s)| if *s > 0 && sizes[*s as usize] * 50 < most { *v = 0.0 });
+    near
+}
+
 pub fn run(map: &mut Pixmap, list: &[Effect], p: &Place) {
     let mut i = 0;
     while i < list.len() {
@@ -1041,7 +1133,7 @@ pub fn run(map: &mut Pixmap, list: &[Effect], p: &Place) {
 }
 
 const PATCH: u16 = 48;
-const APART: [&str; 8] = ["split", "sharpen", "lens-blur", "tilt-shift", "streak", "glow", "halation", "outline"];
+const APART: [&str; 10] = ["split", "sharpen", "lens-blur", "tilt-shift", "streak", "glow", "halation", "outline", "contour", "firm"];
 
 pub fn worn(c: Color, list: &[Effect], p: &Place, spot: vello_cpu::kurbo::Point) -> Color {
     let list: Vec<Effect> = list.iter().filter(|e| !e.idle() && !APART.contains(&e.spec().name)).cloned().collect();
@@ -1116,7 +1208,7 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
         "spin-blur" => farthest() * e.n[0].to_radians().abs() * 0.5 + 2.0,
         _ => reach(e),
     };
-    let Some(s) = Shape::of(map, p, more, name == "outline") else { return };
+    let Some(s) = Shape::of(map, p, more, ["outline", "contour"].contains(&name)) else { return };
     let k = e.n[0] as f32;
     let scale = s.scale as f32;
     let (w, h) = (s.w, s.h);
@@ -1430,6 +1522,31 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
                 *o = whole(std::array::from_fn(|n| o[n] as f32 + dark[n] * m), a);
             });
         }
+        "contour" => {
+            let (r, gap, wobble) = (k * scale, e.n[1] as f32 * scale, e.n[2] as f32);
+            let c = Contour::of(map, short * scale, r + gap);
+            let own = e.inks[0].components[3];
+            let f = field();
+            let turn = (s.t * 8.0).floor().rem_euclid(4096.0) as f32;
+            let (wide, sway) = (short * scale * 0.05, wobble * short * scale * 0.012);
+            rows(map, &s, |x0, y, row| for (i, o) in row.iter_mut().enumerate() {
+                let (mut x, mut y) = ((x0 + i) as f32 + 0.5, y as f32 + 0.5);
+                if wobble > 0.0 {
+                    let (u, v) = (x / wide, y / wide);
+                    (x, y) = (x + (wavy(f, u + turn * 17.3, v) - 0.5) * 2.0 * sway, y + (wavy(f, u, v + turn * 23.7 + 91.0) - 0.5) * 2.0 * sway);
+                }
+                let d = c.at(x, y);
+                let inner = if gap > 0.0 { (d - gap + 0.5).clamp(0.0, 1.0) } else { 1.0 };
+                let m = (r + gap + 0.5 - d).clamp(0.0, 1.0) * inner * own * (1.0 - o[3] as f32 / 255.0) * 255.0;
+                let a = (o[3] as f32 + m).round().min(255.0) as u8;
+                *o = whole(std::array::from_fn(|n| o[n] as f32 + dark[n] * m), a);
+            });
+        }
+        "firm" => over(map, &s, |_, _, px| {
+            let a = px[3] as f32 / 255.0;
+            let to = a + (smooth(0.12, 0.6, a) - a) * k;
+            whole([0, 1, 2].map(|i| px[i] as f32 * to / a), (to * 255.0).round() as u8)
+        }),
         "scanlines" => {
             let size = e.n[1] as f32;
             over(map, &s, |x, y, px| {

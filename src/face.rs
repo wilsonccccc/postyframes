@@ -378,7 +378,7 @@ fn typical(all: Vec<Face>) -> Option<Face> {
     Some(Face { x: of(|f| f.x), y: of(|f| f.y), w: of(|f| f.w), h: of(|f| f.h), ..f })
 }
 
-pub fn group(file: &Path, from: f64, to: f64) -> Option<(Face, Face, usize)> {
+fn seen(file: &Path, from: f64, to: f64) -> Option<(Vec<Vec<Face>>, usize)> {
     let mut looks: Vec<Vec<Face>> = vec![];
     for f in faces(file, from, to).ok()? {
         match looks.last_mut().filter(|l| l[0].at == f.at) {
@@ -391,6 +391,17 @@ pub fn group(file: &Path, from: f64, to: f64) -> Option<(Face, Face, usize)> {
     }
     let many = middle(looks.iter().map(|l| l.len() as f64)) as usize;
     looks.retain(|l| l.len() == many);
+    Some((looks, many))
+}
+
+pub fn each(file: &Path, from: f64, to: f64) -> Vec<Face> {
+    let Some((mut looks, many)) = seen(file, from, to) else { return vec![] };
+    looks.iter_mut().for_each(|l| l.sort_by(|a, b| (a.x + a.w / 2.0).total_cmp(&(b.x + b.w / 2.0))));
+    (0..many).filter_map(|k| typical(looks.iter().map(|l| l[k]).collect())).collect()
+}
+
+pub fn group(file: &Path, from: f64, to: f64) -> Option<(Face, Face, usize)> {
+    let (looks, many) = seen(file, from, to)?;
     let whole = |l: &Vec<Face>| {
         let edge = |g: fn(&Face) -> f64, pick: fn(f64, f64) -> f64| l.iter().map(g).reduce(pick).unwrap_or(0.0);
         let (x, y) = (edge(|f| f.x, f64::min), edge(|f| f.y, f64::min));

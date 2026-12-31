@@ -28,6 +28,7 @@ mod tests {
         }
         let list = |v: &[&str]| v.iter().map(|w| w.to_string()).collect::<Vec<_>>();
         all.insert("parts".into(), list(&crate::parts::NAMES));
+        all.insert("looks around a person".into(), crate::around::looks());
         all.insert("animations".into(), list(&crate::css::BUILT_IN_NAMES));
         all.insert("feels".into(), list(&crate::style::FEELS));
         all.insert("marks".into(), list(&crate::marks::LOOKS));

@@ -801,6 +801,92 @@ fn a_see_through_film_stays_see_through() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+fn stander(d: &std::path::Path, size: (u32, u32), at: (u32, u32, u32, u32)) {
+    for (name, ground) in [("talk.mp4", "#208060"), ("person.webm", "transparent")] {
+        let f = d.join("stander.html");
+        std::fs::write(&f, format!("<film width=\"{}\" height=\"{}\" fps=\"10\"><style>film {{ background: {ground} }}</style><scene duration=\"3s\"><div style=\"position: absolute; left: {}px; top: {}px; width: {}px; height: {}px; border-radius: 40px; background: #c03050\"></div></scene></film>", size.0, size.1, at.0, at.1, at.2, at.3)).unwrap();
+        let (code, text) = run(&["render", f.to_str().unwrap(), "-o", d.join(name).to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+    }
+}
+
+#[test]
+fn twenty_looks_behind_and_around_a_person_draw_without_a_mistake() {
+    let d = temp("around");
+    stander(&d, (640, 360), (250, 70, 130, 290));
+    scenery(&d);
+    let f = d.join("f.html");
+    let film = |size: (u32, u32), more: &str| {
+        let more = if more.contains("look=\"card\"") { format!("{more}><p>42 cm</p></around>") } else { format!("{more}/>") };
+        std::fs::write(&f, format!("<film width=\"{}\" height=\"{}\" fps=\"10\"><scene duration=\"3s\"><around src=\"talk.mp4\" person=\"person.webm\" {more}</scene></film>", size.0, size.1)).unwrap();
+        run(&["check", f.to_str().unwrap()])
+    };
+    let shot = |t: &str| {
+        let o = d.join("o.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", o.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&o).unwrap().to_rgb8()
+    };
+    let near = |p: &image::Rgb<u8>, c: [u8; 3]| p.0.iter().zip(c).all(|(a, b)| a.abs_diff(b) < 24);
+    let looks: [(&str, &str); 20] = [("dim", ""), ("blur", ""), ("push", ""), ("color", ""), ("rays", ""), ("rows", "text=\"LISTEN\""), ("place", "ground=\"p.png\""), ("sticker", ""), ("halo", ""), ("neon", ""), ("doodle", ""), ("word", "text=\"LISTEN\""), ("number", "value=\"87%\" label=\"heard it\""), ("name", "text=\"Ada\" label=\"Sound\""), ("card", ""), ("confetti", ""), ("lines", ""), ("echo", ""), ("clones", ""), ("freeze", "at=\"0.5s\"")];
+    for size in [(640, 360), (540, 960)] {
+        film(size, "look=\"dim\" at=\"2.9s\"");
+        let plain = shot("1.5");
+        for (look, more) in looks {
+            let (code, text) = film(size, &format!("look=\"{look}\" {more}"));
+            assert!(code == 0 && !text.contains("late-start") && !text.contains("small-open"), "{look} in {size:?}: {text}");
+            if size.0 < size.1 && !["word", "number", "clones"].contains(&look) {
+                continue;
+            }
+            let p = shot("1.5");
+            assert!(near(p.get_pixel(size.0 / 2, size.1 * 3 / 5), [0xc0, 0x30, 0x50]), "{look} in {size:?} covers the person");
+            let changed = p.pixels().zip(plain.pixels()).filter(|(a, b)| (0..3).any(|i| a.0[i].abs_diff(b.0[i]) > 16)).count();
+            assert!(changed > 300 || ["blur", "push", "confetti", "freeze"].contains(&look), "{look} in {size:?} changes {changed} pixels");
+        }
+    }
+    film((640, 360), "look=\"dim sticker\" at=\"1s\" until=\"2s\"");
+    let corner = |t: &str| shot(t).get_pixel(8, 1).0;
+    let (before, inside, after) = (corner("0.9"), corner("1.6"), corner("2.1"));
+    assert!(before == after && before[1] > before[0] + 40 && inside[0].abs_diff(inside[1]) < 8, "{before:?} {inside:?} {after:?}");
+    let first = shot("1.1");
+    let (top, low) = (first.get_pixel(8, 1).0, first.get_pixel(8, 180).0);
+    assert!((0..3).all(|i| top[i].abs_diff(low[i]) < 4), "the look slides in from below: {top:?} {low:?}");
+    for (more, said) in [
+        ("look=\"wrod\" text=\"A\"", "is not known"),
+        ("look=\"dim blur\"", "only one of them"),
+        ("look=\"dim\" text=\"A\"", "does nothing with look"),
+        ("look=\"dim\" klass=\"a\"", "does nothing here"),
+        ("look=\"word\"", "needs text"),
+        ("look=\"place\"", "needs ground"),
+        ("look=\"freeze\" at=\"soon\"", "needs a time"),
+    ] {
+        let (code, text) = film((640, 360), more);
+        assert!(code != 0 && text.contains(said), "{more}: {text}");
+    }
+    stander(&d, (640, 360), (0, 0, 640, 360));
+    let (code, text) = film((640, 360), "look=\"word\" text=\"LISTEN\"");
+    assert!(code != 0 && text.contains("can't be read behind this person: they stand at left 0"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_contour_is_one_line_and_firm_takes_the_smudges_away() {
+    let d = temp("contour");
+    let f = d.join("f.html");
+    let shot = |filter: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"300\"><style>film {{ background: #000000 }}</style><scene duration=\"1s\"><div style=\"position: absolute; left: 100px; top: 100px; width: 200px; height: 100px; filter: {filter}\"><div style=\"position: absolute; left: 0px; top: 0px; width: 95px; height: 100px; background: #00ff00\"></div><div style=\"position: absolute; left: 105px; top: 0px; width: 95px; height: 100px; background: #00ff00\"></div><div style=\"position: absolute; left: 60px; top: -60px; width: 40px; height: 30px; background: #00ff00; opacity: 0.1\"></div></div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", o.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&o).unwrap().to_rgb8()
+    };
+    let (plain, firm) = (shot("none"), shot("firm()"));
+    assert!(plain.get_pixel(180, 55).0[1] > 15 && firm.get_pixel(180, 55).0[1] < 3 && firm.get_pixel(150, 150).0 == [0, 255, 0], "{:?} {:?}", plain.get_pixel(180, 55), firm.get_pixel(180, 55));
+    let line = shot("firm() contour(8px 10px #ff0000)");
+    assert!(line.get_pixel(86, 150).0[0] > 200 && line.get_pixel(95, 150).0[0] < 30 && line.get_pixel(60, 150).0[0] < 30, "{:?} {:?}", line.get_pixel(86, 150), line.get_pixel(95, 150));
+    let _ = std::fs::remove_dir_all(d);
+}
+
 #[test]
 fn a_clip_with_a_clear_background_stands_over_the_words() {
     let d = temp("clear-clip");
@@ -5165,13 +5251,14 @@ fn the_guide_comes_in_chapters_and_loses_nothing() {
     let (core, solid, sound, data, all) = (whole(""), whole("3d"), whole("sound"), whole("data"), run(&["guide", "all"]).1);
     let causes = whole("causes");
     assert!(causes.starts_with("## Causes and promises") && causes.contains("<expect") && !core.contains("## Causes and promises"), "{causes}");
-    let (falls, js, marks, far) = (whole("falls"), whole("js"), whole("marks"), whole("machines"));
+    let (falls, js, marks, far, person) = (whole("falls"), whole("js"), whole("marks"), whole("machines"), whole("person"));
+    assert!(person.starts_with("## Around a person") && !core.contains("## Around a person") && core.contains("`postyframes guide person`"), "{person}");
     assert!(far.starts_with("## Several machines") && !core.contains("## Several machines"));
     assert!(marks.starts_with("## Marks") && marks.contains("#photo 60%") && !core.contains("#photo 60%") && run(&["guide", "mark"]).1.starts_with("## Marks"), "{marks}");
     assert!(js.starts_with("## JavaScript\n") && js.contains("## JavaScript libraries") && js.contains("three.js") && !core.contains("three.js") && core.contains("`postyframes guide js`"), "{js}");
     assert!(falls.starts_with("## Things that fall") && !core.contains("## Things that fall"), "{falls}");
     assert!(data.starts_with("One film, many versions:") && data.contains("## Films that stay true") && data.contains("## Many languages"), "{data}");
-    let parts = [&core, &whole("changes"), &whole("work"), &whole("effects"), &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
+    let parts = [&core, &whole("changes"), &whole("work"), &whole("effects"), &person, &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
     let lost: Vec<&str> = all.lines().filter(|l| l.len() > 3 && !parts.contains(l.trim())).collect();
     assert!(lost.iter().all(|l| all.find(l) > all.find("\n## Parts\n") && all.find(l) < all.find("\n## Scenes\n")), "{lost:#?}");
     assert!(solid.starts_with("## 3D worlds") && solid.contains("<shot") && !solid.contains("## JavaScript") && !core.contains("## JavaScript"), "{solid}");
@@ -20402,7 +20489,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 59, "{names:?}");
+    assert_eq!(names.len(), 61, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
@@ -20414,14 +20501,15 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
             "brightness" | "contrast" | "saturate" => "1.5",
             "hue-rotate" => "90deg",
             "halation" => "0.9 8px",
-            "outline" => "6px #ff0000",
+            "outline" | "contour" => "6px #ff0000",
+            "firm" => continue,
             "dust" => "1",
             _ => "",
         };
         let made = look(&format!("filter: {name}({value})"));
         let moved = plain.pixels().zip(made.pixels()).filter(|(a, b)| (0..3).any(|i| a.0[i].abs_diff(b.0[i]) > 3)).count();
         assert!(moved > 150, "{name} changes {moved} pixels");
-        if !["glow", "halation", "outline"].contains(&name.as_str()) {
+        if !["glow", "halation", "outline", "contour"].contains(&name.as_str()) {
             let out = made.enumerate_pixels().filter(|(x, y, p)| !((48..352).contains(x) && (98..302).contains(y)) && p.0 != [255; 3]).count();
             assert_eq!(out, 0, "{name} leaves the picture");
         }
