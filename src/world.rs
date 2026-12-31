@@ -137,8 +137,13 @@ impl Tex {
     }
 
     pub fn bump(w: u32, h: u32, px: Vec<[u8; 3]>, much: f32) -> Tex {
-        let side = |k: f32| std::array::from_fn(|v| ((v as f32 - 127.5) / 127.5 * k).clamp(-4.0, 4.0));
-        Tex::facts(w, h, px, [side(much), side(much), side(1.0)])
+        let px = if much == 1.0 { px } else {
+            px.into_iter().map(|c| {
+                let v = c.map(|v| v as f32 / 127.5 - 1.0);
+                norm([v[0] * much, v[1] * much, v[2]]).map(|v| ((v + 1.0) * 127.5 + 0.5) as u8)
+            }).collect()
+        };
+        Tex::facts(w, h, px, [std::array::from_fn(|v| (v as f32 - 127.5) / 127.5); 3])
     }
 
     fn facts(w: u32, h: u32, mut px: Vec<[u8; 3]>, tone: [[f32; 256]; 3]) -> Tex {
@@ -506,6 +511,11 @@ fn stitch(q: V3, n: V3) -> f32 {
 }
 
 const INSIDE: V3 = [0.45, 0.2, 0.13];
+
+fn blurred_by(rough: f32, b: V3) -> f32 {
+    let long = dot(b, b).clamp(0.05, 1.0);
+    (rough * rough * rough * rough + (1.0 / long - 1.0) * 2.0).sqrt().sqrt().min(1.0)
+}
 
 fn bumped(l: &Lit, n: V3, b: V3) -> V3 {
     let (e1, e2) = (sub(l.p[1], l.p[0]), sub(l.p[2], l.p[0]));
@@ -5527,11 +5537,15 @@ impl World {
             }
             let px = 2.0 * dot(sub(wp, eye), fwd).max(near) / (f * h as f32) / dot(smooth_n, view).abs().max(0.12).sqrt();
             let felt = mat.feel.as_ref().filter(|_| self.felt()).map(|x| x.seen(uv, x.wide(fl) * px));
+            let mut rough = felt.map_or(mat.rough, |f| f[0]);
+            let facing = dot(n, view).max(0.0);
             if let Some(x) = mat.bump.as_ref().filter(|_| self.felt()) {
-                n = bumped(fl, n, x.seen(uv, x.wide(fl) * px));
+                let b = x.seen(uv, x.wide(fl) * px * 1.5);
+                n = bumped(fl, n, b);
+                rough = blurred_by(rough, b);
             }
-            let shine = th.shine.unwrap_or((1.0 - felt.map_or(mat.rough, |f| f[0])) * 0.9).max(wet * 0.54);
-            let metal = felt.map_or(mat.metal, |f| f[1]);
+            let shine = th.shine.unwrap_or((1.0 - rough) * 0.9).max(wet * 0.54);
+            let metal = felt.map_or(mat.metal, |f| f[1] * (1.0 - 0.9 * smooth(0.35, 0.85, rough)));
             let seen = pooled.map(|p| {
                 let d = sub(wp, eye);
                 let c = dot(d, fwd).max(near);
@@ -5569,7 +5583,6 @@ impl World {
             let (half, thin) = across.map_or((half, 1.0), |c| (norm(sub(half, mul(c, dot(half, c) * 0.8))), 1.0 - 0.3 * dot(c, c)));
             let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin * if rig.filmed { smooth(0.8, 0.5, shine) } else { 1.0 } } else { 0.0 };
             let sl = air.sunlight;
-            let facing = dot(n, view).max(0.0);
             let rim = if mat.rough > 1.0 { 0.0 } else { (1.0 - facing).powi(3) * 0.12 };
             let own = if th.liquid {
                 let top = base[0].max(base[1]).max(base[2]).max(1e-4);

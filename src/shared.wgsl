@@ -1184,7 +1184,8 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         }
         if (m.bump != 0u && abs(det) >= 1e-12) {
             let x = mat_of(m.bump);
-            let c = tex_seen(x, uv, px * sqrt(many * f32(x.w * x.h)));
+            let c = tex_seen(x, uv, px * 1.5 * sqrt(many * f32(x.w * x.h)));
+            felt.x = min(sqrt(sqrt(felt.x * felt.x * felt.x * felt.x + (1.0 / clamp(dot(c, c), 0.05, 1.0) - 1.0) * 2.0)), 1.0);
             let turn = select(1.0, -1.0, det < 0.0);
             let way = (e1 * b.y - e2 * a.y) * turn;
             let up = (e1 * b.x - e2 * a.x) * turn;
@@ -1193,7 +1194,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     }
     var shine = (1.0 - felt.x) * 0.9;
     if (has(bits, SHINE)) { shine = things[who].shine; }
-    let metal = felt.y;
+    let metal = select(felt.y, felt.y * (1.0 - 0.9 * ease(0.35, 0.85, felt.x)), m.feel != 0u);
     shine = max(shine, wet * 0.54);
     var seen = vec4f(0.0);
     if (pooled) {
