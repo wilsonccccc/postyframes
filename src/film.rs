@@ -2015,9 +2015,14 @@ impl Loader<'_> {
         let dir = crate::world::folder(&cache, tag);
         match crate::world::read(e, self.dir, self.scene.1, (w, h, fps), &texts) {
             Ok(mut world) => {
-                for text in e.value().attr("data-left-out").filter(|_| e.value().attr("data-raw-world").is_some()).into_iter().flat_map(|v| v.split('|')) {
+                let mut left: Vec<String> = e.value().attr("data-left-out").filter(|_| e.value().attr("data-raw-world").is_some()).into_iter().flat_map(|v| v.split('|')).map(str::to_string).collect();
+                let filmed = e.value().attr("finish").is_some_and(|v| v.trim() == "filmed");
+                for src in e.descendent_elements().filter(|x| x.value().name() == "model").filter_map(|x| x.value().attr("src")) {
+                    left.extend(crate::model::left(self.dir, src, filmed));
+                }
+                for text in left {
                     if !self.problems.iter().any(|q| q.text == text) {
-                        self.problems.push(Problem { error: false, code: "left-out", text: text.into(), place: place.into(), time: None });
+                        self.problems.push(Problem { error: false, code: "left-out", text, place: place.into(), time: None });
                     }
                 }
                 let mut told = std::mem::take(&mut world.told);

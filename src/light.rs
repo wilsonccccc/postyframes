@@ -407,6 +407,27 @@ fn normal_matrix(m: &M4) -> [V3; 3] {
     [cross(c[1], c[2]), cross(c[2], c[0]), cross(c[0], c[1])].map(|v| if turned { v.map(|x| -x) } else { v })
 }
 
+pub type Shift = ([f32; 5], usize);
+
+pub const UNMOVED: Shift = ([0.0, 0.0, 0.0, 1.0, 1.0], 0);
+
+pub fn shift(t: &Value) -> Shift {
+    let e = &t["extensions"]["KHR_texture_transform"];
+    let (o, s) = (floats(&e["offset"], [0.0; 2]), floats(&e["scale"], [1.0; 2]));
+    ([o[0], o[1], e["rotation"].as_f64().unwrap_or(0.0) as f32, s[0], s[1]], whole(&e["texCoord"]).or(whole(&t["texCoord"])).unwrap_or(0))
+}
+
+pub fn place([ox, oy, r, sx, sy]: [f32; 5], uv: [f32; 2]) -> [f32; 2] {
+    let (s, c) = r.sin_cos();
+    let (x, y) = (uv[0] * sx, uv[1] * sy);
+    [c * x + s * y + ox, c * y - s * x + oy]
+}
+
+pub fn lead(m: &Value) -> Option<Shift> {
+    let p = &m["pbrMetallicRoughness"];
+    [&p["baseColorTexture"], &p["metallicRoughnessTexture"], &m["normalTexture"], &m["occlusionTexture"]].into_iter().find(|t| t.is_object()).map(shift)
+}
+
 struct Paint {
     color: [f32; 4],
     metal: f32,
@@ -415,6 +436,8 @@ struct Paint {
     mask: Option<f32>,
     blend: bool,
     picture: Option<image::RgbaImage>,
+    feel: Option<image::RgbaImage>,
+    bump: Option<(image::RgbaImage, f32)>,
     shift: [f32; 5],
     set: usize,
 }
@@ -438,7 +461,7 @@ fn even(p: &image::RgbaImage) -> Option<[f32; 4]> {
 
 impl Paint {
     fn plain() -> Paint {
-        Paint { color: [0.6, 0.6, 0.6, 1.0], metal: 0.0, rough: 0.6, glow: false, mask: None, blend: false, picture: None, shift: [0.0, 0.0, 0.0, 1.0, 1.0], set: 0 }
+        Paint { color: [0.6, 0.6, 0.6, 1.0], metal: 0.0, rough: 0.6, glow: false, mask: None, blend: false, picture: None, feel: None, bump: None, shift: UNMOVED.0, set: UNMOVED.1 }
     }
 
     fn read(f: &File, m: &Value) -> Paint {
@@ -447,26 +470,43 @@ impl Paint {
         let mut out = Paint { color: floats(&p["baseColorFactor"], [1.0; 4]), metal: num(&p["metallicFactor"], 1.0), rough: num(&p["roughnessFactor"], 1.0), ..Paint::plain() };
         let base = &p["baseColorTexture"];
         if base.is_object() {
-            let e = &base["extensions"]["KHR_texture_transform"];
-            let (o, s) = (floats(&e["offset"], [0.0; 2]), floats(&e["scale"], [1.0; 2]));
-            out.shift = [o[0], o[1], num(&e["rotation"], 0.0), s[0], s[1]];
-            out.set = whole(&e["texCoord"]).or(whole(&base["texCoord"])).unwrap_or(0);
             out.picture = f.picture(base);
         }
-        if let Some(t) = f.picture(&p["metallicRoughnessTexture"]) {
+        let lead = lead(m).unwrap_or(UNMOVED);
+        (out.shift, out.set) = lead;
+        if let Some(mut t) = f.picture(&p["metallicRoughnessTexture"]) {
+            if shift(&p["metallicRoughnessTexture"]) == lead {
+                let open = m["occlusionTexture"]["index"] == p["metallicRoughnessTexture"]["index"];
+                let (rough, metal) = (out.rough, out.metal);
+                let kept = |v: u8, k: f32| (v as f32 * k).round().clamp(0.0, 255.0) as u8;
+                let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
+                let shown = image::RgbaImage::from_fn(t.width(), t.height(), |x, y| {
+                    let q = t.get_pixel(x, y);
+                    let v = [if open { q[0] } else { 255 }, kept(q[1], rough), kept(q[2], metal)];
+                    (0..3).for_each(|i| (lo[i], hi[i]) = (lo[i].min(v[i]), hi[i].max(v[i])));
+                    image::Rgba([v[0], v[1], v[2], 255])
+                });
+                out.feel = (0..3).any(|i| hi[i] - lo[i] > 6).then_some(shown);
+            }
+            t.pixels_mut().for_each(|q| q[3] = 255);
             let n = (t.width() * t.height()) as f64 * 255.0;
             let (g, b) = t.pixels().fold((0.0, 0.0), |s, q| (s.0 + q[1] as f64, s.1 + q[2] as f64));
             out.rough *= (g / n) as f32;
             out.metal *= (b / n) as f32;
         }
+        let relief = &m["normalTexture"];
+        if shift(relief) == lead && let Some(t) = f.picture(relief) {
+            let much = num(&relief["scale"], 1.0);
+            out.bump = (much != 0.0 && t.pixels().any(|q| q[0].abs_diff(128) > 3 || q[1].abs_diff(128) > 3)).then_some((t, much));
+        }
         if m["extensions"]["KHR_materials_unlit"].is_object() {
-            (out.metal, out.rough) = (0.0, 0.7);
+            (out.metal, out.rough, out.feel, out.bump) = (0.0, 0.7, None, None);
         }
         let glow = floats(&m["emissiveFactor"], [0.0; 3]);
         if m["emissiveTexture"].is_null() && glow.iter().cloned().fold(0.0, f32::max) > 0.5 {
             out.glow = true;
             out.color = [glow[0], glow[1], glow[2], 1.0];
-            out.picture = None;
+            (out.picture, out.feel, out.bump) = (None, None, None);
         }
         match m["alphaMode"].as_str() {
             Some("MASK") => out.mask = Some(num(&m["alphaCutoff"], 0.5)),
@@ -478,7 +518,7 @@ impl Paint {
             out.blend = true;
             out.mask = None;
             out.color[3] = out.color[3].min(1.0 - 0.75 * clear);
-            out.metal = 0.0;
+            (out.metal, out.feel) = (0.0, None);
         }
         if out.mask.is_none() && !out.blend
             && let Some(p) = &mut out.picture
@@ -500,18 +540,29 @@ impl Paint {
     }
 
     fn place(&self, uv: [f32; 2]) -> [f32; 2] {
-        let [ox, oy, r, sx, sy] = self.shift;
-        let (s, c) = r.sin_cos();
-        let (x, y) = (uv[0] * sx, uv[1] * sy);
-        [c * x + s * y + ox, c * y - s * x + oy]
+        place(self.shift, uv)
     }
 
-    fn json(&self, texture: Option<usize>) -> Value {
+    fn painted(&self) -> bool {
+        self.picture.is_some() || self.feel.is_some() || self.bump.is_some()
+    }
+
+    fn json(&self, [texture, feel, bump]: [Option<usize>; 3]) -> Value {
         let mut p = json!({"baseColorFactor": self.color, "metallicFactor": self.metal.clamp(0.0, 1.0), "roughnessFactor": self.rough.clamp(0.05, 1.0)});
         if let Some(t) = texture {
             p["baseColorTexture"] = json!({"index": t});
         }
+        if let Some(t) = feel {
+            p["metallicRoughnessTexture"] = json!({"index": t});
+            (p["metallicFactor"], p["roughnessFactor"]) = (json!(1.0), json!(1.0));
+        }
         let mut m = json!({"pbrMetallicRoughness": p, "doubleSided": true});
+        if let Some(t) = feel {
+            m["occlusionTexture"] = json!({"index": t});
+        }
+        if let (Some(t), Some((_, much))) = (bump, &self.bump) {
+            m["normalTexture"] = json!({"index": t, "scale": much});
+        }
         if let Some(c) = self.mask {
             m["alphaMode"] = json!("MASK");
             m["alphaCutoff"] = json!(c);
@@ -593,20 +644,20 @@ fn pack(mut doc: Value, out: Out, credit: &str) -> Vec<u8> {
     glb
 }
 
-fn pictures(paints: &[Paint], out: &mut Out, doc: &mut Value, used: &dyn Fn(usize) -> bool) -> Result<Vec<Option<usize>>, String> {
+fn pictures(paints: &[Paint], out: &mut Out, doc: &mut Value, used: &dyn Fn(usize) -> bool) -> Result<Vec<[Option<usize>; 3]>, String> {
     let many = paints.iter().enumerate().filter(|(i, p)| used(*i) && p.picture.is_some()).count();
     let large = if many > 12 { 256 } else if many > 4 { 512 } else { 1024 };
     let (mut images, mut textures, mut at) = (vec![], vec![], vec![]);
     for (i, p) in paints.iter().enumerate() {
-        at.push(match &p.picture {
-            Some(q) if used(i) => {
-                let (b, kind) = bytes_of(q, large)?;
-                images.push(json!({"bufferView": out.view(&b), "mimeType": kind}));
-                textures.push(json!({"source": images.len() - 1}));
-                Some(textures.len() - 1)
-            }
-            _ => None,
-        });
+        let mut three = [None; 3];
+        for (k, q) in [p.picture.as_ref(), p.feel.as_ref(), p.bump.as_ref().map(|b| &b.0)].into_iter().enumerate() {
+            let Some(q) = q.filter(|_| used(i)) else { continue };
+            let (b, kind) = bytes_of(q, large)?;
+            images.push(json!({"bufferView": out.view(&b), "mimeType": kind}));
+            textures.push(json!({"source": images.len() - 1}));
+            three[k] = Some(textures.len() - 1);
+        }
+        at.push(three);
     }
     if !images.is_empty() {
         doc["images"] = Value::Array(images);
@@ -654,7 +705,7 @@ pub fn make(glb: &[u8], wish: &Wish) -> Result<Made, String> {
                     mat = *tints.entry((mat, [key[0], key[1], key[2], 0])).or_insert_with(|| {
                         let q = &paints[mat];
                         let color = [q.color[0] * mean[0], q.color[1] * mean[1], q.color[2] * mean[2], q.color[3]];
-                        paints.push(Paint { color, picture: q.picture.clone(), ..*q });
+                        paints.push(Paint { color, picture: q.picture.clone(), feel: q.feel.clone(), bump: q.bump.clone(), ..*q });
                         paints.len() - 1
                     });
                 }
@@ -681,7 +732,7 @@ pub fn make(glb: &[u8], wish: &Wish) -> Result<Made, String> {
                 }
             }
             match whole(&a[format!("TEXCOORD_{}", paints[mat].set)]).and_then(|i| f.read(i)) {
-                Some((t, 2)) if paints[mat].picture.is_some() => soup.uv.extend(t.chunks_exact(2).map(|v| paints[mat].place([v[0], v[1]]))),
+                Some((t, 2)) if paints[mat].painted() => soup.uv.extend(t.chunks_exact(2).map(|v| paints[mat].place([v[0], v[1]]))),
                 _ => soup.uv.extend(std::iter::repeat_n([0.0, 0.0], count)),
             }
             soup.mat.extend(std::iter::repeat_n(mat as u16, count));
@@ -695,7 +746,7 @@ pub fn make(glb: &[u8], wish: &Wish) -> Result<Made, String> {
     if soup.pos.iter().flatten().any(|v| !v.is_finite()) {
         return Err("its shape can't be read".into());
     }
-    let mut soup = lighter(soup, wish.most, &|m| paints[m as usize].picture.is_some());
+    let mut soup = lighter(soup, wish.most, &|m| paints[m as usize].painted());
     let (lo, hi) = soup.tri.iter().flatten().map(|i| soup.pos[*i as usize]).fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
     let mid = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0];
     soup.pos.iter_mut().for_each(|p| *p = sub(*p, mid));
@@ -724,7 +775,7 @@ pub fn make(glb: &[u8], wish: &Wish) -> Result<Made, String> {
         let v = out.view(&raw(&mut verts.iter().flat_map(|v| soup.nor[*v])));
         accessors.push(json!({"bufferView": v, "componentType": 5126, "count": verts.len(), "type": "VEC3"}));
         attributes["NORMAL"] = json!(accessors.len() - 1);
-        if textures[m].is_some() {
+        if textures[m].iter().any(Option::is_some) {
             let v = out.view(&raw(&mut verts.iter().flat_map(|v| soup.uv[*v])));
             accessors.push(json!({"bufferView": v, "componentType": 5126, "count": verts.len(), "type": "VEC2"}));
             attributes["TEXCOORD_0"] = json!(accessors.len() - 1);
@@ -792,7 +843,7 @@ fn living(f: &File, paints: Vec<Paint>, wish: &Wish) -> Result<Made, String> {
             }
             triangles += whole(&p["indices"]).or(whole(&p["attributes"]["POSITION"])).and_then(|i| whole(&f.doc["accessors"][i]["count"])).unwrap_or(0) / 3;
             let Some(q) = whole(&p["material"]).and_then(|m| paints.get(m)) else { continue };
-            if q.picture.is_some() && (q.shift != [0.0, 0.0, 0.0, 1.0, 1.0] || q.set > 0) && let Some((t, 2)) = whole(&p["attributes"][format!("TEXCOORD_{}", q.set)]).and_then(|i| f.read(i)) {
+            if q.painted() && (q.shift, q.set) != UNMOVED && let Some((t, 2)) = whole(&p["attributes"][format!("TEXCOORD_{}", q.set)]).and_then(|i| f.read(i)) {
                 let v = out.view(&t.chunks_exact(2).flat_map(|v| q.place([v[0], v[1]])).flat_map(f32::to_le_bytes).collect::<Vec<u8>>());
                 extra.push(json!({"bufferView": v, "componentType": 5126, "count": t.len() / 2, "type": "VEC2"}));
                 p["attributes"]["TEXCOORD_0"] = json!(known + extra.len() - 1);
