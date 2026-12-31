@@ -66,7 +66,7 @@ First what the judges marked down in our own films.
 | 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
 | 🙋 | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
 | 🙋 | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
-| 🙋 | A drawn or 3D face moves its mouth to a voice | One flat and one 3D figure |
+| ✅ | A drawn or 3D face moves its mouth to a voice: `does="say"` on a drawn person, `says="voice"` on a 3D head | One flat and one 3D figure |
 
 **Effects, part 2.** ✅ 35 more. 20 transitions, see `postyframes guide changes`: page turn, shatter, tear, liquid, burn and more. 15 effects: rain, snow, water rings, liquid, hot air, reeded glass, bend, drifting lights, a bar of light, zoom and spin blur, light rays, sparkle, drops on glass, lightning. `check` tells when words of two scenes lie over each other, and when a film flashes too often.
 

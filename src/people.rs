@@ -1,4 +1,4 @@
-use crate::style::Color;
+use crate::{mouth::{Mouth, Speech}, style::Color};
 use std::{
     cell::RefCell,
     f64::consts::PI,
@@ -7,7 +7,7 @@ use std::{
 use vello_cpu::kurbo::{Affine, BezPath, Cap, Circle, Ellipse, Line, Point, RoundedRect, Shape, Stroke, Vec2, stroke};
 
 pub const LOOKS: [&str; 6] = ["short", "long", "bun", "curly", "beard", "hijab"];
-pub const DEEDS: [&str; 10] = ["stand", "walk", "run", "wave", "point", "phone", "talk", "cheer", "nod", "think"];
+pub const DEEDS: [&str; 11] = ["stand", "walk", "run", "wave", "point", "phone", "talk", "say", "cheer", "nod", "think"];
 pub const OWN: &str = "x y size does look skin hair top legs shoes apron sleeves faces";
 const TALL: f64 = 6.86;
 const THIGH: f64 = 1.56;
@@ -50,6 +50,8 @@ struct Pose {
     arms: [Arm; 2],
     phone: f64,
     talk: f64,
+    says: Option<Mouth>,
+    stress: f64,
     lid: f64,
     breath: f64,
 }
@@ -60,6 +62,7 @@ enum Deed {
     Point(Point),
     Phone,
     Talk,
+    Say,
     Cheer,
     Nod,
     Think,
@@ -95,6 +98,7 @@ pub struct Person {
     acts: Vec<Act>,
     turns: Vec<(f64, f64)>,
     pub deeds: Vec<(String, f64)>,
+    speech: Option<Speech>,
 }
 
 pub struct Part {
@@ -359,6 +363,8 @@ impl Person {
         let swap = self.turns.iter().skip(1).map(|w| 1.0 - soft((t - w.0).abs() / 0.17)).fold(0.0, f64::max);
         view *= 1.0 - 0.6 * swap;
         let (mut head, mut phone, mut talk) = (0.0 + 5.0 * swap, 0.0_f64, 0.0_f64);
+        let says = self.speech.as_ref().map(|s| self.acts.iter().filter(|a| a.deed == Deed::Say && t > a.start - 0.2 && t < a.end + 0.2).map(|_| s.at(t)).next().unwrap_or_default());
+        let mut stress = 0.0_f64;
         let still = if now.is_some() { 0.0 } else { 1.0 };
         let breath = (t * 2.0 * PI / 3.6).sin();
         arms[0].up += 0.8 * breath * still;
@@ -396,6 +402,14 @@ impl Person {
                     arms[1] = blend(arms[1], Arm { up: 26.0, bend: 62.0 - 8.0 * beat, hand: REST }, k);
                     talk = talk.max(calm * ((gone * 2.0 * PI * 2.2).sin().abs() * (0.62 + 0.38 * (gone * 2.0 * PI * 0.83).sin())));
                     head += 3.0 * calm * (gone * 2.0 * PI * 0.4).sin();
+                }
+                Deed::Say => {
+                    let beat = (gone * 2.0 * PI * 0.43).sin() + 0.4 * (gone * 2.0 * PI * 0.71 + 1.0).sin();
+                    let hit = self.speech.as_ref().map_or(0.0, |s| s.nod(t));
+                    arms[0] = blend(arms[0], Arm { up: 8.0 + 5.0 * beat + 5.0 * hit, bend: 74.0 + 12.0 * beat + 10.0 * hit, hand: OPEN }, k);
+                    arms[1] = blend(arms[1], Arm { up: 26.0, bend: 62.0 - 6.0 * beat, hand: REST }, k);
+                    head += calm * (1.6 * (gone * 2.0 * PI * 0.31).sin() + 1.1 * (gone * 2.0 * PI * 0.53 + 2.0).sin() - 4.0 * hit);
+                    stress = stress.max(calm * hit);
                 }
                 Deed::Cheer => {
                     let wag = 7.0 * (gone * 2.0 * PI * 1.7).sin();
@@ -435,10 +449,10 @@ impl Person {
             let (a, k) = two(hip + joint(i == 0), feet[i].at, THIGH, SHIN, 1.0);
             Leg { hip: a, knee: k, foot: feet[i].tip, toe: feet[i].toe }
         });
-        let gap = 3.1 + (self.id % 7) as f64 * 0.13;
+        let gap = if self.speech.is_some() { 2.4 } else { 3.1 } + (self.id % 7) as f64 * 0.13;
         let wink = (t + gap * 0.4) % gap;
         let lid = 1.0 - (1.0 - (wink - 0.09).abs() / 0.09).max(0.0);
-        Pose { hip, lean, view, head, legs, arms, phone, talk, lid, breath: breath * still }
+        Pose { hip, lean, view, head, legs, arms, phone, talk, says, stress, lid, breath: breath * still }
     }
 
     pub fn parts(&self, t: f64) -> Vec<Part> {
@@ -612,7 +626,7 @@ impl Person {
             fill(out, round(&[(-0.21, -0.06), (-0.29, -0.1), (-0.34, -0.02), (-0.31, 0.1), (-0.23, 0.14), (-0.18, 0.06)].map(Point::from)), skin);
             line(out, svg("M-.28 -.02Q-.23 .0 -.25 .07"), darker(skin, 0.14), 0.03);
         }
-        let lift = 0.03 * p.talk;
+        let lift = 0.03 * p.talk + 0.035 * p.stress;
         let shift = |b: BezPath, dy: f64| Affine::translate((x, dy)) * b;
         line(out, shift(svg("M-.01 -.15Q.06 -.19 .13 -.155M.23 -.155Q.29 -.185 .335 -.145"), -lift), if matches!(look, "beard" | "hijab") { ink } else { hair }, 0.04);
         let mut eyes = Ellipse::new((x + 0.06, -0.03), (0.033, 0.046 * p.lid.max(0.18)), 0.0).to_path(0.002);
@@ -622,6 +636,10 @@ impl Person {
         let light = look == "beard" && hair.components[..3].iter().sum::<f32>() < 1.2;
         let lip = if light { Color::new([0.93, 0.8, 0.75, 1.0]) } else { ink };
         let (y, m) = (0.21 + if look == "beard" { 0.04 } else { 0.0 }, p.talk);
+        if let Some(m) = p.says {
+            speaking(out, m, Point::new(x + 0.16, y), skin, lip);
+        }
+        let hidden = if p.says.is_some() { 0.0 } else { 1.0 };
         let mut open = BezPath::new();
         open.move_to((x + 0.06, y));
         open.quad_to((x + 0.16, y + mix(0.11, 0.04, m)), (x + 0.26, y - 0.005));
@@ -629,11 +647,12 @@ impl Person {
         open.quad_to((x + 0.07, y + mix(0.05, 0.19, m)), (x + 0.06, y));
         open.close_path();
         fill(out, open, ink);
-        out.last_mut().unwrap().opacity = 1.0;
+        out.last_mut().unwrap().opacity = hidden;
         let mut smile = BezPath::new();
         smile.move_to((x + 0.05, y + 0.01));
         smile.quad_to((x + 0.16, y + mix(0.11, 0.04, m)), (x + 0.27, y));
         line(out, smile, lip, 0.035);
+        out.last_mut().unwrap().opacity = hidden;
         match look {
             "short" => fill(out, svg("M-.36 .04C-.46 -.2 -.42 -.52 -.14 -.62C.1 -.7 .36 -.62 .41 -.38C.42 -.32 .4 -.27 .385 -.24C.3 -.34 .16 -.36 .0 -.33C-.12 -.31 -.18 -.22 -.19 -.08C-.22 -.12 -.3 -.12 -.3 -.02C-.3 .02 -.31 .06 -.33 .1Z"), hair),
             "long" | "bun" => fill(out, svg("M-.37 .06C-.45 -.24 -.38 -.52 -.12 -.6C.14 -.68 .38 -.54 .4 -.26C.3 -.28 .16 -.36 .08 -.48C.0 -.32 -.14 -.2 -.2 -.12C-.24 -.04 -.3 -.06 -.32 .02Z"), hair),
@@ -646,6 +665,48 @@ impl Person {
             q.width *= 1.08;
         });
     }
+}
+
+fn speaking(out: &mut Vec<Part>, m: Mouth, at: Point, skin: Color, lip: Color) {
+    let rest = 1.0 - (m.open * 7.0 + m.shut + m.bite + m.wide.abs()).min(1.0);
+    let w = 0.12 * (1.0 + 0.32 * m.wide * (1.0 - 0.8 * m.shut));
+    let h = 0.24 * m.open * (1.0 - 0.18 * m.wide.max(0.0));
+    let round = (-m.wide).max(0.0) * (1.0 - m.shut);
+    let up = h * (0.1 + 0.42 * round);
+    let sag = 0.03 * rest + 0.004 + 0.012 * m.shut;
+    let y = at.y + 0.022 - 0.008 * m.shut;
+    let p = |dx: f64, dy: f64| Point::new(at.x + dx * w, y + dy);
+    let edge = -0.012 - 0.018 * rest - 0.008 * m.shut;
+    let top = |b: &mut BezPath| b.curve_to(p(-0.62 - 0.2 * round, sag - up * 1.33), p(0.62 + 0.2 * round, sag - up * 1.33), p(1.0, edge));
+    let mut hole = BezPath::new();
+    hole.move_to(p(-1.0, edge));
+    top(&mut hole);
+    hole.curve_to(p(0.86, sag + (h - up) * 1.33), p(-0.86, sag + (h - up) * 1.33), p(-1.0, edge));
+    hole.close_path();
+    fill(out, hole, Color::new([0.27, 0.07, 0.08, 1.0]));
+    let mut tongue = BezPath::new();
+    let low = sag + (h - up) * 0.93;
+    let high = low - (h - up) * (0.4 + 0.45 * m.tongue) * ((m.open - 0.22) * 5.0).clamp(0.0, 1.0);
+    tongue.move_to(p(-0.55, low - (low - high) * 0.35));
+    tongue.curve_to(p(-0.35, high), p(0.35, high), p(0.55, low - (low - high) * 0.35));
+    tongue.curve_to(p(0.35, low * 1.02), p(-0.35, low * 1.02), p(-0.55, low - (low - high) * 0.35));
+    tongue.close_path();
+    fill(out, tongue, Color::new([0.86, 0.38, 0.38, 1.0]));
+    let tall = (0.045 * (1.0 - 0.7 * round)).min(h * 0.5).max(0.034 * m.bite);
+    let mut teeth = BezPath::new();
+    teeth.move_to(p(-0.8, edge * 0.5 - up * 0.42));
+    teeth.curve_to(p(-0.5, sag - up * 1.05), p(0.5, sag - up * 1.05), p(0.8, edge * 0.5 - up * 0.42));
+    teeth.curve_to(p(0.55, sag - up * 0.95 + tall * 1.25), p(-0.55, sag - up * 0.95 + tall * 1.25), p(-0.8, edge * 0.5 - up * 0.42));
+    teeth.close_path();
+    fill(out, teeth, Color::new([0.98, 0.97, 0.94, 1.0]));
+    let mut above = BezPath::new();
+    above.move_to(p(-1.0, edge));
+    top(&mut above);
+    line(out, above, lip, 0.032 + 0.01 * m.shut);
+    let mut under = BezPath::new();
+    under.move_to(p(-0.42, sag + (h - up) + 0.045 - 0.02 * m.bite));
+    under.quad_to(p(0.0, sag + (h - up) + 0.062 - 0.02 * m.bite), p(0.42, sag + (h - up) + 0.045 - 0.02 * m.bite));
+    line(out, under, darker(skin, 0.2), 0.024);
 }
 
 pub fn fill(out: &mut Vec<Part>, path: BezPath, c: Color) {
@@ -663,6 +724,7 @@ pub fn meant(word: &str) -> bool {
 pub fn told() -> String {
     format!(
         "A drawn person who moves by themselves: <person id=\"ana\" look=\"bun\" x=\"300\" y=\"900\" size=\"600\" does=\"walk 700 at 0.5s, wave, talk at 5s for 2s\"/> inside an <svg>.\n\
+        say: like talk, but the mouth follows the words of the <voice> in this scene, sound by sound, until they end; `for 2s` when somebody else speaks after them.\n\
         x and y are the ground between the feet, size is the height. Two people next to each other need about a third of size between them, an arm that points or waves as much again.\n\
         does: {}. Split with commas. `at 2s`, or words of the voice, says when; without it, it begins when the one before is over. `for 1.5s` says how long.\n\
         walk 700, run 700: the x where they stop. The steps, the time and the side they face follow from the way. point 800 420: the x and y they point at. phone, talk, think and point go on until the next one, stand ends them.\n\
@@ -707,7 +769,7 @@ pub fn said(does: &str) -> Result<Vec<Said<'_>>, String> {
     }).collect()
 }
 
-pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> Result<f64, String>) -> Result<Person, String> {
+pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> Result<f64, String>, words: &Speech) -> Result<Person, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let foot = Point::new(number(&get("x").ok_or("<person> needs x and y: the point on the ground between the feet")?, "x")?, number(&get("y").ok_or("<person> needs x and y: the point on the ground between the feet")?, "y")?);
     let size = number(&get("size").unwrap_or("600".into()), "size")?;
@@ -809,6 +871,14 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
             }
             "phone" => (Deed::Phone, None),
             "talk" => (Deed::Talk, None),
+            "say" => {
+                let to = start + long.unwrap_or(f64::INFINITY);
+                let last = words.bits.iter().filter(|b| b.sound != '-' && b.to > start && b.from < to).map(|b| b.to).fold(0.0, f64::max);
+                if last <= 0.0 {
+                    return Err(format!("\"{deed}\": nobody speaks {}. The mouth follows the words of a <voice> in this scene. Without a voice write talk", if long.is_some() { format!("from {start:.2} to {to:.2}s") } else { format!("after {start:.2}s") }));
+                }
+                (Deed::Say, Some((last - start).max(RAMP) + 0.35))
+            }
             "cheer" => (Deed::Cheer, Some(2.35)),
             "nod" => (Deed::Nod, Some(1.4)),
             "think" => (Deed::Think, None),
@@ -840,7 +910,7 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>, when: &mut dyn FnMut(&str) -> 
     }
     turns.dedup_by(|b, a| a.1 == b.1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    Ok(Person { id, foot, unit, look, short, apron: get("apron").is_some(), colors, trips, acts, turns, deeds })
+    Ok(Person { id, foot, unit, look, short, apron: get("apron").is_some(), colors, speech: acts.iter().any(|a| a.deed == Deed::Say).then(|| words.clone()), trips, acts, turns, deeds })
 }
 
 #[cfg(test)]
@@ -854,7 +924,7 @@ mod tests {
             "size" => Some("686".into()),
             "does" => Some(does.into()),
             _ => None,
-        }, &mut |w| crate::style::seconds(w))
+        }, &mut |w| crate::style::seconds(w), &Speech::new(&[("Maybe".into(), 1.0, 1.5), ("a".into(), 1.5, 1.6), ("map".into(), 1.6, 2.0)], "en"))
         .unwrap()
     }
 
@@ -914,14 +984,25 @@ mod tests {
     }
 
     #[test]
+    fn who_says_something_closes_the_lips_on_m_b_and_p() {
+        let p = who("say at 0.8s");
+        let mouth = |t: f64| p.pose(t).says.unwrap();
+        for t in [1.0, 1.6] {
+            assert!(mouth(t).shut > 0.95 && mouth(t).open < 0.02, "{t}: {:?}", mouth(t));
+        }
+        assert!((0..20).any(|i| mouth(1.6 + i as f64 * 0.02).open > 0.35) && mouth(2.6).open < 0.01 && mouth(0.4).open < 0.01);
+        assert!(who("talk").pose(1.0).says.is_none());
+    }
+
+    #[test]
     fn every_person_is_made_of_the_same_parts_at_every_moment() {
         for look in LOOKS {
             let p = read(&|k| match k {
                 "x" | "y" => Some("0".into()),
                 "look" => Some(look.into()),
-                "does" => Some("walk 900, wave, phone at 9s".into()),
+                "does" => Some("walk 900, wave, say at 9s".into()),
                 _ => None,
-            }, &mut |w| crate::style::seconds(w)).unwrap();
+            }, &mut |w| crate::style::seconds(w), &Speech::new(&[("Hello".into(), 9.5, 10.0)], "en")).unwrap();
             let n = p.parts(0.0).len();
             for k in 0..60 {
                 let all = p.parts(k as f64 * 0.2);
