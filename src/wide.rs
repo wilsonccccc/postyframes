@@ -403,6 +403,31 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
             [0.97 + hair([r * 110.0, q[1] * 110.0, all(s, 0.5)], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, all(s, 7.5)], 26.0) * 0.08; 3]
         }
+        Skin::Timber => {
+            let sway = fog([l * 0.4 + 3.0, a * 0.6, c * 0.6], 2, b);
+            let (x, y) = (a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16);
+            let r = (x * x + y * y).sqrt() * 13.0 + fog([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+            let year = r.floor();
+            let f = r - year;
+            let seen = fine(14.0);
+            let late = ramp(s, 0.3, 0.92, f) * (1.0 - ramp(s, 0.92, 1.0, f)) * seen + 0.33 * (1.0 - seen);
+            let v = 1.03 - late * (0.23 + 0.1 * cell(s, year, Err(3), 9)) + cell(s, year, Err(1), 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close(s, [l, a, c], b);
+            [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
+        }
+        Skin::Vein => {
+            let w = fog(times(q, [1.1; 3]), 5, b * 1.1);
+            let u = fog([q[0] * 2.3 + 5.0, q[1] * 2.3 + 1.0, q[2] * 2.3], 4, b * 2.3);
+            let broad = 1.0 - wave(s, (q[0] * 0.9 + q[1] * 1.3 + q[2] * 0.6 + w * 0.8) * 2.7).abs();
+            let thin = 1.0 - wave(s, (q[1] * 1.2 - q[0] * 1.5 + q[2] * 0.8 + w * 0.7 + u * 0.35) * 3.4).abs();
+            let v = broad * broad * broad * (0.3 + 0.5 * hold(u + 0.5, 0.0, 1.0)) * 0.42 + power(s, thin, 18.0) * ramp(s, -0.3, 0.3, u) * 0.4;
+            [1.0 - v + w * 0.05, 1.0 - v * 0.96 + w * 0.05, 1.0 - v * 0.88 + w * 0.04]
+        }
+        Skin::Rubber => [0.98 + fog(times(q, [3.0; 3]), 3, b * 3.0) * 0.12 + hair(times(q, [150.0; 3]), 150.0) * 0.08; 3],
+        Skin::Flesh => {
+            let big = fog(times(q, [2.4; 3]), 3, b * 2.4);
+            let v = 1.0 + big * 0.07 + hair(times(q, [90.0; 3]), 90.0) * 0.05;
+            [v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1)]
+        }
         Skin::Satin => {
             let end = n[sf.long].abs().simd_gt(0.985);
             let (l, a, c) = (end.select(a, l), end.select(c, a), end.select(l, c));
@@ -464,7 +489,10 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
             let [edge, _, id] = plank(s, q, b);
             edge * 0.008 - pore(s, [q[2] * 0.9 + id * 17.0, q[0], id], b, &mut held[1]) * 0.0005
         }
-        Skin::Marble | Skin::Turned | Skin::Satin => all(s, 0.0),
+        Skin::Marble | Skin::Turned | Skin::Satin | Skin::Vein => all(s, 0.0),
+        Skin::Timber => hair([l * 2.4, a * 130.0, c * 130.0], 130.0, 0.0004) - pore(s, [l, a, c], b, &mut held[1]) * 0.0005,
+        Skin::Rubber => hair(times(q, [150.0; 3]), 150.0, 0.0005),
+        Skin::Flesh => cloud(s, times(q, [60.0; 3]), 2, b * 60.0, held) * 0.0012,
         Skin::Stone => cloud(s, times(q, [24.0; 3]), 2, b * 24.0, held) * 0.004,
         Skin::Brushed => hair([l * 1.4, a * 90.0, c * 90.0], 90.0, 0.0012),
         Skin::Crust => cloud(s, times(q, [3.0; 3]), 3, b * 3.0, held) * 0.03 + cloud(s, times(q, [19.0; 3]), 2, b * 19.0, &mut held[3..]) * 0.014,

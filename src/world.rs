@@ -448,9 +448,13 @@ enum Skin {
     Leather,
     Turned,
     Satin,
+    Timber,
+    Vein,
+    Rubber,
+    Flesh,
 }
 
-const SKINS: [(&str, Skin); 14] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather), ("turned", Skin::Turned)];
+const SKINS: [(&str, Skin); 16] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather), ("turned", Skin::Turned), ("rubber", Skin::Rubber), ("skin", Skin::Flesh)];
 
 const BRUSHED: f32 = 0.65;
 const SMEAR: [(f32, f32); 7] = [(-0.45, 0.054), (-0.3, 0.123), (-0.15, 0.203), (0.0, 0.24), (0.15, 0.203), (0.3, 0.123), (0.45, 0.054)];
@@ -533,7 +537,7 @@ struct Surface {
 impl Surface {
     fn along(&self) -> Option<usize> {
         match self.skin {
-            Skin::Wood | Skin::Satin => Some(self.long),
+            Skin::Wood | Skin::Timber | Skin::Satin => Some(self.long),
             Skin::Planks => Some(2),
             _ => None,
         }
@@ -635,6 +639,31 @@ impl Surface {
                 let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
                 grey(0.97 + hair([r * 110.0, q[1] * 110.0, 0.5], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, 7.5], 26.0) * 0.08)
             }
+            Skin::Timber => {
+                let sway = cloud([l * 0.4 + 3.0, a * 0.6, c * 0.6], 2, b);
+                let (x, y) = (a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16);
+                let r = (x * x + y * y).sqrt() * 13.0 + cloud([l * 1.1, a * 4.0, c * 4.0], 2, b * 4.0) * 0.35;
+                let year = r.floor();
+                let f = r - year;
+                let late = smooth(0.3, 0.92, f) * (1.0 - smooth(0.92, 1.0, f)) * fine(14.0) + 0.33 * (1.0 - fine(14.0));
+                let v = 1.03 - late * (0.23 + 0.1 * cell(year as i32, 3, 9)) + cell(year as i32, 1, 4) * 0.025 + sway * 0.1 + hair([l * 2.4, a * 130.0, c * 130.0], 130.0) * 0.13 + hair([l * 1.3, a * 38.0, c * 38.0], 38.0) * 0.08 + close([l, a, c], b);
+                [v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12)]
+            }
+            Skin::Vein => {
+                let w = cloud(q.map(|v| v * 1.1), 5, b * 1.1);
+                let u = cloud([q[0] * 2.3 + 5.0, q[1] * 2.3 + 1.0, q[2] * 2.3], 4, b * 2.3);
+                let broad = 1.0 - wave((q[0] * 0.9 + q[1] * 1.3 + q[2] * 0.6 + w * 0.8) * 2.7).abs();
+                let thin = 1.0 - wave((q[1] * 1.2 - q[0] * 1.5 + q[2] * 0.8 + w * 0.7 + u * 0.35) * 3.4).abs();
+                let v = broad * broad * broad * (0.3 + 0.5 * (u + 0.5).clamp(0.0, 1.0)) * 0.42 + power(thin, 18.0) * smooth(-0.3, 0.3, u) * 0.4;
+                [1.0 - v + w * 0.05, 1.0 - v * 0.96 + w * 0.05, 1.0 - v * 0.88 + w * 0.04]
+            }
+            Skin::Rubber => grey(0.98 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.12 + hair(q.map(|v| v * 150.0), 150.0) * 0.08),
+            Skin::Flesh => {
+                let big = cloud(q.map(|v| v * 2.4), 3, b * 2.4);
+                let dot = hair(q.map(|v| v * 90.0), 90.0);
+                let v = 1.0 + big * 0.07 + dot * 0.05;
+                [v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1)]
+            }
             Skin::Satin => {
                 let i = scratched(self.long, n);
                 let (l, a, c) = (q[i], q[(i + 1) % 3], q[(i + 2) % 3]);
@@ -678,7 +707,10 @@ impl Surface {
             Skin::Velvet if fine(70.0) > 0.0 => noise_in(q.map(|v| v * 70.0), &mut held[0]) * fine(70.0) * 0.0006,
             Skin::Velvet => 0.0,
             Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
-            Skin::Leather | Skin::Turned | Skin::Satin => 0.0,
+            Skin::Timber => noise_in([l * 2.4, a * 130.0, c * 130.0], &mut held[0]) * fine(130.0) * 0.0004 - pore([l, a, c], b, &mut held[1]) * 0.0005,
+            Skin::Rubber => noise_in(q.map(|v| v * 150.0), &mut held[0]) * fine(150.0) * 0.0005,
+            Skin::Flesh => cloud_in(q.map(|v| v * 60.0), 2, b * 60.0, held) * 0.0012,
+            Skin::Leather | Skin::Turned | Skin::Satin | Skin::Vein => 0.0,
         }
     }
 }
@@ -2483,6 +2515,29 @@ fn mood(name: Option<&str>) -> Result<&'static [(&'static str, &'static str)], S
     })
 }
 
+type Set = Vec<(String, String)>;
+
+fn stepped(set: &mut Set) -> Vec<(f64, Set)> {
+    let mut all: Vec<(f64, usize, String)> = vec![];
+    for (i, (_, v)) in set.iter_mut().enumerate() {
+        let Some(s) = formula::tracked(v) else { continue };
+        let steps: Vec<(f64, String)> = formula::steps(s).into_iter().filter_map(|(t, v)| Some((t, v?))).collect();
+        *v = steps.first().map(|s| s.1.clone()).unwrap_or_default();
+        all.extend(steps.into_iter().skip(1).map(|(t, v)| (t, i, v)));
+    }
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut now = set.clone();
+    let mut out: Vec<(f64, Set)> = vec![];
+    for (t, i, v) in all {
+        now[i].1 = v;
+        match out.last_mut().filter(|l| l.0 == t) {
+            Some(last) => last.1 = now.clone(),
+            None => out.push((t, now.clone())),
+        }
+    }
+    out
+}
+
 fn given(e: scraper::ElementRef, over: &[(String, String)]) -> Result<Vec<(String, String)>, String> {
     let name = e.value().attr("light");
     let mut all: Vec<(String, String)> = if name.is_some() { mood(name)?.iter().map(|m| (m.0.to_string(), m.1.to_string())).collect() } else { over.to_vec() };
@@ -3791,8 +3846,13 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None if g("shape") == Some("mountain") => Some(Skin::Rock),
             None => None,
         };
-        let skin = if filmed && skin == Some(Skin::Brushed) { Some(Skin::Satin) } else { skin };
         let skin = if skin == Some(Skin::Wood) && g("shape") == Some("plane") { Some(Skin::Planks) } else { skin };
+        let skin = skin.map(|s| match s {
+            Skin::Brushed if filmed => Skin::Satin,
+            Skin::Wood if filmed => Skin::Timber,
+            Skin::Marble if filmed => Skin::Vein,
+            s => s,
+        });
         let surface = skin.map(|skin| -> Result<Surface, String> {
             let (lo, hi) = mesh.pos.iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
             let real: V3 = [0, 1, 2].map(|i| grows.as_ref().map_or(1.0, |s| (0..=40).map(|k| s[i].at(long as f64 * k as f64 / 40.0)).fold(0.0, f32::max)));
@@ -3851,7 +3911,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None if tag == "mesh" => Some(match skin {
                 Some(Skin::Crust) => 0.12,
                 Some(Skin::Stone | Skin::Rock | Skin::Brick | Skin::Fabric | Skin::Grass | Skin::Knit | Skin::Velvet) => 0.05,
-                Some(Skin::Marble) => 0.7,
+                Some(Skin::Marble | Skin::Vein) => 0.7,
+                Some(Skin::Rubber) => 0.16,
+                Some(Skin::Flesh) => 0.3,
                 Some(Skin::Leather) => 0.5,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
@@ -4003,6 +4065,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         s.drift = slow.or(s.path.as_ref().map(|_| 3.0)).filter(|_| plain).map(|d| if k == ends && k > 0 { d / 2.0 } else { d });
     }
     let mut set = given(e, &[])?;
+    let steps = stepped(&mut set);
     let mut pictures = vec![];
     panos(&set, dir, &mut pictures)?;
     let air = Sky::read(&set, &pictures)?;
@@ -4025,6 +4088,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         })
         .collect::<Result<Vec<_>, String>>()
         .map_err(|m| if m.starts_with("<mood>") { m } else { format!("<mood> {m}") })?;
+    let step = 1.0 / formula::CLOCK.get().0.max(1.0);
+    let moods = if steps.is_empty() { moods } else { steps.iter().map(|(t, set)| Ok((t - step, step, Sky::read(set, &pictures)?))).collect::<Result<Vec<_>, String>>()? };
     let mut made = World {
         things,
         groups,
@@ -4890,7 +4955,7 @@ impl World {
                 now = next.at(t);
             } else if t > *at {
                 let k = ((t - at) / over) as f32;
-                let k = k * k * (3.0 - 2.0 * k);
+                let k = if self.faithful { k } else { k * k * (3.0 - 2.0 * k) };
                 let next = next.at(t);
                 return (now.mix(&next, k), Some((now, next, k)));
             }
@@ -7675,7 +7740,7 @@ pub fn schema() -> serde_json::Value {
         "coat": "<coat on color at over way edge/>: new material",
         "set": "<set name=\"meadow\" colors seed without light=\"0 to 1\" wind/> Lists: postyframes sets [name]",
         "thing": "<thing name=\"desk-lamp\" id=\"lamp\" pos turn scale colors=\"#main #second\"/> phone, laptop: screen=\"app.mp4\" (or .png; also screen-start -skip -loop -volume -glare -fit=contain) or a <skin> inside. Lists: postyframes things 3d [name]",
-        "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "hair, 0.03", "flat": "sharp faces", "thin": "light gets through", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
+        "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "hair, 0.03", "flat": "sharp faces", "thin": "light passes", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
         "mesh, model, text": {"color": "#a, or #a #b {ramp(t, 1, 2)}", "shine, metal, opacity": "0 to 1", "glass": "or glass=water", "glow": "bright; a small one lights nearby, light=off: not", "from, to": "seconds/words", "avoid": "words: keeps off", "id": "name"},
         "path": "on thing, group, mesh, model, text: path=\"0 0 0, 3 0 1 2s, #id\" time at loop ease, turn: faces its way (front +x), lean: into curves, ground: over hills. A point twice waits. {travelled}: how far",
         "model": "<model src=\"x.glb\" play=\"Run, Walk 6s\" speed=\"1\"/> 1 unit large; fit=\"none\": own size. does=\"walk, look #a 2s, hold #a 3s\": steps under its path",

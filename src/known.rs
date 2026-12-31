@@ -234,6 +234,7 @@ fn wrong(tag: &str, name: &str, want: Want, v: &str) -> Option<String> {
         Flag if live => Some(format!("{name}=\"{v}\": {name} takes no formula. It is on when it is written and off when it is left out")),
         Flag if ["false", "off", "no", "none", "0"].contains(&said.as_str()) => Some(format!("{name}=\"{v}\" still switches {name} on. Leave {name} out to switch it off")),
         Off if !["off", "on", "true", ""].contains(&said.as_str()) => Some(format!("{name}=\"{v}\": {name} takes only {name}=\"off\"{}", if live { ", not a formula" } else { "" })),
+        Colour if live && crate::formula::tracked(v.trim()).is_some() => None,
         Colour if live => Some(format!("{name}=\"{v}\": {name} takes a plain colour, not a formula{}", instead(tag, name))),
         Free if live => Some(format!("{name}=\"{v}\": {name} takes no formula")),
         _ => None,

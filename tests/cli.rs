@@ -6399,10 +6399,26 @@ fn what_three_js_code_can_not_have_here_is_named_with_another_way() {
 }
 
 #[test]
+fn a_sun_that_sets_in_three_js_darkens_the_film() {
+    let (d, f) = three_film("three-sun", r##"const m = THREE.material("MeshStandardMaterial", 0xffffff); scene.children.push(THREE.box("wall", 0, 0, 0, m));
+const sun = { isLight: true, isDirectionalLight: true, children: [], intensity: 3, color: { r: 1, g: 1, b: 1 }, matrixWorld: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,5,1] }, target: { matrixWorld: { elements: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] } } };
+scene.children.push(sun); tick = (t) => { sun.intensity = t < 0.5 ? 3 : Math.max(0, 3 - (t - 0.5) * 3); };"##);
+    let light = |at: &str| {
+        let png = d.join("a.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_luma8().get_pixel(160, 120)[0]
+    };
+    let (day, still, dusk, night) = (light("0.1"), light("0.45"), light("1"), light("1.8"));
+    assert!(day.abs_diff(still) < 3 && dusk + 15 < day && night + 40 < dusk, "{day} {still} {dusk} {night}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_map_of_three_js_that_is_not_drawn_is_named() {
     let (d, f) = three_film("three-maps", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("MeshStandardMaterial", 0xff0000, { normalMap: {}, emissiveMap: {}, emissive: { r: 1, g: 1, b: 1 } })));"##);
     let (code, text) = run(&["check", f.to_str().unwrap()]);
-    assert!(code == 0 && text.matches("normalMap of MeshStandardMaterial on a is left out").count() == 1 && text.contains("emissiveMap of"), "{text}");
+    assert!(code == 0 && text.matches("normalMap of MeshStandardMaterial on a is left out").count() == 1 && text.contains("emissiveMap of") && text.contains("warning left-out"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -7906,6 +7922,7 @@ fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
         ("falls", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.7" pos="0 1.6 0" turn="20 30 0" color="#e4572e" falls="0.1s"/><mesh shape="box" size="0.7" pos="0.2 0.35 0" color="#2f6fed" falls/>"##.to_string()),
         ("avoid", r#"light="day""#, r##"<mesh shape="plane" size="30 1 30" color="#c9b79c"/><mesh shape="sphere" size="0.7" pos="{t*0.4 - 0.4} 1.5 0" color="#e4572e" avoid="words"/><mesh shape="box" size="0.8" pos="0 0.4 0" color="#2f6fed"/>"##.to_string()),
         ("real-glass", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.6 2 0.6" pos="-0.6 1 -1.4" color="#e4572e"/><mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#ffffff" glass/>"##.to_string()),
+        ("filmed", r#"light="product""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d6d0"/><mesh shape="box" size="1.2 0.8 0.8" pos="-1.3 0.4 0" color="#c99a62" surface="wood"/><mesh shape="sphere" size="1" pos="0 0.5 0" color="#efece6" surface="marble"/><mesh shape="sphere" size="0.8" pos="1.1 0.4 0" color="#222224" surface="rubber"/><mesh shape="sphere" size="0.6" pos="0.6 0.3 1.2" color="#dca184" surface="skin"/><mesh shape="cylinder" size="0.7 0.9 0.7" pos="-0.7 0.45 1.2" color="#c9ccd2" metal="1" surface="brushed"/>"##.to_string()),
         ("fur", r#"light="day""#, format!(r##"{ground}<group pos="{{t*0.2}} 0 0" scale="{{1 + t*0.2}}"><mesh shape="sphere" size="1.6 1.4 1.5" pos="0 0.8 0" turn="0 {{t*40}} 0" color="#f8e6c6" fur="0.08" tones="#dcc19a #cfae84" bare="0.3 0.2 0.6 0.2"/></group>"##)),
     ];
     for (name, world, body) in films {
@@ -16658,6 +16675,28 @@ fn brushed_metal_has_scratches_along_the_face_when_filmed() {
     }
     let (along, across) = rough("", "0 0 0");
     assert!(across < 2.0 * along, "a film that does not ask keeps its look: {along:.2} {across:.2}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn filmed_wood_has_rings_at_its_end_and_long_grain_on_its_side() {
+    let d = temp("timber");
+    let steps = |finish: &str, turn: &str| {
+        let (f, png) = (d.join("b.html"), d.join("b.png"));
+        std::fs::write(&f, format!(r##"<film width="600" height="600" fps="10"><scene duration="1s" style="padding:0px"><world light="soft" {finish} background="#808080" camera="0 0 8" look="0 0 0" fov="14" style="position:absolute; inset:0px"><mesh shape="box" size="4 1.6 1.6" turn="{turn}" color="#c99a62" surface="wood"/></world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_luma8();
+        let at = |x: u32, y: u32| p.get_pixel(x, y)[0] as f64;
+        let step = |dx: u32, dy: u32| (200..400).step_by(2).flat_map(|x| (200..400).step_by(2).map(move |y| (x, y))).map(|(x, y)| (at(x + dx, y + dy) - at(x, y)).abs()).sum::<f64>() / 10_000.0;
+        (step(6, 0), step(0, 6))
+    };
+    let (along, across) = steps("finish=\"filmed\"", "0 0 0");
+    assert!(across > 1.0 && across > 2.0 * along, "side: {along:.2} along, {across:.2} across");
+    let (x, y) = steps("finish=\"filmed\"", "0 90 0");
+    assert!(x > 1.0 && y > 0.3, "end: {x:.2} {y:.2}");
+    let (code, text) = run(&["schema", "3d"]);
+    assert!(code == 0 && text.contains("rubber skin"), "{text}");
     std::fs::remove_dir_all(d).unwrap();
 }
 

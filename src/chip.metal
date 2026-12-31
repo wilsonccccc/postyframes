@@ -232,6 +232,26 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             float x = q[i], y = q[(i + 1) % 3], z = q[(i + 2) % 3];
             return float3(0.96f + hair(float3(x * 1.1f, y * 150.0f, z * 150.0f), b, 150.0f) * 0.2f + hair(float3(x * 0.8f, y * 70.0f, z * 70.0f), b, 70.0f) * 0.12f);
         }
+        case 15: {
+            float sway = cloud(float3(l * 0.4f + 3.0f, a * 0.6f, c * 0.6f), 2, b);
+            float r = length(float2(a + 1.15f + sway * 0.5f, c + 0.2f + sway * 0.16f)) * 13.0f + cloud(float3(l * 1.1f, a * 4.0f, c * 4.0f), 2, b * 4.0f) * 0.35f;
+            float year = floor(r), f = r - year, seen = fine(b, 14.0f);
+            float late = smooth(0.3f, 0.92f, f) * (1.0f - smooth(0.92f, 1.0f, f)) * seen + 0.33f * (1.0f - seen);
+            float v = 1.03f - late * (0.23f + 0.1f * dice(int(year), 3, 9)) + dice(int(year), 1, 4) * 0.025f + sway * 0.1f + hair(float3(l * 2.4f, a * 130.0f, c * 130.0f), b, 130.0f) * 0.13f + hair(float3(l * 1.3f, a * 38.0f, c * 38.0f), b, 38.0f) * 0.08f + close(float3(l, a, c), b);
+            return float3(v, v * (1.0f - late * 0.06f), v * (0.98f - late * 0.12f));
+        }
+        case 16: {
+            float w = cloud(q * 1.1f, 5, b * 1.1f), u = cloud(q * 2.3f + float3(5.0f, 1.0f, 0.0f), 4, b * 2.3f);
+            float broad = 1.0f - abs(sin((q.x * 0.9f + q.y * 1.3f + q.z * 0.6f + w * 0.8f) * 2.7f));
+            float thin = 1.0f - abs(sin((q.y * 1.2f - q.x * 1.5f + q.z * 0.8f + w * 0.7f + u * 0.35f) * 3.4f));
+            float v = broad * broad * broad * (0.3f + 0.5f * clamp(u + 0.5f, 0.0f, 1.0f)) * 0.42f + power(thin, 18.0f) * smooth(-0.3f, 0.3f, u) * 0.4f;
+            return float3(1.0f - v + w * 0.05f, 1.0f - v * 0.96f + w * 0.05f, 1.0f - v * 0.88f + w * 0.04f);
+        }
+        case 17: { return float3(0.98f + cloud(q * 3.0f, 3, b * 3.0f) * 0.12f + hair(q * 150.0f, b, 150.0f) * 0.08f); }
+        case 18: {
+            float big = cloud(q * 2.4f, 3, b * 2.4f), v = 1.0f + big * 0.07f + hair(q * 90.0f, b, 90.0f) * 0.05f;
+            return float3(v, v * (0.99f - big * 0.12f), v * (0.99f - big * 0.1f));
+        }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
             float v = 0.92f + big * 0.5f + sin(q.y * 9.0f + big * 4.0f) * fine(b, 3.0f) * 0.06f;
@@ -250,6 +270,9 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
             float3 e = plank(q, b);
             return e.x * 0.008f - pore(float3(q.z * 0.9f + e.z * 17.0f, q.x, e.z), b) * 0.0005f;
         }
+        case 15: return hair(float3(l * 2.4f, a * 130.0f, c * 130.0f), b, 130.0f) * 0.0004f - pore(float3(l, a, c), b) * 0.0005f;
+        case 17: return hair(q * 150.0f, b, 150.0f) * 0.0005f;
+        case 18: return cloud(q * 60.0f, 2, b * 60.0f) * 0.0012f;
         case 2: return cloud(q * 24.0f, 2, b * 24.0f) * 0.004f;
         case 4: return hair(float3(l * 1.4f, a * 90.0f, c * 90.0f), b, 90.0f) * 0.0012f;
         case 5: return cloud(q * 3.0f, 3, b * 3.0f) * 0.03f + cloud(q * 19.0f, 2, b * 19.0f) * 0.014f;
@@ -837,7 +860,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             base /= max(max(base.x, max(base.y, base.z)), 1.0f);
         }
         if (th.flags & WOOD) {
-            uint i = th.skin == 0 || th.skin == 14 ? th.along : 2, j = (i + 1) % 3;
+            uint i = th.skin == 0 || th.skin == 14 || th.skin == 15 ? th.along : 2, j = (i + 1) % 3;
             float k = th.skin == 14 ? smooth(0.97f, 0.995f, abs(rn[i])) : 0.0f;
             across = cross(n, t1 * (o1[i] + (o1[j] - o1[i]) * k) + t2 * (o2[i] + (o2[j] - o2[i]) * k));
         }

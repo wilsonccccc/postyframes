@@ -54,6 +54,7 @@ pub fn of_look(surface: Option<&str>, metal: Option<f64>, glass: bool) -> Option
         Some("stone" | "marble" | "brick") => return Some("stone"),
         Some("brushed" | "turned") => return Some("metal"),
         Some("crust") => return Some("food"),
+        Some("rubber") => return Some("rubber"),
         Some("knit" | "velvet" | "leather") => return Some("cloth"),
         _ => {}
     }

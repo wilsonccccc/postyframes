@@ -2015,6 +2015,11 @@ impl Loader<'_> {
         let dir = crate::world::folder(&cache, tag);
         match crate::world::read(e, self.dir, self.scene.1, (w, h, fps), &texts) {
             Ok(mut world) => {
+                for text in e.value().attr("data-left-out").filter(|_| e.value().attr("data-raw-world").is_some()).into_iter().flat_map(|v| v.split('|')) {
+                    if !self.problems.iter().any(|q| q.text == text) {
+                        self.problems.push(Problem { error: false, code: "left-out", text: text.into(), place: place.into(), time: None });
+                    }
+                }
                 let mut told = std::mem::take(&mut world.told);
                 told.knocks.extend(world.sounding(self.scene.1));
                 crate::cues::round(&mut told.knocks, &|t| world.eye(t));

@@ -96,7 +96,7 @@ G.__threeSky = () => {
 
 G.__three = (given = {}) => {
   const { document: doc, __page: page } = G, stop = (what, way) => { throw new page.Wrong(`${what} can't be drawn from three.js. ${way}`); };
-  const told = new Set(), warn = (text) => { if (!told.has(text)) { told.add(text); G.console.warn(text); } };
+  const told = new Set(), warn = (text) => told.add(text);
   const canvas = given.canvas ?? doc.createElement("canvas");
   const world = new Map(), things = new Map(), shapes = new Map(), names = new Map(), skins = new Map();
   let clear = { r: 0, g: 0, b: 0 }, clearAlpha = given.alpha ? 0 : 1, wide = canvas.width || 300, high = canvas.height || 150, ratio = 1, weight = 0, seen = -1, drawnOf = null;
@@ -301,13 +301,9 @@ G.__three = (given = {}) => {
         const attrs = [...a].filter(([k]) => k !== "data-raw-skin").map(([k, t]) => k === "data-raw" ? raw(t[0][1], said) : steady(k) ? ` ${k}="${q(t[t.length - 1][1])}"` : ` ${k}="${q(value(t))}"`).join("");
         return closed(`<${x.tag ?? "mesh"} id="${q(x.id)}"${x.tag ? "" : ' shape="raw"'}${attrs}`, a, x.tag ?? "mesh");
       }).join("");
-      const attrs = [...world].filter(([k, t]) => !(k === "shadows" && t[t.length - 1][1] === "on")).map(([k, t]) => ` ${k}="${["background", "sky", "ground", "sunlight"].includes(k) ? fixed(k, t) : q(k === "shadows" ? t[t.length - 1][1] : value(t))}"`).join("");
+      const attrs = [...world].filter(([k, t]) => !(k === "shadows" && t[t.length - 1][1] === "on")).map(([k, t]) => ` ${k}="${q(k === "shadows" ? t[t.length - 1][1] : value(t))}"`).join("") + (told.size ? ` data-left-out="${q([...told].join("|"))}"` : "");
       return { attrs, body };
     },
-  };
-  const fixed = (k, t) => {
-    if (new Set(t.map((v) => v[1])).size > 1) stop({ background: "changing scene.background over time", sky: "changing the ambient light over time", ground: "changing the ambient light over time", sunlight: "changing the directional light over time" }[k], "Keep it, and change a PointLight or the colour of a large object instead");
-    return t[0][1];
   };
   const closed = (head, a, tag) => {
     const pic = a.get("data-raw-skin")?.[0][1];

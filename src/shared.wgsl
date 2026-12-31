@@ -306,6 +306,30 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             let z = q[(i + 2u) % 3u];
             return vec3f(0.96 + hair(vec3f(x * 1.1, y * 150.0, z * 150.0), b, 150.0) * 0.2 + hair(vec3f(x * 0.8, y * 70.0, z * 70.0), b, 70.0) * 0.12);
         }
+        case 15u: {
+            let sway = cloud(vec3f(l * 0.4 + 3.0, a * 0.6, c * 0.6), 2, b);
+            let r = length(vec2f(a + 1.15 + sway * 0.5, c + 0.2 + sway * 0.16)) * 13.0 + cloud(vec3f(l * 1.1, a * 4.0, c * 4.0), 2, b * 4.0) * 0.35;
+            let year = floor(r);
+            let f = r - year;
+            let seen = fine(b, 14.0);
+            let late = ease(0.3, 0.92, f) * (1.0 - ease(0.92, 1.0, f)) * seen + 0.33 * (1.0 - seen);
+            let v = 1.03 - late * (0.23 + 0.1 * dice(i32(year), 3, 9)) + dice(i32(year), 1, 4) * 0.025 + sway * 0.1 + hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.13 + hair(vec3f(l * 1.3, a * 38.0, c * 38.0), b, 38.0) * 0.08 + close(vec3f(l, a, c), b);
+            return vec3f(v, v * (1.0 - late * 0.06), v * (0.98 - late * 0.12));
+        }
+        case 16u: {
+            let w = cloud(q * 1.1, 5, b * 1.1);
+            let u = cloud(q * 2.3 + vec3f(5.0, 1.0, 0.0), 4, b * 2.3);
+            let broad = 1.0 - abs(sin((q.x * 0.9 + q.y * 1.3 + q.z * 0.6 + w * 0.8) * 2.7));
+            let thin = 1.0 - abs(sin((q.y * 1.2 - q.x * 1.5 + q.z * 0.8 + w * 0.7 + u * 0.35) * 3.4));
+            let v = broad * broad * broad * (0.3 + 0.5 * clamp(u + 0.5, 0.0, 1.0)) * 0.42 + power(thin, 18.0) * ease(-0.3, 0.3, u) * 0.4;
+            return vec3f(1.0 - v + w * 0.05, 1.0 - v * 0.96 + w * 0.05, 1.0 - v * 0.88 + w * 0.04);
+        }
+        case 17u: { return vec3f(0.98 + cloud(q * 3.0, 3, b * 3.0) * 0.12 + hair(q * 150.0, b, 150.0) * 0.08); }
+        case 18u: {
+            let big = cloud(q * 2.4, 3, b * 2.4);
+            let v = 1.0 + big * 0.07 + hair(q * 90.0, b, 90.0) * 0.05;
+            return vec3f(v, v * (0.99 - big * 0.12), v * (0.99 - big * 0.1));
+        }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
             let v = 0.92 + big * 0.5 + sin(q.y * 9.0 + big * 4.0) * fine(b, 3.0) * 0.06;
@@ -328,6 +352,9 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
             let e = plank(q, b);
             return e.x * 0.008 - pore(vec3f(q.z * 0.9 + e.z * 17.0, q.x, e.z), b) * 0.0005;
         }
+        case 15u: { return hair(vec3f(l * 2.4, a * 130.0, c * 130.0), b, 130.0) * 0.0004 - pore(vec3f(l, a, c), b) * 0.0005; }
+        case 17u: { return hair(q * 150.0, b, 150.0) * 0.0005; }
+        case 18u: { return cloud(q * 60.0, 2, b * 60.0) * 0.0012; }
         case 2u: { return cloud(q * 24.0, 2, b * 24.0) * 0.004; }
         case 4u: { return hair(vec3f(l * 1.4, a * 90.0, c * 90.0), b, 90.0) * 0.0012; }
         case 5u: { return cloud(q * 3.0, 3, b * 3.0) * 0.03 + cloud(q * 19.0, 2, b * 19.0) * 0.014; }
@@ -1101,7 +1128,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             base /= max(max(base.x, max(base.y, base.z)), 1.0);
         }
         if (has(bits, WOOD)) {
-            let i = select(2u, things[who].along, things[who].skin == 0u || things[who].skin == 14u);
+            let i = select(2u, things[who].along, things[who].skin == 0u || things[who].skin == 14u || things[who].skin == 15u);
             let j = (i + 1u) % 3u;
             let k = select(0.0, ease(0.97, 0.995, abs(rn[i])), things[who].skin == 14u);
             across = cross(n, t1 * (o1[i] + (o1[j] - o1[i]) * k) + t2 * (o2[i] + (o2[j] - o2[i]) * k));
