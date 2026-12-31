@@ -138,7 +138,7 @@ pub fn spent() -> [f64; 3] {
     [0.0; 3]
 }
 
-pub fn size(_: usize, _: usize) -> (usize, usize) {
+pub fn size(_: usize, _: usize, _: usize) -> (usize, usize) {
     (0, 0)
 }
 
@@ -167,7 +167,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
         let turn = p.turn;
         p.turn += 1;
         if let Some(view) = p.back.get(turn) {
-            return Some(drawn(view, (job.w, job.h), job.glowing, view.len() / 4 - strips(job, p.edge, MOST).each.len()));
+            return Some(drawn(view, (job.w, job.h), job.glowing, view.len() / 4 - strips(job, p.edge, MOST, 4).each.len()));
         }
         if p.ask.is_none() {
             p.ask = Some(asked(p, world, job, skins)?);
@@ -180,7 +180,7 @@ fn asked(p: &mut Page, world: &World, job: &Job, skins: &Fixed) -> Option<Ask> {
     if job.w * job.ss > p.edge || 8 * job.ss > p.edge {
         return None;
     }
-    let (cut, parts) = (strips(job, p.edge, MOST), parts(world, job));
+    let (cut, parts) = (strips(job, p.edge, MOST, 4), parts(world, job));
     let (most, sizes) = (p.most, &mut p.sizes);
     let mut hold = |k: usize, bytes: usize| {
         if sizes[k] >= bytes && sizes[k] > 0 {

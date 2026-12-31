@@ -25,8 +25,8 @@ pub fn open() -> bool {
 
 static SHARE: AtomicUsize = AtomicUsize::new(SLOTS);
 
-pub fn size(px: usize, aa: usize) -> (usize, usize) {
-    ((px * aa * aa).min(MOST / PARTS + MOST / 8) * 72 + FULL * 8, px * 26 + (128 << 20))
+pub fn size(px: usize, aa: usize, cuts: usize) -> (usize, usize) {
+    ((px * aa * aa).min(MOST / cuts + MOST / 8) * 72 + FULL * 8, px * 26 + (128 << 20))
 }
 
 pub fn share(slots: usize) {
@@ -688,7 +688,7 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         gave_up("the film is wider than the chip can draw".into());
         return None;
     }
-    let Strips { span, tall, each: strip_of } = strips(job, edge, most);
+    let Strips { span, tall, each: strip_of } = strips(job, edge, most, super::cuts());
     let size = (bw, tall * ss);
     let p = parts(world, job);
     let glass = job.glass.as_ref().filter(|_| p.panes > 0);

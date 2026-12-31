@@ -8173,6 +8173,28 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_does_not_depend_on_the_height_of_its_strips() {
+        if !chip::on() {
+            return;
+        }
+        let hills: String = (0..60).map(|i| format!(r##"<mesh shape="mountain" size="0.9 0.7 0.9" pos="{} {} {}" turn="{{t*7}} {{t*40}} 0" color="#2f7d4f"/>"##, (i % 12) as f32 * 0.6 - 3.3, 0.4 + (i / 12) as f32 * 0.5, -1.5 - (i % 7) as f32 * 0.3)).collect();
+        let w = world(&(hills + r##"<mesh shape="plane" size="20 1 20" color="#b9b2a4"/><mesh shape="box" size="1 2 1" pos="-1.5 1 0" color="#4aa3e8" surface="wood"/><mesh shape="sphere" size="0.5" pos="2.2 2.6 0" color="#ffd08a" glow="1"/><mesh shape="cone" size="1 1 1" pos="0.4 0.6 1" color="#fff1a8" glow="1" opacity="0.4"/><mesh shape="sphere" size="1" pos="1.4 0.5 1.4" color="#dff4fb" opacity="0.5" shine="1"/><mesh shape="torus" size="1.2" pos="-3 0.6 1" color="#d9480f"/><light pos="1 2 2" color="#ffd08a" power="2"/>"##));
+        let draw = |cuts| {
+            chip::cut(cuts);
+            let made = w.paint(1.0, 1621, 1919, false, None, None);
+            chip::cut(1);
+            assert!(!chip::BY.get().starts_with("the processor"), "{}", chip::why());
+            made
+        };
+        let whole = draw(1);
+        assert!(whole.chunks_exact(4).any(|p| p[0] > 240), "nothing shines");
+        for cuts in [3, 4, 9] {
+            let far: Vec<u8> = whole.chunks_exact(4).zip(draw(cuts).chunks_exact(4)).map(|(p, q)| (0..4).map(|k| p[k].abs_diff(q[k])).max().unwrap_or(0)).filter(|d| *d > 0).collect();
+            assert!(far.len() < if cfg!(target_os = "macos") { 8 } else { 60 }, "{cuts} strips: {} points differ, by {} at most, {}", far.len(), far.iter().max().unwrap_or(&0), chip::why());
+        }
+    }
+
+    #[test]
     fn a_heap_that_takes_too_long_is_an_error_that_names_the_things() {
         let made = |high: f64| {
             let boxes: String = (0..5).map(|i| format!("<mesh id=\"crate{i}\" shape=\"box\" size=\"1 1 1\" pos=\"0 {} 0\" falls=\"0.1s\"></mesh>", high + i as f64 * 1.1)).collect();

@@ -1434,7 +1434,8 @@ struct Corner { @builtin(position) at: vec4f, @location(0) @interpolate(flat, fi
 
 @vertex fn corner(@builtin(vertex_index) v: u32) -> Corner {
     let id = v / 3u;
-    let p = v3(tris[id].scr[v % 3u]);
+    let at = v3(tris[id].scr[v % 3u]);
+    let p = vec3f((round(at.xy * 256.0) + 0.25) / 256.0, at.z);
     let pull = select(1.0, 1.0 / 1.0003, has(things[tris[id].who].flags, GROUND));
     return Corner(vec4f(p.x / f32(s.bw) * 2.0 - 1.0, 1.0 - (p.y - f32(s.top * s.ss)) / f32(s.span * s.ss) * 2.0, 0.05 * pull / p.z, 1.0), id);
 }

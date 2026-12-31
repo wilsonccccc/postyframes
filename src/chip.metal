@@ -20,6 +20,7 @@ struct Scene {
     uint lamps; uint halo;
     P3 fill; uint pond_w; uint pond_h;
     packed_float4 panes[6];
+    packed_uint4 lit; packed_uint4 veil;
 };
 
 constant bool EVERYDAY [[function_constant(0)]];
@@ -1139,6 +1140,7 @@ vertex Corner corner(uint v [[vertex_id]], constant Scene &s [[buffer(0)]], cons
     uint id = v / 3;
     const device Tri &t = tris[id];
     float3 p = t.scr[v % 3];
+    p.xy = (rint(p.xy * 256.0f) + 0.25f) / 256.0f;
     float pull = things[t.who].flags & GROUND ? 1.0f / 1.0003f : 1.0f;
     return {float4(p.x / float(s.bw) * 2.0f - 1.0f, 1.0f - (p.y - float(s.top * s.ss)) / float(s.span * s.ss) * 2.0f, 0.05f * pull / p.z, 1.0f), id};
 }
@@ -1313,6 +1315,11 @@ fragment Layers see_through(Corner c [[stage_in]], ALL_BUFFERS, texture2d<float,
     return had;
 }
 
+static bool within(packed_uint4 box, uint2 at, uint side) {
+    uint4 b = box;
+    return all((at + 1) * side > b.xy) && all(at * side < b.zw);
+}
+
 kernel void finish(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]], texture2d<float, access::read> px [[texture(1)]], depth2d<float, access::read> z [[texture(2)]], texture2d<float, access::read> glow [[texture(3)]], const device uchar *table [[buffer(15)]], device packed_uchar4 *out [[buffer(16)]], device uchar *kept [[buffer(17)]], device float *deep [[buffer(19)]], uint2 at [[thread_position_in_grid]]) {
     uint ss = scene.ss, all = ss * ss;
     uint2 first = at * ss;
@@ -1342,11 +1349,15 @@ kernel void finish(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]]
         deep[row * scene.w + at.x] = close * 20.0f;
     }
     if (scene.flags & GLOWING) {
-        float own = 0.0f, shut = 0.0f;
+        float own = 0.0f, shut = 0.0f, part = 0.0f;
+        bool veiled = (scene.flags & CLEAR) && within(scene.veil, uint2(at.x, row), 1);
+        uint last = NONE;
         for (uint k = 0; k < all; k++) {
             uint id = vis.read(first + uint2(k % ss, k / ss)).x;
-            if (id != NONE) own += (mats[tris[id].mat & 0xFFFFFF].flags & GLOW ? 1.0f : 0.36f) / n;
-            if (scene.flags & CLEAR) shut += glow.read(first + uint2(k % ss, k / ss)).w / n;
+            if (id != last && id != NONE) part = (mats[tris[id].mat & 0xFFFFFF].flags & GLOW ? 1.0f : 0.36f) / n;
+            last = id;
+            if (id != NONE) own += part;
+            if (veiled) shut += glow.read(first + uint2(k % ss, k / ss)).w / n;
         }
         own = max(own, min(shut, 1.0f));
         kept[row * scene.w + at.x] = uchar(own * 255.0f);
@@ -1379,15 +1390,27 @@ kernel void shine_out(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0
     uint ss = scene.ss, side = 8 * ss;
     float each = 1.0f / float(ss * ss) / 64.0f;
     float3 sum = 0.0f;
-    uint2 end = uint2(scene.bw, scene.tall * ss);
+    uint2 end = uint2(scene.bw, scene.tall * ss), whole = uint2(at.x, at.y + scene.from / 8);
+    bool lit = within(scene.lit, whole, 8), veiled = (scene.flags & CLEAR) && within(scene.veil, whole, 8);
+    if (!lit && !veiled) {
+        halo[whole.y * scene.halo + at.x] = float3(0.0f);
+        return;
+    }
+    uint last = NONE;
+    float loud = 0.0f;
     for (uint y = at.y * side; y < min((at.y + 1) * side, end.y); y++) {
         for (uint x = at.x * side; x < min((at.x + 1) * side, end.x); x++) {
             uint2 o = uint2(x, y);
-            if (scene.flags & CLEAR) sum += glow.read(o).xyz * each;
+            if (veiled) sum += glow.read(o).xyz * each;
+            if (!lit) continue;
             uint id = vis.read(o).x;
             if (id == NONE) continue;
-            const device Mat &m = mats[tris[id].mat & 0xFFFFFF];
-            if (m.flags & GLOW) sum += px.read(o / ss * ss).xyz * (things[tris[id].who].loud * (m.flags & SCREEN ? 0.2f : m.flags & TEX ? 0.3f : 1.0f) * each);
+            if (id != last) {
+                const device Mat &m = mats[tris[id].mat & 0xFFFFFF];
+                loud = m.flags & GLOW ? things[tris[id].who].loud * (m.flags & SCREEN ? 0.2f : m.flags & TEX ? 0.3f : 1.0f) * each : 0.0f;
+                last = id;
+            }
+            if (loud != 0.0f) sum += px.read(o / ss * ss).xyz * loud;
         }
     }
     halo[(at.y + scene.from / 8) * scene.halo + at.x] = sum;
