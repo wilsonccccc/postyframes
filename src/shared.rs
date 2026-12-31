@@ -149,7 +149,16 @@ pub fn ready() -> bool {
             *b = Some(Instant::now());
         }
         std::thread::spawn(move || {
-            let _ = to.send(std::panic::catch_unwind(Chip::new).unwrap_or_else(|_| Err(No::from("its driver broke off".to_string()))));
+            let first = std::panic::catch_unwind(Chip::new);
+            let made = first.or_else(|_| {
+                std::thread::sleep(Duration::from_millis(400));
+                std::panic::catch_unwind(Chip::new)
+            });
+            let _ = to.send(made.unwrap_or_else(|why| {
+                let said = why.downcast_ref::<String>().map(String::as_str).or(why.downcast_ref::<&str>().copied()).unwrap_or_default();
+                let first: String = said.lines().find(|l| !l.trim().is_empty()).unwrap_or_default().trim().chars().take(200).collect();
+                Err(No::from(if first.is_empty() { "its driver broke off".to_string() } else { format!("its driver broke off: {first}") }))
+            }));
         });
         let most = patience(START);
         let begun = Instant::now();
@@ -400,6 +409,10 @@ impl Chip {
         let (adapter, others) = tried()?;
         if !in_trial() && std::env::var("PF_DRAW").is_ok_and(|v| v == "chip-hangs-late") {
             std::thread::sleep(patience(START) * 100);
+        }
+        static BROKE: AtomicBool = AtomicBool::new(false);
+        if !in_trial() && std::env::var("PF_DRAW").is_ok_and(|v| v == "chip-breaks-loud" || v == "chip-breaks-once" && !BROKE.swap(true, Ordering::SeqCst)) {
+            panic!("no room for {} pictures", 3);
         }
         if in_trial() {
             println!("driver: {}", mark(&adapter.get_info()));

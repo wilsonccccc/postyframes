@@ -8834,6 +8834,11 @@ fn a_driver_that_takes_the_program_down_does_so_only_in_a_trial() {
             assert!(way == "chip-breaks" && !text.contains("The graphics chip stopped") && notes.iter().all(|n| n.starts_with("good\n\n")) || text.contains("The graphics chip stopped: its driver took a test program down") && notes.len() == 1 && notes[0].starts_with("broke\n"), "{way} {turn}: {text} {notes:?}");
         }
     }
+    let (picture, text, _) = ask("chip-breaks-loud", "loud");
+    assert!(picture == processor && text.contains("The graphics chip stopped: its driver broke off: no room for 3 pictures"), "{text}");
+    let shared = ask("shared", "fine").0;
+    let (picture, text, _) = ask("chip-breaks-once", "once");
+    assert!(picture == shared && !text.contains("The graphics chip stopped"), "{text}");
     let (_, text, notes) = ask("shared", "fine");
     assert!(!text.contains("The graphics chip stopped") && notes.len() == 1 && notes[0].starts_with("good\n"), "{text} {notes:?}");
     let _ = std::fs::remove_dir_all(d);
@@ -20811,9 +20816,9 @@ fn a_film_for_a_newer_program_says_so() {
 fn check_remembers_what_it_measured_but_never_an_old_picture() {
     let d = temp("remembers");
     let f = d.join("f.html");
-    std::fs::write(&f, "<film width=\"540\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><img src=\"p.png\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><svg viewBox=\"0 0 540 540\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><rect x=\"{100 + 60*t}\" y=\"200\" width=\"90\" height=\"90\" fill=\"#fff\"/></svg></scene></film>").unwrap();
+    std::fs::write(&f, "<film width=\"540\" height=\"540\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><img src=\"p.png\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><svg viewBox=\"0 0 540 540\" style=\"position:absolute; left:0; top:0; width:540px; height:540px\"><rect x=\"{100 + 60*t}\" y=\"200\" width=\"90\" height=\"90\" fill=\"#fff\"/></svg><p style=\"position:absolute; left:60px; top:60px; margin:0; font-size:44px; color:#ffffff\">Read me here</p></scene></film>").unwrap();
     let see = |rich: bool| {
-        image::RgbImage::from_fn(540, 540, |x, y| if rich && (x / 20 + y / 20) % 2 == 0 { image::Rgb([250, 90, 30]) } else { image::Rgb([20, 20, 30]) }).save(d.join("p.png")).unwrap();
+        image::RgbImage::from_fn(540, 540, |x, y| if rich && (x / 20 + y / 20) % 2 == 0 { image::Rgb([250, 240, 225]) } else if rich { image::Rgb([255, 250, 240]) } else { image::Rgb([20, 20, 30]) }).save(d.join("p.png")).unwrap();
         let all = run(&["check", f.to_str().unwrap()]).1;
         all.lines().filter(|l| l.starts_with("warning") || l.starts_with("error") || l.starts_with("Picture:")).map(str::to_string).collect::<Vec<_>>()
     };
@@ -20821,7 +20826,8 @@ fn check_remembers_what_it_measured_but_never_an_old_picture() {
     assert!(full.iter().any(|l| l.starts_with("Picture:")), "{full:#?}");
     assert_eq!(full, again);
     let bare = see(false);
-    assert!(bare != full && bare.iter().any(|l| l.contains("empty")), "{bare:#?}");
+    let faint = |all: &[String]| all.iter().any(|l| l.contains("contrast") && l.contains("Read me here"));
+    assert!(faint(&full) && !faint(&bare), "{full:#?} {bare:#?}");
     assert_eq!(see(true), full);
     std::fs::remove_dir_all(d).unwrap();
 }
