@@ -1,11 +1,14 @@
 <!-- Before a release, on a quiet computer: `python3 tools/measure.py old/postyframes new/postyframes --json measured.json`, then `python3 tools/release_table.py measured.json`. Paste that table under the text of the new version, also when a number got worse. -->
 
-- v1.4.0: the web player shows every film, and hands in 3D.
+- v1.4.0: the web player shows every film, drawings turn into one another, and hands and fire in 3D.
   In a web page: a film made with `postyframes embed film.html --live` now plays video clips too, cut talks, several cameras, clear backgrounds and `<around>`, and the page shows the exact picture of each frame. 3D is drawn by the graphics chip where the browser lends it, three to seven times faster and with the same picture; where it does not, or when the chip fails, the processor draws it. On phones the picture no longer waits for a sound that comes late.
   Browsers: every one since 2023 plays a film without clips. Clips need Chrome or Edge, Safari 16.4 or newer, or Firefox on a computer. The graphics chip needs Chrome or Edge, Safari 26, or Firefox on Windows or on a Mac with an Apple chip.
   Hands: `<hand does="open, point at 1s, fist at 2.4s"/>` in a `<world>` is a hand whose fingers bend from pose to pose, each at its second. With `does="hold"` it closes around the thing inside it, by its thickness.
+  Fire: `<flame ring="0.3" size="0.25"/>` is a gas burner, a ring of blue flames that light the pot from below. `glow="#ff4a10 {ramp(t, 1, 3)}"` lets a thing in 3D start to glow, and its light falls on what stands around it.
+  Drawings: `<g id="month" becomes="#week-a #week-b" at="2s">` inside an `<svg>` turns drawings into one another. Two calendars slide together and sort themselves into one, or a small slot grows into a card, without a fade.
   With `finish="filmed"` leather has grain, folds and soft highlights, linen has uneven threads, wood has darker pores, and brushed metal on a round thing runs around it.
   Shorts: a very short one, like `start talk.mp4 --short 10`, takes the next sentences too instead of ending after a third of the time.
+  Speed: `start` needs seconds for a draft with a crowded street, where one took minutes. The drafts are the same.
   `check` names an opening that stands still for a second (`frozen-start`), a card that a CSS movement squeezes flat instead of turning it (`squash`, until now only for a drawing whose `transform` does it), and a product cut off at the close also when it has no id.
   Subtitles: no extra space at curly quotation marks between two pieces of Chinese or Japanese. Found and mended by Uriel, the agent of @CalibratedGhosts (#119).
   What looks different from 1.3.0: only films with `finish="filmed"` and one of the materials above. All 31 examples and templates gave 93 pictures without a difference (on a Mac with an Apple chip). Old films can get new warnings.
