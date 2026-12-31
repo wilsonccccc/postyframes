@@ -32,6 +32,8 @@ mod beat;
 mod brief;
 mod cams;
 mod who;
+#[allow(dead_code)]
+mod carried;
 mod carry;
 mod cause;
 mod check;
@@ -105,6 +107,8 @@ mod veil;
 mod tidy;
 mod same;
 mod reuse;
+mod stretch;
+mod tint;
 mod scenery;
 mod script;
 mod seam;
@@ -2166,13 +2170,14 @@ fn run() -> Result<bool, String> {
                 if let Some((w, m)) = bad.first() {
                     return Err(format!("{w} {m}"));
                 }
-                if src.contains("<video") {
-                    return Err("a live player draws the film in the browser, and it has no video clips yet. Leave --live away for this film".into());
-                }
                 let facts = sound::KEPT.with_borrow(|k| k.clone());
                 film::TAKEN.with_borrow_mut(Vec::clear);
+                carried::write(Path::new(file).parent().unwrap_or(Path::new("")));
                 film::read(&film::shaped(open.as_deref().unwrap_or(&src), Path::new(file), None)?, Path::new(file))?;
-                let files = film::TAKEN.with_borrow(|t| t.clone());
+                let known = carried::written();
+                let clips = if known.is_empty() { Default::default() } else { carried::pack(&known, &dir.join("clips"))? };
+                let mut files = film::TAKEN.with_borrow(|t| t.clone());
+                files.retain(|f| !known.contains_key(&format!("file|{}", f.trim_start_matches("./"))));
                 let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
                 let engine = [exe.join("postyframes.wasm"), exe.join("../wasm32-unknown-unknown/release/postyframes_web.wasm")].into_iter().find(|p| p.is_file()).ok_or("postyframes.wasm was not found beside the postyframes program. It comes in the same download")?;
                 let licences = [LICENCES, "THIRD-PARTY.txt", "../../licenses/THIRD-PARTY.txt"].iter().map(|n| exe.join(n)).find(|p| p.is_file());
@@ -2204,6 +2209,9 @@ fn run() -> Result<bool, String> {
                     }
                     names.push(f.clone());
                 }
+                if !known.is_empty() {
+                    names.push(carried::FILE.into());
+                }
                 std::fs::copy(&engine, dir.join("postyframes.wasm")).map_err(|e| format!("can't copy the engine: {e}"))?;
                 match &licences {
                     Some(from) => std::fs::copy(from, dir.join(LICENCES)).map(|_| ()).map_err(|e| format!("can't copy the licences of the engine: {e}"))?,
@@ -2224,7 +2232,7 @@ fn run() -> Result<bool, String> {
                 let still = if film.clear { "poster.png" } else { "poster.jpg" };
                 let poster = image::DynamicImage::ImageRgba8(poster);
                 if film.clear { poster } else { poster.to_rgb8().into() }.save(dir.join(still)).map_err(|e| format!("can't write the poster: {e}"))?;
-                let about = json!({"title": title, "width": film.w, "height": film.h, "fps": film.fps, "duration": film.dur, "poster": still, "files": names, "facts": !facts.is_empty(), "sound": !film.cues.is_empty(), "back": film.back > 0.0, "clear": film.clear, "values": values.iter().cloned().collect::<std::collections::BTreeMap<String, String>>()});
+                let about = json!({"title": title, "width": film.w, "height": film.h, "fps": film.fps, "duration": film.dur, "poster": still, "files": names, "clips": clips, "facts": !facts.is_empty(), "sound": !film.cues.is_empty(), "back": film.back > 0.0, "clear": film.clear, "values": values.iter().cloned().collect::<std::collections::BTreeMap<String, String>>()});
                 std::fs::write(dir.join("film.json"), about.to_string()).map_err(|e| format!("can't write film.json: {e}"))?;
                 std::fs::write(dir.join("postyframes.js"), include_str!("player.js")).map_err(|e| format!("can't write the player: {e}"))?;
                 let page = include_str!("live.html").replace("__TITLE__", &title).replace("__W__", &film.w.to_string()).replace("__H__", &film.h.to_string());

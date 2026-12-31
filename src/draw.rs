@@ -2145,6 +2145,15 @@ fn peeled(shots: &mut [Shot]) -> Vec<Op> {
     out
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn needs(film: &Film, t: f64) -> Vec<(u64, usize)> {
+    let mut all = clips(&shot(film, film.turned(t)).ops);
+    all.retain(|k| crate::carried::sent(k.0));
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 fn clips(ops: &[Op]) -> Vec<(u64, usize)> {
     ops.iter().filter_map(|o| if let Op::Draw(Shape2::Clip(_, tag, i, ..), ..) = o { Some((*tag, *i)) } else { None }).collect()
 }

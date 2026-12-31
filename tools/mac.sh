@@ -30,7 +30,7 @@ plain="--remap-path-prefix=$HOME=/build"
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 rustup target add aarch64-apple-darwin x86_64-apple-darwin wasm32-unknown-unknown
-RUSTFLAGS="$plain -C strip=symbols" cargo build --release --locked --lib --target wasm32-unknown-unknown
+RUSTFLAGS="$plain -C strip=symbols -C target-feature=+simd128" cargo build --release --locked --lib --target wasm32-unknown-unknown
 mkdir "$work/pack"
 cp README.md GUIDE.md LICENSE licenses/THIRD-PARTY.txt "$work/pack/"
 cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/postyframes_web.wasm" "$work/pack/postyframes.wasm"

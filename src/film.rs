@@ -2289,7 +2289,7 @@ impl Loader<'_> {
                 crate::trim::Aim::At(x, y) => (punch, Some((x, y))),
                 crate::trim::Aim::Face => {
                     let from = moment(*cam, p.from);
-                    match crate::face::main(&files[*cam], from, from + p.long) {
+                    match crate::around::first(&files[*cam], from, from + p.long) {
                         Some(f) => (punch.min(0.45 / f.h.max(0.01)).max(1.0), Some((f.x + f.w / 2.0, f.y + f.h * 0.4))),
                         None => (punch, None),
                     }
@@ -4657,6 +4657,9 @@ pub fn inside(dir: &Path, src: &str) -> Result<PathBuf, String> {
     let file = home.join(src);
     if src.starts_with("http://") || src.starts_with("https://") {
         return Err(format!("\"{src}\" was not found: a film has no network. Save the file next to the film"));
+    }
+    if crate::carried::away() && crate::carried::has(src) {
+        return Ok(file);
     }
     let real = file.canonicalize().map_err(|_| format!("\"{src}\" was not found"))?;
     let home = home.canonicalize().map_err(|e| format!("can't open the film's folder: {e}"))?;

@@ -1,8 +1,13 @@
 const show = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const VECTORS = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11);
+const compiled = async (bytes) => {
+  if (!WebAssembly.validate(VECTORS)) throw new Error("this browser is too old for it. It needs Safari 16.4, Chrome 91, Edge 91, Firefox 89 or newer");
+  return WebAssembly.compile(bytes);
+};
 const engines = new Map();
 const engineAt = (url) => {
   if (!engines.has(url)) {
-    const got = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url + " is missing")))).then((b) => WebAssembly.compile(b));
+    const got = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url + " is missing")))).then(compiled);
     got.catch(() => engines.delete(url));
     engines.set(url, got);
   }
@@ -32,15 +37,168 @@ const host = (memory) => {
   } };
 };
 
+const planes = (v) => {
+  const s = atob(v), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+};
+
+const fromColours = (px, w, h) => {
+  const cw = Math.ceil(w / 2), ch = Math.ceil(h / 2), data = new Uint8Array(w * h + 2 * cw * ch);
+  const u = w * h, v = u + cw * ch;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    data[y * w + x] = 16.5 + 0.18259 * px[i] + 0.61423 * px[i + 1] + 0.06201 * px[i + 2];
+  }
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    let r = 0, g = 0, b = 0;
+    for (const [a, c] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const i = (Math.min(y * 2 + c, h - 1) * w + Math.min(x * 2 + a, w - 1)) * 4;
+      r += px[i] / 4; g += px[i + 1] / 4; b += px[i + 2] / 4;
+    }
+    data[u + y * cw + x] = 128.5 - 0.10064 * r - 0.33857 * g + 0.43922 * b;
+    data[v + y * cw + x] = 128.5 + 0.43922 * r - 0.39894 * g - 0.04027 * b;
+  }
+  return { data, plan: { size: [w, h], light: [0, w], blue: [u, cw], red: [v, cw], step: 1, full: false } };
+};
+
+const copied = async (f) => {
+  const w = f.visibleRect ? f.visibleRect.width : f.codedWidth, h = f.visibleRect ? f.visibleRect.height : f.codedHeight;
+  if (f.format === "I420" || f.format === "NV12") {
+    const data = new Uint8Array(f.allocationSize()), at = await f.copyTo(data), two = f.format === "NV12";
+    const full = !!(f.colorSpace && f.colorSpace.fullRange);
+    return { data, plan: { size: [w, h], light: [at[0].offset, at[0].stride], blue: [at[1].offset, at[1].stride], red: two ? [at[1].offset + 1, at[1].stride] : [at[2].offset, at[2].stride], step: two ? 2 : 1, full } };
+  }
+  const c = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+  c.drawImage(f, 0, 0, w, h);
+  return fromColours(c.getImageData(0, 0, w, h).data, w, h);
+};
+
+const FEW = 4, MANY = 24, KEPT = 8;
+
+const setup = async (s, [w, h]) => {
+  const plain = { codec: s.codec, description: planes(s.head), codedWidth: w, codedHeight: h, optimizeForLatency: true }, near = { ...plain, hardwareAcceleration: "prefer-software" };
+  try { return (await VideoDecoder.isConfigSupported(near)).supported ? near : plain; } catch { return plain; }
+};
+
+class Strip {
+  constructor(info, data, setup) {
+    this.info = info;
+    this.setup = setup;
+    this.bytes = data;
+    this.starts = [0];
+    for (const n of info.sizes) this.starts.push(this.starts.at(-1) + n);
+    this.count = info.sizes.length;
+    this.got = new Map();
+    this.waits = new Map();
+    this.sent = new Set();
+    this.next = -1;
+    this.lead = FEW;
+    this.falls = 0;
+  }
+
+  #begin(i) {
+    this.close();
+    const mine = (this.decoder = new VideoDecoder({
+      output: (f) => {
+        const n = Math.round(f.timestamp / 1000);
+        if (n < this.wanted && !this.waits.has(n)) { this.sent.delete(n); f.close(); return; }
+        copied(f).then((p) => this.decoder === mine && this.#came(n, p), (e) => this.#fell(mine, e)).finally(() => f.close());
+      },
+      error: (e) => this.#fell(mine, e),
+    }));
+    mine.configure(this.setup);
+    this.next = this.info.keys.findLast((k) => k <= i);
+  }
+
+  #came(n, p) {
+    this.falls = 0;
+    this.sent.delete(n);
+    this.got.set(n, p);
+    const all = this.waits.get(n);
+    if (all) { this.waits.delete(n); all.forEach((w) => w.good(p)); }
+    for (const k of [...this.got.keys()].sort((a, b) => a - b)) if (this.got.size > KEPT + this.lead && k < this.wanted) this.got.delete(k);
+  }
+
+  #fell(mine, e) {
+    if (this.decoder !== mine) return;
+    this.close();
+    const all = [...this.waits];
+    if (++this.falls < 3 && all.length) { this.#begin(all[0][0]); this.#feed(all[0][0]); return; }
+    this.waits.clear();
+    all.forEach(([, w]) => w.forEach((x) => x.bad(new Error("a clip can't be decoded here: " + ((e && e.message) || e)))));
+  }
+
+  #feed(i) {
+    const end = Math.min(i + this.lead, this.count - 1);
+    while (this.decoder && !this.flushed && this.next <= end) {
+      const k = this.next++;
+      this.sent.add(k);
+      this.decoder.decode(new EncodedVideoChunk({ type: this.info.keys.includes(k) ? "key" : "delta", timestamp: k * 1000, data: this.bytes.subarray(this.starts[k], this.starts[k + 1]) }));
+    }
+    if (this.next === this.count) this.#flush();
+  }
+
+  #flush() {
+    if (!this.decoder || this.flushed) return;
+    this.flushed = true;
+    this.decoder.flush().catch(() => {});
+  }
+
+  ask(i) {
+    this.wanted = i;
+    const has = this.got.get(i);
+    if (has) { if (this.decoder && !this.flushed) this.#feed(i); return Promise.resolve(has); }
+    const far = !this.decoder || this.decoder.state === "closed" || (i < this.next ? !this.sent.has(i) : this.flushed || this.info.keys.findLast((k) => k <= i) > this.next);
+    const came = new Promise((good, bad) => { if (!this.waits.has(i)) this.waits.set(i, []); this.waits.get(i).push({ good, bad }); });
+    if (far) this.#begin(i);
+    this.#feed(i);
+    const look = () => {
+      if (!this.waits.has(i) || !this.decoder) return;
+      if (this.lead < MANY) { this.lead += FEW; this.#feed(i); } else this.#flush();
+      setTimeout(look, 150);
+    };
+    setTimeout(look, 150);
+    return came;
+  }
+
+  close() {
+    if (this.decoder && this.decoder.state !== "closed") this.decoder.close();
+    this.decoder = null;
+    this.sent.clear();
+    this.flushed = false;
+    this.next = -1;
+  }
+}
+
+class Reel {
+  constructor(info, load) {
+    this.info = info;
+    const one = async (s) => (s ? new Strip(s, new Uint8Array(await load(s.file)), await setup(s, info.size)) : null);
+    this.strips = Promise.all([one(info.look), one(info.veil)]);
+    this.strips.catch(() => {});
+  }
+
+  async ask(i) {
+    const [look, veil] = await this.strips;
+    return Promise.all([look.ask(i), veil && veil.ask(i)]);
+  }
+
+  close() { this.strips.then((all) => all.forEach((s) => s && s.close()), () => {}); }
+}
+
 export class Engine {
-  static async open({ engine, film, files = {}, facts = null }) {
+  static async open({ engine, film, files = {}, facts = null, clips = {}, load = null }) {
     let x = null;
-    const module = engine instanceof WebAssembly.Module ? engine : await WebAssembly.compile(engine);
+    const module = engine instanceof WebAssembly.Module ? engine : await compiled(engine);
     x = (await WebAssembly.instantiate(module, host(() => x.memory))).exports;
     const e = new Engine();
     e.x = x;
     for (const [name, data] of Object.entries(files)) e.give([new TextEncoder().encode(name), new Uint8Array(data)], (...a) => x.pf_file(...a));
     if (facts) e.give([new Uint8Array(facts)], (...a) => x.pf_facts(...a));
+    e.clips = clips;
+    e.reels = new Map();
+    e.bring = load;
     e.tell("pf_load", film);
     return e;
   }
@@ -67,6 +225,43 @@ export class Engine {
   load(film) { return this.tell("pf_load", film); }
 
   change(values) { return this.tell("pf_change", JSON.stringify(values)); }
+
+  said() { return new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, this.x.pf_text(), this.x.pf_text_len())); }
+
+  needs(t, next = t) {
+    this.x.pf_needs(t, next);
+    return JSON.parse(this.said());
+  }
+
+  #reel(name) {
+    if (!this.reels.has(name)) this.reels.set(name, new Reel(this.clips[name], this.bring));
+    return this.reels.get(name);
+  }
+
+  hand(name, i, look, veil = null) {
+    const all = veil ? new Uint8Array(look.data.length + veil.data.length) : look.data;
+    let under = null;
+    if (veil) {
+      all.set(look.data);
+      all.set(veil.data, look.data.length);
+      const on = ([a, s]) => [a + look.data.length, s];
+      under = { ...veil.plan, light: on(veil.plan.light), blue: on(veil.plan.blue), red: on(veil.plan.red) };
+    }
+    const to = (s) => new TextEncoder().encode(s);
+    if (!this.give([to(name), all, to(JSON.stringify({ look: look.plan, veil: under }))], (a, an, b, bn, c, cn) => this.x.pf_picture(a, an, i, b, bn, c, cn))) throw new Error(this.said());
+  }
+
+  async ready(t, next = t) {
+    if (!Object.keys(this.clips).length) return;
+    if (!globalThis.VideoDecoder) throw new Error(globalThis.isSecureContext === false ? "films with clips play only on https pages" : "this browser can't decode clips frame by frame yet. Chrome, Edge, Safari 16.4 and newer, and Firefox on a computer can");
+    const [now, soon] = this.needs(t, next);
+    const busy = new Set([...now, ...soon].map((n) => n[0]));
+    for (const [name, r] of this.reels) if (!busy.has(name)) { r.close(); }
+    for (const [name, i] of soon) if (!now.some((n) => n[0] === name)) this.#reel(name).ask(i).catch(() => {});
+    for (const [name, i, look, veil] of await Promise.all(now.map(async ([name, i]) => [name, i, ...(await this.#reel(name).ask(i))]))) this.hand(name, i, look, veil);
+  }
+
+  close() { for (const r of this.reels.values()) r.close(); }
 
   frame(t) {
     const { width, height } = this.about, p = this.x.pf_frame(t);
@@ -127,6 +322,9 @@ class Player extends (globalThis.HTMLElement || Object) {
   #opening = null;
   #ready = null;
   #run = 0;
+  #busy = null;
+  #asking = 0;
+  #held = false;
   #wanted = {};
   #q;
 
@@ -194,7 +392,7 @@ class Player extends (globalThis.HTMLElement || Object) {
       this.#ended = false;
       if (this.#tune) this.#tune.currentTime = this.#at;
       this.#paint();
-      return this.#open().then(() => { this.#draw(); this.#say("seeked"); this.#say("timeupdate"); });
+      return this.#open().then(() => this.#draw()).then(() => { this.#say("seeked"); this.#say("timeupdate"); });
     };
     (this.#info ? go() : this.ready.then(go)).catch(() => {});
   }
@@ -220,6 +418,7 @@ class Player extends (globalThis.HTMLElement || Object) {
   pause() {
     if (this.#paused) return;
     this.#paused = true;
+    this.#held = false;
     if (this.#tune) this.#tune.pause();
     this.#state();
     this.#say("pause");
@@ -246,7 +445,10 @@ class Player extends (globalThis.HTMLElement || Object) {
 
   async picture(t = this.#at) {
     await this.ready;
-    const px = (await this.#open()).frame(t);
+    const e = await this.#open();
+    if (this.#clips) { while (this.#busy) await this.#busy; await e.ready(t); }
+    const px = e.frame(t);
+    this.#drawn = this.#clips ? -1 : this.#drawn;
     return new ImageData(new Uint8ClampedArray(px), this.videoWidth, this.videoHeight);
   }
 
@@ -266,7 +468,10 @@ class Player extends (globalThis.HTMLElement || Object) {
   #start() {
     this.pause();
     if (this.#tune) this.#tune.pause();
+    if (this.#engine) this.#engine.close();
     this.#engine = this.#opening = this.#tune = this.#info = null;
+    this.#busy = null;
+    this.#held = false;
     this.#at = 0;
     this.#drawn = -1;
     this.#wanted = {};
@@ -303,7 +508,7 @@ class Player extends (globalThis.HTMLElement || Object) {
     const get = (f) => fetch(new URL(f.split("/").map(encodeURIComponent).join("/"), home)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f + " is missing"))));
     const mine = (this.#opening = (async () => {
       const [engine, film, known, ...rest] = await Promise.all([engineAt(new URL("postyframes.wasm", home).href), get("film.html"), facts ? get("sound.json") : null, ...files.map(get)]);
-      const e = await Engine.open({ engine, film: new TextDecoder().decode(film), files: Object.fromEntries(files.map((n, i) => [n, rest[i]])), facts: known });
+      const e = await Engine.open({ engine, film: new TextDecoder().decode(film), files: Object.fromEntries(files.map((n, i) => [n, rest[i]])), facts: known, clips: this.#info.clips || {}, load: get });
       if (this.#opening !== mine) throw new Error("another film was opened");
       this.#engine = e;
       this.#take(e.about);
@@ -321,11 +526,31 @@ class Player extends (globalThis.HTMLElement || Object) {
     this.#paint();
   }
 
+  get #clips() { return !!this.#info && Object.keys(this.#info.clips || {}).length > 0; }
+
   #draw() {
     if (!this.#engine) return;
-    const { fps, duration, width, height } = this.#info, c = this.#q("c");
+    const { fps, duration } = this.#info, e = this.#engine;
     const n = Math.min(Math.floor(this.#at * fps + 1e-6), Math.ceil(duration * fps) - 1);
     if (n === this.#drawn) return;
+    if (!this.#clips) return this.#put(n);
+    if (this.#busy) return this.#busy;
+    this.#asking = performance.now();
+    const mine = (this.#busy = e.ready(n / fps, Math.min(n / fps + 0.6, duration - 1 / fps)).then(() => {
+      if (this.#engine === e) this.#put(n);
+      if (this.#busy === mine) this.#busy = null;
+      if (this.#engine === e && this.#paused) return this.#draw();
+    }, (x) => {
+      if (this.#busy === mine) this.#busy = null;
+      if (this.#engine !== e) return;
+      this.pause();
+      this.#fail(x);
+    }));
+    return mine;
+  }
+
+  #put(n) {
+    const { fps, width, height } = this.#info, c = this.#q("c");
     if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
     c.getContext("2d").putImageData(new ImageData(this.#engine.frame(n / fps), width, height), 0, 0);
     c.style.backgroundImage = "";
@@ -350,6 +575,21 @@ class Player extends (globalThis.HTMLElement || Object) {
   #tick(now) {
     if (this.#paused) return;
     const { duration, fps, back } = this.#info, tune = this.#tune;
+    if (this.#clips && this.#busy && now - this.#asking > 250 && !this.#held) {
+      this.#held = true;
+      if (tune) tune.pause();
+      this.#say("waiting");
+    }
+    if (this.#held) {
+      this.#last = now;
+      if (!this.#busy) {
+        this.#held = false;
+        if (tune && this.#at < tune.duration) { tune.currentTime = this.#at; tune.play().catch(() => {}); }
+        this.#say("playing");
+      }
+      this.#run = requestAnimationFrame((n) => this.#tick(n));
+      return;
+    }
     const live = tune && !tune.paused && !tune.ended;
     this.#at = live ? tune.currentTime : this.#at + Math.min((now - this.#last) / 1000, 0.25);
     this.#last = now;

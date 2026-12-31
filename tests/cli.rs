@@ -2009,6 +2009,81 @@ console.log(JSON.stringify(out));
 }
 
 #[test]
+fn a_page_plays_the_clips_of_a_film_with_the_pictures_of_the_render() {
+    let engine = std::path::Path::new(env!("CARGO_BIN_EXE_postyframes")).parent().unwrap().join("../wasm32-unknown-unknown/release/postyframes_web.wasm");
+    if !engine.is_file() || !Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let d = temp("live-clips");
+    let ff = |args: &[&str], to: &str| assert!(Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).arg(d.join(to)).status().unwrap().success(), "{to}");
+    ff(&["-f", "lavfi", "-i", "testsrc2=s=321x181:r=30:d=2", "-f", "lavfi", "-i", "aevalsrc='0.3*sin(440*2*PI*t)*between(mod(t,1),0.2,0.8)':d=2", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac"], "c.mp4");
+    ff(&["-f", "lavfi", "-i", "color=c=0xc02020:s=160x120:r=30:d=2,format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)':a='if(lt(X,40+T*30),255,0)'", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "1M"], "p.webm");
+    std::fs::write(d.join("f.html"), r##"<film width="320" height="180" fps="30"><style>film { background: #203040 }</style><scene duration="1.5s"><video src="c.mp4" style="position: absolute; inset: 0px; width: 320px; height: 180px"/><video src="p.webm" style="position: absolute; left: 100px; top: 30px; width: 160px; height: 120px"/><h1 style="position: absolute; left: 0px; top: 0px; font-size: 20px">{{name|Ada}}</h1></scene><scene duration="1s"><video src="c.mp4" volume="1" keep="exactly 0.2s-0.7s | 1.2s-1.7s" style="position: absolute; left: 0px; top: 0px; width: 320px; height: 180px"/></scene></film>"##).unwrap();
+    let to = d.join("web");
+    let (code, text) = run(&["embed", d.join("f.html").to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let about: serde_json::Value = serde_json::from_slice(&std::fs::read(to.join("film.json")).unwrap()).unwrap();
+    assert!(about["files"] == serde_json::json!(["clips/known.json"]) && about["clips"].as_object().unwrap().len() == 4 && !to.join("c.mp4").exists() && !to.join("p.webm").exists(), "{about}");
+    assert_eq!(about["clips"].as_object().unwrap().values().filter(|c| !c["veil"].is_null()).count(), 1);
+    assert!(!std::fs::read_to_string(to.join("clips/known.json")).unwrap().contains(d.file_name().unwrap().to_str().unwrap()), "a page tells where the film lay on this computer");
+    std::fs::write(to.join("try.mjs"), r##"
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+const streams = [];
+const about = JSON.parse(fs.readFileSync("film.json"));
+for (const c of Object.values(about.clips)) for (const s of [c.look, c.veil]) if (s) {
+  const head = Buffer.from(s.head, "base64"), sps = head.readUInt16BE(6), start = Buffer.from([0, 0, 0, 1]);
+  const parts = [start, head.subarray(8, 8 + sps), start, head.subarray(11 + sps, 11 + sps + head.readUInt16BE(9 + sps))], data = fs.readFileSync(s.file);
+  for (let i = 0; i < data.length; ) { const n = data.readUInt32BE(i); parts.push(start, data.subarray(i + 4, i + 4 + n)); i += 4 + n; }
+  const starts = [0];
+  for (const n of s.sizes) starts.push(starts.at(-1) + n);
+  streams.push({ data, starts, raw: spawnSync("ffmpeg", ["-v", "error", "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"], { input: Buffer.concat(parts), maxBuffer: 1 << 30 }).stdout });
+}
+let made = 0, lost = 0;
+globalThis.EncodedVideoChunk = class { constructor(o) { Object.assign(this, o); } };
+globalThis.VideoDecoder = class {
+  state = "unconfigured";
+  constructor(o) { this.to = o; made++; }
+  configure(c) { this.c = c; this.state = "configured"; this.fresh = true; }
+  decode(k) {
+    if (this.fresh && k.type !== "key") throw new Error("a key frame comes first");
+    const n = k.timestamp / 1000;
+    if (k.type === "key") this.raw = streams.find((s) => s.data.subarray(s.starts[n], s.starts[n + 1]).equals(k.data)).raw;
+    this.fresh = false;
+    if (made === 2 && k.timestamp === 4000 && !lost) { lost++; this.state = "closed"; queueMicrotask(() => this.to.error(new Error("taken away"))); return; }
+    const [w, h] = [this.c.codedWidth, this.c.codedHeight], size = w * h * 3 / 2, at = k.timestamp / 1000 * size, raw = this.raw;
+    setTimeout(() => this.state === "configured" && this.to.output({ timestamp: k.timestamp, format: "I420", codedWidth: w, codedHeight: h, allocationSize: () => size, copyTo: async (b) => { b.set(raw.subarray(at, at + size)); return [{ offset: 0, stride: w }, { offset: w * h, stride: w / 2 }, { offset: w * h * 5 / 4, stride: w / 2 }]; }, close() {} }), 1);
+  }
+  async flush() { this.fresh = true; }
+  close() { this.state = "closed"; }
+};
+const { Engine } = await import("./postyframes.js");
+const get = async (f) => fs.readFileSync(f);
+const e = await Engine.open({ engine: fs.readFileSync("postyframes.wasm"), film: fs.readFileSync("film.html", "utf8"), files: { "clips/known.json": fs.readFileSync("clips/known.json") }, facts: about.facts ? fs.readFileSync("sound.json") : null, clips: about.clips, load: get });
+for (const t of [0.1, 1.2, 0.5, 1.6, 2.2]) { await e.ready(t); fs.writeFileSync(`${t}.rgba`, e.frame(t)); }
+e.change({ name: "Bo" });
+await e.ready(0.5);
+fs.writeFileSync("bo.rgba", e.frame(0.5));
+console.log(JSON.stringify({ made, lost }));
+process.exit(0);
+"##).unwrap();
+    let ran = Command::new("node").arg("try.mjs").current_dir(&to).output().unwrap();
+    let told = format!("{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
+    assert!(ran.status.success() && told.contains("\"lost\":1"), "{told}");
+    for t in ["0.1", "1.2", "0.5", "1.6", "2.2"] {
+        let png = d.join(format!("{t}.png"));
+        assert_eq!(run(&["still", d.join("f.html").to_str().unwrap(), "--at", t, "--big", "-o", png.to_str().unwrap()]).0, 0);
+        let (want, got) = (image::open(&png).unwrap().to_rgba8().into_raw(), std::fs::read(to.join(format!("{t}.rgba"))).unwrap());
+        let off = want.iter().zip(&got).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / want.len() as f64;
+        assert!(want.len() == got.len() && off < 4.0, "{t}: {off}");
+        let other = std::fs::read(to.join(if t == "1.2" { "0.5.rgba" } else { "1.2.rgba" })).unwrap();
+        assert!(want.iter().zip(&other).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / want.len() as f64 > off * 2.0, "{t} looks like any other picture");
+    }
+    assert!(std::fs::read(to.join("bo.rgba")).unwrap() != std::fs::read(to.join("0.5.rgba")).unwrap());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_movement_is_one_word() {
     let d = temp("moves");
     let (f, o) = (d.join("f.html"), d.join("o.png"));

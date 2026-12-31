@@ -295,7 +295,7 @@ fn own_now(dir: &Path, src: &str, words: Option<&str>) -> Result<Speech, String>
 }
 
 pub fn seconds(path: &Path) -> Option<f64> {
-    measure(path).ok()
+    crate::carried::ask("long", path, "", || json!(measure(path).ok())).as_f64()
 }
 
 pub fn no_probe() -> &'static str {

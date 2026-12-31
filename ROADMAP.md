@@ -74,7 +74,7 @@ First what the judges marked down in our own films.
 
 | | Task | Done when |
 |---|---|---|
-| 🙋 | The web player plays films with video clips | On iPhone, Android and computers |
+| 🔨 | The web player plays films with video clips | On iPhone, Android and computers |
 | 🙋 | Rendering in the browser, without a server | One film saved as MP4 from a web page |
 | 🙋 | The editor for people: split, trim, snap, key points, markers, comments, brand colours | Somebody who never saw it changes a film in five minutes |
 | 🙋 | A film as a link for others to watch and comment | On the user's own web space, no account with us |

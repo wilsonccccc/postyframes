@@ -5,6 +5,7 @@ mod bare;
 mod beat;
 mod bodies;
 mod bounce;
+mod carried;
 mod carry;
 mod cause;
 mod check;
@@ -20,10 +21,12 @@ mod expect;
 mod face {
     #[derive(Clone, Copy)]
     pub struct Face {
+        pub at: f64,
         pub x: f64,
         pub y: f64,
         pub w: f64,
         pub h: f64,
+        pub sure: f64,
     }
     pub fn each(_: &std::path::Path, _: f64, _: f64) -> Vec<Face> {
         vec![]
@@ -91,6 +94,8 @@ mod room;
 mod using;
 mod tidy;
 mod reuse;
+mod stretch;
+mod tint;
 mod sets;
 mod spot;
 mod marks;
@@ -169,6 +174,7 @@ fn open() -> Result<(), String> {
         g.get_or_insert_default();
     });
     sound::TOLD.with_borrow_mut(|t| *t = Some(facts.into()));
+    carried::anew();
     let path = std::path::Path::new("film.html");
     let (film, bad) = film::read(&film::shaped(&src, path, None)?, path)?;
     let bad: Vec<String> = bad.iter().filter(|p| p.error).map(|p| format!("{} [{}] {}", p.code, p.place, p.text)).collect();
@@ -266,11 +272,37 @@ pub extern "C" fn pf_facts(at: *const u8, len: usize) {
     KEPT.with_borrow_mut(|k| k.1 = serde_json::from_slice(given(at, len)).unwrap_or_default());
 }
 
+fn inside(o: &Open, t: f64) -> f64 {
+    t.clamp(0.0, (o.film.dur - 0.001).max(0.0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pf_needs(t: f64, on: f64) {
+    say(OPEN.with_borrow(|o| {
+        o.as_ref().map_or("[[], []]".into(), |o| {
+            let list = |t: f64| draw::needs(&o.film, inside(o, t)).into_iter().map(|(tag, i)| (format!("{tag:x}"), i)).collect::<Vec<_>>();
+            serde_json::json!([list(t), list(on)]).to_string()
+        })
+    }));
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn pf_picture(name: *const u8, len: usize, i: usize, at: *const u8, size: usize, plan: *const u8, plans: usize) -> i32 {
+    let name = String::from_utf8_lossy(given(name, len)).into_owned();
+    let made = serde_json::from_slice(given(plan, plans)).ok().and_then(|v| carried::received(&name, i, given(at, size), &v));
+    if made.is_none() {
+        say(format!("picture {i} of the clip {name} can't be read"));
+    }
+    made.is_some() as i32
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn pf_frame(t: f64) -> *const u8 {
     OPEN.with_borrow_mut(|o| {
         let Some(o) = o.as_mut() else { return std::ptr::null() };
-        let t = t.clamp(0.0, (o.film.dur - 0.001).max(0.0));
+        let t = inside(o, t);
+        carried::keep(&draw::needs(&o.film, t));
         let px = o.canvas.average(&o.film, t, 1, 0.0);
         o.frame = if o.film.clear { render::straight(px) } else { render::over_grey(px) };
         o.frame.as_ptr()

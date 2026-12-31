@@ -626,73 +626,16 @@ fn keep(key: u64, at: [u16; 4], made: Arc<Pixmap>) {
     }
 }
 
-fn pull(from: f64, scale: f64, size: usize, a: u16, b: u16) -> Vec<([usize; 4], [f32; 4])> {
-    (a..b)
-        .map(|i| {
-            let p = ((i as f64 + 0.5 - from) / scale) as f32 + 0.5;
-            let base = p.floor();
-            let f = p - base;
-            let at = [-2.0f32, -1.0, 0.0, 1.0].map(|k| (base + k).clamp(0.0, size as f32 - 1.0) as usize);
-            let (s, t) = (1.0 / 18.0, 1.0 / 3.0);
-            let w = [
-                s + f * (-0.5 + f * (0.5 + t - f * 7.0 / 18.0)),
-                16.0 / 18.0 + f * f * (-2.0 + f * 7.0 / 6.0),
-                s + f * (0.5 + f * (1.5 - f * 7.0 / 6.0)),
-                f * f * (-t + f * 7.0 / 18.0),
-            ];
-            (at, w)
-        })
-        .collect()
-}
-
-fn resize(src: &Pixmap, [sx, sy, tx, ty]: [f64; 4], at: [u16; 4]) -> Pixmap {
-    let (sw, sh) = (src.width() as usize, src.height() as usize);
-    let (w, h) = ((at[2] - at[0]).max(1), (at[3] - at[1]).max(1));
-    let across = pull(tx, sx, sw, at[0], at[0] + w);
-    let down = pull(ty, sy, sh, at[1], at[1] + h);
-    let (first, last) = across.iter().fold((usize::MAX, 0), |(a, b), (i, _)| (a.min(i[0]), b.max(i[3])));
-    let across: Vec<([usize; 4], [f32; 4])> = across.into_iter().map(|(i, w)| (i.map(|v| v - first), w)).collect();
-    let bytes = src.data_as_u8_slice();
-    let mut wide = vec![[0.0f32; 4]; last - first + 1];
-    let mut lines: Vec<(usize, Vec<[f32; 4]>)> = (0..5).map(|_| (usize::MAX, vec![[0.0; 4]; w as usize])).collect();
-    let mut out = Pixmap::new(w, h);
-    for (row, (rows, k)) in out.data_as_u8_slice_mut().chunks_exact_mut(w as usize * 4).zip(&down) {
-        for y in rows {
-            if lines.iter().any(|l| l.0 == *y) {
-                continue;
-            }
-            let Some(free) = lines.iter().position(|l| !rows.contains(&l.0)) else { continue };
-            let from = (y * sw + first) * 4;
-            for (o, p) in wide.iter_mut().zip(bytes[from..].as_chunks::<4>().0) {
-                *o = [p[0] as f32, p[1] as f32, p[2] as f32, p[3] as f32];
-            }
-            lines[free].0 = *y;
-            for (o, (i, k)) in lines[free].1.iter_mut().zip(&across) {
-                let (a, b, c, d) = (wide[i[0]], wide[i[1]], wide[i[2]], wide[i[3]]);
-                *o = [0, 1, 2, 3].map(|n| a[n] * k[0] + b[n] * k[1] + c[n] * k[2] + d[n] * k[3]);
-            }
-        }
-        let line = |y: usize| lines.iter().find(|l| l.0 == y).map_or(&lines[0].1, |l| &l.1);
-        let [a, b, c, d] = rows.map(line);
-        for ((((o, a), b), c), d) in row.as_chunks_mut::<4>().0.iter_mut().zip(a).zip(b).zip(c).zip(d) {
-            let v = [0, 1, 2, 3].map(|n| a[n] * k[0] + b[n] * k[1] + c[n] * k[2] + d[n] * k[3]);
-            let top = v[3].clamp(0.0, 255.0);
-            *o = v.map(|x| (x.min(top).max(0.0) + 0.5) as i32 as u8);
-        }
-    }
-    out.set_may_have_transparency(src.may_have_transparency());
+fn resize(src: &Pixmap, to: [f64; 4], at: [u16; 4]) -> Pixmap {
+    let mut out = Pixmap::new((at[2] - at[0]).max(1), (at[3] - at[1]).max(1));
+    let clear = src.may_have_transparency();
+    crate::stretch::stretch(src.data_as_u8_slice(), (src.width() as usize, src.height() as usize), !clear, to, at, out.data_as_u8_slice_mut());
+    out.set_may_have_transparency(clear);
     out
 }
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_pixel_takes_all_of_its_colour_from_its_neighbours() {
-        for (_, w) in super::pull(3.7, 1.31, 90, 0, 110) {
-            assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5, "{w:?}");
-        }
-    }
-
     #[test]
     fn only_a_clip_that_hides_nothing_is_left_out() {
         use super::*;

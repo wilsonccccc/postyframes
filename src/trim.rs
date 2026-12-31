@@ -51,6 +51,22 @@ const TURN: u64 = 1 << 18;
 static KNOWN: Mutex<Option<HashMap<PathBuf, (u128, Arc<Loud>)>>> = Mutex::new(None);
 
 pub fn loud(file: &Path, words: &[Word]) -> Result<Arc<Loud>, String> {
+    let mut made = Err("what is known about the sound of this clip did not come along".to_string());
+    let v = crate::carried::ask("loud", file, &words.len().to_string(), || {
+        made = loud_now(file, words);
+        made.as_ref().map_or(serde_json::Value::Null, |l| serde_json::json!({"level": l.level.iter().map(|v| (v * 1e6).round() / 1e6).collect::<Vec<_>>(), "is": [l.floor, l.speech, l.calm, l.long]}))
+    });
+    if !crate::carried::away() {
+        return made;
+    }
+    let back = || {
+        let [floor, speech, calm, long] = [0, 1, 2, 3].map(|i| v["is"][i].as_f64());
+        Some(Arc::new(Loud { level: v["level"].as_array()?.iter().filter_map(|x| x.as_f64()).collect(), floor: floor?, speech: speech?, calm: calm?, long: long? }))
+    };
+    back().map_or(made, Ok)
+}
+
+fn loud_now(file: &Path, words: &[Word]) -> Result<Arc<Loud>, String> {
     let age = std::fs::metadata(file).ok().map_or(0, |m| m.len() as u128 ^ m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos()));
     let age = age ^ words.len() as u128;
     if let Some(l) = KNOWN.lock().ok().and_then(|k| k.as_ref()?.get(file).filter(|x| x.0 == age).map(|x| x.1.clone())) {

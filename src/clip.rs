@@ -291,6 +291,25 @@ type Seen = VecDeque<((u64, usize), Arc<Pixmap>)>;
 static RECENT: Mutex<Seen> = Mutex::new(VecDeque::new());
 
 pub fn open(cache: &Path, file: &Path, w: &Wish) -> Result<Clip, String> {
+    let mut made = Err(format!("the page has no pictures of \"{}\" for this moment. Make the page again with `postyframes embed film.html --live`", file.display()));
+    let v = crate::carried::ask("clip", file, &format!("{:.3}|{:?}|{}", w.skip, w.most, w.fps), || {
+        made = open_now(cache, file, w);
+        made.as_ref().map_or(serde_json::Value::Null, |c| {
+            let s = c.shot.as_deref().cloned().unwrap_or_default();
+            serde_json::json!({"dir": c.dir, "tag": format!("{:x}", c.tag), "frames": c.frames, "size": [c.size.0, c.size.1], "through": c.clear, "long": s.long, "rate": c.fps})
+        })
+    });
+    if !crate::carried::away() {
+        return made;
+    }
+    let back = || {
+        let n = |v: &serde_json::Value| v.as_u64();
+        Some(Clip { dir: PathBuf::new(), tag: u64::from_str_radix(v["tag"].as_str()?, 16).ok()?, frames: (n(&v["frames"])? as usize).max(1), size: (n(&v["size"][0])? as u16, n(&v["size"][1])? as u16), fps: w.fps as f64, start: w.start, speed: w.speed.clone(), repeat: w.repeat, clear: v["through"].as_bool()?, spots: None, shot: Some(Arc::new(Shot { file: file.to_path_buf(), long: v["long"].as_f64()?, skip: w.skip, ..Shot::default() })), cuts: vec![] })
+    };
+    back().map_or(made, Ok)
+}
+
+fn open_now(cache: &Path, file: &Path, w: &Wish) -> Result<Clip, String> {
     let meta = fs::metadata(file).map_err(|_| format!("the video \"{}\" was not found", file.display()))?;
     let age = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
     let take = w.speed.place(w.length) + 0.1;
@@ -399,6 +418,11 @@ impl Known {
 }
 
 pub fn shape(file: &Path) -> Option<(f64, f64)> {
+    let v = crate::carried::ask("shape", file, "", || shape_now(file).map_or(serde_json::Value::Null, |s| serde_json::json!([s.0, s.1])));
+    v[0].as_f64().zip(v[1].as_f64())
+}
+
+fn shape_now(file: &Path) -> Option<(f64, f64)> {
     let o = Command::new("ffprobe").args(["-v", "error", "-protocol_whitelist", "file", "-format_whitelist", crate::sound::MEDIA, "-select_streams", "v:0", "-show_entries", "stream=width,height,sample_aspect_ratio:stream_side_data=rotation:stream_tags=rotate", "-of", "json"]).arg(file).output().ok()?;
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).ok()?;
     let s = &v["streams"][0];
@@ -449,6 +473,10 @@ pub fn pace(file: &Path) -> Option<(String, f64)> {
 }
 
 pub fn rate(file: &Path) -> Option<f64> {
+    crate::carried::ask("rate", file, "", || serde_json::json!(rate_now(file))).as_f64()
+}
+
+fn rate_now(file: &Path) -> Option<f64> {
     let o = Command::new("ffprobe").args(["-v", "error", "-protocol_whitelist", "file", "-format_whitelist", &format!("{},gif,apng", crate::sound::MEDIA), "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "csv=p=0"]).arg(file).output().ok()?;
     let said = String::from_utf8_lossy(&o.stdout).into_owned();
     let (a, b) = said.trim().trim_end_matches(',').split_once('/')?;
@@ -618,7 +646,10 @@ fn room_for(fresh: &Path) {
 
 static RECIPES: Mutex<Vec<(PathBuf, Arc<Recipe>)>> = Mutex::new(Vec::new());
 
-fn picture(dir: &Path, i: usize) -> Option<image::DynamicImage> {
+pub fn picture(dir: &Path, i: usize) -> Option<image::DynamicImage> {
+    if dir.as_os_str().is_empty() {
+        return None;
+    }
     let known = RECIPES.lock().ok()?.iter().find(|r| r.0 == dir).map(|r| r.1.clone());
     let r = match known {
         Some(r) => r,
@@ -718,6 +749,9 @@ pub fn frame(dir: &Path, tag: u64, i: usize) -> Arc<Pixmap> {
     {
         r.push_back(x.clone());
         return x.1;
+    }
+    if let Some(p) = crate::carried::handed(tag, i) {
+        return p;
     }
     let made = match picture(dir, i) {
         Some(p) => {

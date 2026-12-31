@@ -370,10 +370,11 @@ pub fn slopes<T>(px: &[u8], w: usize, then: impl FnOnce(&Slopes) -> T) -> T {
 fn dither(px: &mut [u8], w: usize, slopes: &Slopes) {
     for (y, row) in px.chunks_exact_mut(w * 4).enumerate() {
         let Some(off) = slopes.row(y) else { continue };
-        let step = STEPS[y & 1];
-        for (x, (p, d)) in row.as_chunks_mut::<4>().0.iter_mut().zip(off.as_chunks::<4>().0).enumerate() {
-            if *d != [0; 4] {
-                (0..4).for_each(|c| p[c] = ((p[c] as i32 * 256 + d[c] as i32 + step[x & 1]) >> 8).clamp(0, 255) as u8);
+        let [a, b] = STEPS[y & 1].map(|v| v as i16);
+        let step = [a, a, a, a, b, b, b, b, a, a, a, a, b, b, b, b];
+        for ((row, off), _) in row.chunks_mut(BLOCK).zip(off.chunks(BLOCK)).zip(slopes.spots(y)).filter(|x| *x.1) {
+            for (row, off) in row.chunks_mut(16).zip(off.chunks(16)) {
+                row.iter_mut().zip(off).zip(&step).for_each(|((p, d), s)| *p = (*p as i16 + ((*d as i16 + s) >> 8)).clamp(0, 255) as u8);
             }
         }
     }

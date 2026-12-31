@@ -25,7 +25,7 @@ const ONLY: [(&str, &[&str]); 9] = [
 type Notes = Vec<(String, String)>;
 type Key = (std::path::PathBuf, u64, u64, u64);
 
-static KNOWN: Mutex<Option<HashMap<Key, Masks>>> = Mutex::new(None);
+static KNOWN: Mutex<Option<HashMap<Key, Outline>>> = Mutex::new(None);
 
 #[derive(Clone)]
 struct Masks {
@@ -64,6 +64,31 @@ impl Masks {
 }
 
 fn read(file: &Path, skip: f64, long: f64) -> Result<Masks, String> {
+    let mut made = Err("the outline of the person did not come along with the page".to_string());
+    let v = crate::carried::ask("outline", file, &format!("{skip:.3}|{long:.3}"), || {
+        let (value, masks) = match outline(file, skip, long) {
+            Ok((w, h, all)) => (serde_json::json!({"size": [w, h], "all": crate::bare::base64(&all)}), Ok(Masks::new(w, h, &all.chunks_exact(w * h).collect::<Vec<_>>()))),
+            Err(m) => (serde_json::json!({"no": m}), Err(m)),
+        };
+        made = masks;
+        value
+    });
+    if !crate::carried::away() {
+        return made;
+    }
+    if let Some(m) = v["no"].as_str() {
+        return Err(m.to_string());
+    }
+    let (w, h) = (v["size"][0].as_u64().unwrap_or(0) as usize, v["size"][1].as_u64().unwrap_or(0) as usize);
+    match v["all"].as_str().and_then(crate::lottie::base64) {
+        Some(all) if w * h > 0 => Ok(Masks::new(w, h, &all.chunks_exact(w * h).collect::<Vec<_>>())),
+        _ => made,
+    }
+}
+
+type Outline = (usize, usize, Vec<u8>);
+
+fn outline(file: &Path, skip: f64, long: f64) -> Result<Outline, String> {
     let meta = std::fs::metadata(file).map_err(|e| e.to_string())?;
     let when = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
     let key = (file.to_path_buf(), when ^ meta.len(), (skip * 1000.0) as u64, (long * 1000.0) as u64);
@@ -90,11 +115,23 @@ fn read(file: &Path, skip: f64, long: f64) -> Result<Masks, String> {
     if frames.iter().all(|f| f.iter().map(|v| *v as usize).sum::<usize>() < w * h) {
         return Err(format!("nobody is in \"{name}\" at that time"));
     }
-    let made = Masks::new(w, h, &frames);
+    let made = (w, h, frames.concat());
     if let Ok(mut k) = KNOWN.lock() {
         k.get_or_insert_default().insert(key, made.clone());
     }
     Ok(made)
+}
+
+fn watched(file: &Path, from: f64, to: f64) -> Vec<crate::face::Face> {
+    faces(crate::carried::ask("faces", file, &format!("{from:.3}|{to:.3}"), || crate::face::each(file, from, to).iter().map(|f| [f.at, f.x, f.y, f.w, f.h, f.sure]).collect()))
+}
+
+pub fn first(file: &Path, from: f64, to: f64) -> Option<crate::face::Face> {
+    faces(crate::carried::ask("face", file, &format!("{from:.3}|{to:.3}"), || crate::face::main(file, from, to).iter().map(|f| [f.at, f.x, f.y, f.w, f.h, f.sure]).collect())).pop()
+}
+
+fn faces(v: serde_json::Value) -> Vec<crate::face::Face> {
+    v.as_array().into_iter().flatten().map(|f| [0, 1, 2, 3, 4, 5].map(|i| f[i].as_f64().unwrap_or(0.0))).map(|[at, x, y, w, h, sure]| crate::face::Face { at, x, y, w, h, sure }).collect()
 }
 
 struct Seen {
@@ -437,7 +474,7 @@ impl Tag<'_> {
             }
         }).transpose()?;
         let watch = if still { begin + 0.8 } else { stop.min(begin + 30.0) }.min(long).max(begin + 0.3);
-        let faces: Vec<Rect> = crate::face::each(&whole, begin, watch).iter().map(|f| Rect::new(f.x, f.y, f.x + f.w, f.y + f.h)).filter(|f| masks.holds(*f)).collect();
+        let faces: Vec<Rect> = watched(&whole, begin, watch).iter().map(|f| Rect::new(f.x, f.y, f.x + f.w, f.y + f.h)).filter(|f| masks.holds(*f)).collect();
         let seen = Seen::new(masks, clip, size, focus, &faces)?;
         let u = size.width.min(size.height);
         let grown = (if edge == Some("sticker") { 1.04 } else if ground == Some("push") { 1.14 } else { 1.0 }, u * match edge { Some("sticker" | "neon") => 0.013, Some("doodle") => 0.02, _ => 0.0 });
