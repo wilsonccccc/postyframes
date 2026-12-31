@@ -674,7 +674,11 @@ pub fn told() -> String {
 }
 
 pub fn number(v: &str, k: &str) -> Result<f64, String> {
-    v.trim().trim_end_matches("px").parse::<f64>().ok().filter(|x| x.is_finite()).ok_or(if v.contains('{') { format!("{k}=\"{v}\": a person moves with does=\"walk 600 at 1s\", not with a formula") } else { format!("{k}=\"{v}\" is not a number") })
+    let read = v.trim().trim_end_matches("px").parse::<f64>().ok().filter(|x| x.is_finite());
+    if read.is_some_and(|x| x.abs() > 100_000.0) {
+        return Err(format!("{k}=\"{v}\" is far outside every picture, 100000 is the most"));
+    }
+    read.ok_or(if v.contains('{') { format!("{k}=\"{v}\": a person moves with does=\"walk 600 at 1s\", not with a formula") } else { format!("{k}=\"{v}\" is not a number") })
 }
 
 pub fn tone(v: &str) -> Result<Color, String> {

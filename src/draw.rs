@@ -48,6 +48,7 @@ pub enum Op {
     Frost(BezPath, f32, Affine),
     Mix(vello_cpu::peniko::Mix),
     Fx(u8, f32, f32, f32),
+    Turn(crate::turns::Step),
     Look(Arc<Vec<Effect>>, Rect, Affine, f64),
     Tilt([f64; 9]),
     Pop,
@@ -209,6 +210,15 @@ pub fn part_rect(nodes: &[Node], node_i: usize, a: usize, b: usize, t: f64) -> O
         });
         (path.elements().len() > 1).then(|| place.transform_rect_bbox(path.bounding_box()))
     }).reduce(|r1, r2| r1.union(r2)).filter(|r| r.is_finite() && r.width() + r.height() > 0.5)
+}
+
+pub fn drawn(nodes: &[Node], t: f64) -> Vec<(String, Rect)> {
+    let mut out = vec![];
+    for (i, n) in nodes.iter().enumerate() {
+        let Kind::Drawing(d) = &n.kind else { continue };
+        out.extend(d.parts.iter().filter(|p| p.0.starts_with('#')).filter_map(|p| part_rect(nodes, i, p.1, p.2, t).map(|r| (p.0.clone(), r))));
+    }
+    out
 }
 
 pub fn lens(s: &Scene, t: f64, (w, h): (f64, f64)) -> Option<(f64, Point)> {
@@ -672,6 +682,7 @@ impl Op {
             }
             Op::Pop => f(&[3.0]),
             Op::Fx(k, a, x, y) => f(&[16.0, *k as f64, *a as f64, *x as f64, *y as f64]),
+            Op::Turn(s) => f(&s.key()),
             Op::Look(l, r, t, at) => {
                 f(&from(t));
                 f(&[17.0, r.x0, r.y0, r.x1, r.y1, *at]);
@@ -1738,6 +1749,7 @@ fn plain_at(film: &Film, t: f64, frame: f64) -> Shot {
     let (mut a, mut b): ((Affine, f64, Vec<Op>), (Affine, f64, Vec<Op>)) = ((Affine::IDENTITY, 1.0, vec![]), (Affine::IDENTITY, 1.0, vec![]));
     let (mut old, mut new, mut top) = (mixing, true, false);
     let mut veil: Option<(Tint, f32)> = None;
+    let (mut between, mut after): (Vec<Op>, Vec<Op>) = (vec![], vec![]);
     let ring = |k: f64| Op::Clip(Circle::new(c, (far * k).max(0.5)).to_path(0.1), Affine::IDENTITY);
     if mixing {
         match s.enter {
@@ -1825,6 +1837,68 @@ fn plain_at(film: &Film, t: f64, frame: f64) -> Shot {
                 let raw = ((t - s.start) / s.over).clamp(0.0, 1.0);
                 a.2 = vec![Op::Layer((1.0 - ((raw - 0.7) / 0.3).clamp(0.0, 1.0)) as f32), Op::Clip(RoundedRect::from_rect(r, k * p).to_path(0.1), Affine::IDENTITY)];
             }
+            Enter::Turn(turn) => {
+                use crate::turns::{Turn, io, out as eased};
+                let raw = ((t - s.start) / s.over).clamp(0.0, 1.0);
+                let dark = |r: BezPath, k: f64| Op::Draw(Shape2::Path(r), Paint::Solid(AlphaColor::BLACK), Affine::IDENTITY, k as f32);
+                match turn {
+                    Turn::Punch => {
+                        (old, new) = (raw < 0.42, raw >= 0.42);
+                        let q = if old { raw / 0.42 } else { (raw - 0.42) / 0.58 };
+                        if old {
+                            a.0 = about(c, 1.0 + 0.1 * q.powi(3));
+                        } else {
+                            b.0 = about(c, 1.0 + 0.12 * (1.0 - eased(q as f32) as f64));
+                            veil = Some((AlphaColor::WHITE, (0.16 * (1.0 - q).powi(3)) as f32)).filter(|_| !film.clear);
+                        }
+                    }
+                    Turn::Sheet => {
+                        let e = eased(raw as f32) as f64;
+                        let k = 1.0 - 0.08 * e;
+                        let soft = w.min(h) * 0.05;
+                        a.0 = about(mid, k);
+                        let small = a.0.transform_rect_bbox(full);
+                        let card = RoundedRect::from_rect(small, soft * (e * 4.0).min(1.0)).to_path(0.1);
+                        a.2 = vec![Op::Clip(card.clone(), Affine::IDENTITY)];
+                        if !film.clear {
+                            let g = ground(&film.scenes[i - 1].nodes[0].style).unwrap_or(AlphaColor::BLACK).components;
+                            veil = Some((AlphaColor::new([g[0] * 0.35, g[1] * 0.35, g[2] * 0.35, 1.0]), -1.0));
+                        }
+                        let off = -step * (1.0 - e);
+                        b.0 = Affine::translate(off);
+                        let r = full + off;
+                        let long = step * 0.2;
+                        let r = Rect::new(r.x0 - long.x.max(0.0), r.y0 - long.y.max(0.0), r.x1 - long.x.min(0.0), r.y1 - long.y.min(0.0));
+                        let left = 1.0 - ((e - 0.8) / 0.2).clamp(0.0, 1.0);
+                        let top = RoundedRect::from_rect(r, soft * left).to_path(0.1);
+                        b.2 = vec![Op::Clip(top.clone(), Affine::IDENTITY)];
+                        between = vec![dark(card, 0.42 * e), Op::Blur((soft * 0.8) as f32, Affine::IDENTITY), dark(top, 0.5 * left.min(raw * 10.0)), Op::Pop];
+                    }
+                    Turn::Through => {
+                        let (r, k, _) = s.frame.unwrap_or((full.inset(-w * 0.3), 0.0, None));
+                        let e = crate::style::Ease::Bezier(0.45, 0.0, 0.35, 1.0).at(raw);
+                        let (bw, bh) = ((r.width() / w).max(0.004), (r.height() / h).max(0.004));
+                        let most = (1.0 / bw.min(bh)).max(1.0001);
+                        let k1 = most.powf(e);
+                        let m = r.center() + (mid - r.center()) * ((k1 - 1.0) / (most - 1.0));
+                        a.0 = Affine::translate(m.to_vec2()) * Affine::scale(k1) * Affine::translate(-r.center().to_vec2());
+                        let z = bw.min(bh) * k1;
+                        b.0 = Affine::translate(m.to_vec2()) * Affine::scale(z) * Affine::translate(-mid.to_vec2());
+                        let door = RoundedRect::from_rect(a.0.transform_rect_bbox(r), k * k1 * (1.0 - e)).to_path(0.1);
+                        let seen = (raw / 0.12).min(1.0);
+                        let words = if ground(&s.nodes[0].style).is_some() { ((raw - 0.1) / 0.12).clamp(0.0, 1.0) } else { seen };
+                        b.2 = vec![Op::Layer(words as f32), Op::Clip(door.clone(), Affine::IDENTITY)];
+                        if let Some(g) = ground(&s.nodes[0].style) {
+                            between = vec![Op::Draw(Shape2::Path(door.clone()), Paint::Solid(g), Affine::IDENTITY, seen as f32)];
+                        }
+                        after = vec![dark(door, 0.35 * seen * (1.0 - io(raw as f32) as f64))];
+                    }
+                    _ => {
+                        let of = |old: bool| Op::Turn(crate::turns::Step { turn, old, p: raw as f32, way: (s.way.0 as f32, s.way.1 as f32), spot: ((c.x / w) as f32, (c.y / h) as f32), seed: i as f32 });
+                        (a.2, b.2, top) = (vec![of(true)], vec![of(false)], turn.over());
+                    }
+                }
+            }
             Enter::Cells => b.2 = vec![Op::Clip(cells(s, t, (w, h), 0.0), Affine::IDENTITY)],
             Enter::Dissolve => b.2 = vec![Op::Fx(4, p as f32, 0.0, 0.0)],
             Enter::Blur => {
@@ -1860,12 +1934,14 @@ fn plain_at(film: &Film, t: f64, frame: f64) -> Shot {
     if old && !top {
         scene(&mut out, i - 1, &mut a, false);
     }
+    out.ops.append(&mut between);
     if let Some((path, c)) = lead {
         out.ops.push(Op::Draw(Shape2::Path(path), Paint::Solid(c), Affine::IDENTITY, 1.0));
     }
     if new {
         scene(&mut out, i, &mut b, true);
     }
+    out.ops.append(&mut after);
     if let (true, Enter::Grow, Some((r, k, c))) = (mixing, s.enter, s.frame) {
         let skin = c.or_else(|| ground(&s.nodes[0].style)).unwrap_or(AlphaColor::WHITE);
         let left = 1.0 - ((t - s.start) / s.over / 0.42).clamp(0.0, 1.0);
@@ -2274,10 +2350,10 @@ impl Canvas {
             }
             match op {
                 Op::Pop => open -= 1,
-                Op::Draw(..) | Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..) => {}
+                Op::Draw(..) | Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Turn(_) | Op::Look(..) => {}
                 _ => open += 1,
             }
-            if matches!(op, Op::Fx(..) | Op::Look(..)) {
+            if matches!(op, Op::Fx(..) | Op::Turn(_) | Op::Look(..)) {
                 let mut deep = 0;
                 let end = ops[i..].iter().position(|o| {
                     deep += match o {
@@ -2290,6 +2366,7 @@ impl Canvas {
                 let mut inner = self.behind(&ops[i + 1..end], text);
                 let p = Arc::new(match op {
                     Op::Fx(kind, k, x, y) => fx(&inner, *kind, *k, *x, *y),
+                    Op::Turn(s) => crate::turns::draw(&inner, s),
                     Op::Look(list, own, at, t) => {
                         crate::effects::run(&mut inner, list, &crate::effects::Place { own: *own, at: lead * *at, t: *t });
                         inner
@@ -2372,7 +2449,7 @@ impl Canvas {
                     self.cx.set_transform(lead * *t);
                     self.cx.push_layer(Some(p), Some(*b), Some(*a), None, None);
                 }
-                Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..) => {}
+                Op::Tilt(_) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Turn(_) | Op::Look(..) => {}
                 Op::Pop => self.cx.pop_layer(),
                 Op::Draw(_, Paint::Tiles(x), t, a) => self.tiles(x, lead * *t, *a),
                 Op::Draw(s, p, t, a) => {
@@ -2881,7 +2958,7 @@ fn mixed(back: &Pixmap, top: &Pixmap, mode: vello_cpu::peniko::Mix) -> Pixmap {
 }
 
 pub fn samples(a: &Shot, b: &Shot) -> usize {
-    if a.ops.iter().any(|o| matches!(o, Op::Fx(..))) {
+    if a.ops.iter().any(|o| matches!(o, Op::Fx(..) | Op::Turn(_))) {
         return 1;
     }
     let mut far: f64 = 0.0;

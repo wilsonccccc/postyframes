@@ -329,9 +329,23 @@ pub enum Enter {
     Grow,
     Into,
     Cells,
+    Turn(crate::turns::Turn),
 }
 
-pub const CHANGES: &str = "cut, fade, push, slide, lift, wipe, zoom, open, close, flip, clock, blinds, flash, blur, glitch, split, ripple, whip, dissolve, grow, into or cells";
+impl Enter {
+    pub fn said(self) -> String {
+        match self {
+            Enter::Turn(t) => format!("{t:?}").to_lowercase(),
+            x => format!("{x:?}").to_lowercase(),
+        }
+    }
+
+    pub fn leaves(self) -> bool {
+        matches!(self, Enter::Grow | Enter::Into | Enter::Cells | Enter::Turn(crate::turns::Turn::Through))
+    }
+}
+
+pub const CHANGES: &str = "cut, fade, push, slide, lift, wipe, zoom, open, close, flip, clock, blinds, flash, blur, glitch, split, ripple, whip, dissolve, punch, rush, sheet, through, sweep, shine, melt, leak, warp, spin, doors, slices, cube, bend, ink, liquid, burn, page, tear, shatter, grow, into or cells";
 
 pub struct Scene {
     pub id: String,
@@ -5332,7 +5346,10 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         let (mut enter, mut over, mut way, mut tint, mut from, mut spot) = (Enter::Cut, 0.0, (-1.0, 0.0), None, None::<String>, None);
         if let Some(v) = e.value().attr("enter") {
             let mut p = v.split_whitespace();
-            enter = match p.next() {
+            let first = p.next();
+            let turn = first.and_then(crate::turns::named);
+            enter = match first {
+                _ if turn.is_some() => Enter::Turn(turn.map_or(crate::turns::Turn::Punch, |t| t.0)),
                 Some("fade") => Enter::Fade,
                 Some("push") => Enter::Push,
                 Some("slide") => Enter::Slide,
@@ -5361,9 +5378,14 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
                 }
             };
             over = if enter == Enter::Cells { 0.45 } else { 0.5 };
-            let mut place = vec![];
+            let (mut place, mut led) = (vec![], false);
+            if let Some((t, own)) = turn {
+                over = own.min(dur.min(scenes.last().map_or(dur, |s| s.dur)) / 2.0);
+                way = t.way().unwrap_or(way);
+            }
             let percent = |x: &str| x.trim_matches(['"', '\'']).strip_suffix('%').and_then(|n| n.parse::<f64>().ok());
             for x in p {
+                led |= ["left", "right", "up", "down"].contains(&x);
                 match x {
                     "left" => way = (-1.0, 0.0),
                     "right" => way = (1.0, 0.0),
@@ -5378,11 +5400,21 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
                     },
                 }
             }
+            if let Some((t, _)) = turn {
+                let word = first.unwrap_or_default();
+                let all = |f: fn(crate::turns::Turn) -> bool| crate::turns::ALL.iter().filter(|a| f(a.1)).map(|a| a.0).collect::<Vec<_>>().join(", ");
+                if led && t.way().is_none() {
+                    l.fail("attribute", &name, format!("enter=\"{v}\": {word} has no direction. Of the new ones these have one: {}", all(|t| t.way().is_some())));
+                }
+                if (from.is_some() || !place.is_empty()) && !t.placed() && t != crate::turns::Turn::Through {
+                    l.fail("attribute", &name, format!("enter=\"{v}\": {word} starts from no place. Of the new ones these do: {}, and through #id", all(|t| t.placed())));
+                }
+            }
             if place.len() == 2 {
                 spot = Some((l.w * place[0] / 100.0, l.h * place[1] / 100.0));
             }
-            if matches!(enter, Enter::Grow | Enter::Into | Enter::Cells) && from.is_none() {
-                l.fail("attribute", &name, format!("enter=\"{v}\" needs the element it starts from or ends in: enter=\"grow #button\" lets this scene grow out of a button of the scene before, enter=\"into #card\" shrinks the scene before into a card of this one, enter=\"cells #ball\" lets this scene eat outwards from a ball of the scene before in blocks"));
+            if enter.leaves() && from.is_none() {
+                l.fail("attribute", &name, format!("enter=\"{v}\" needs the element it starts from or ends in: enter=\"grow #button\" lets this scene grow out of a button of the scene before, enter=\"into #card\" shrinks the scene before into a card of this one, enter=\"cells #ball\" lets this scene eat outwards from a ball of the scene before in blocks, enter=\"through #door\" flies through a door, window or screen of the scene before into this one"));
             }
             let before = scenes.last().map_or(0.0, |s| s.dur);
             if enter == Enter::Cut || i == 0 {
@@ -5392,7 +5424,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
                 over = dur.min(before) / 2.0;
             }
         }
-        let mut out_of = from.clone().filter(|_| matches!(enter, Enter::Grow | Enter::Into | Enter::Cells));
+        let mut out_of = from.clone().filter(|_| enter.leaves());
         if let Some(i) = scenes.last().and_then(|s: &Scene| s.leaves) {
             if e.value().attr("enter").is_none() {
                 let before = scenes.last_mut().map_or(0.0, |s| s.dur);
@@ -5482,7 +5514,9 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         }
         let marks = crate::marks::read(&mut l, e, &name, dur);
         let steam = crate::vapor::read(&mut l, e, &name);
-        let here: Vec<(String, Rect)> = l.named.iter().map(|n| (n.0.clone(), l.nodes[n.1].rect)).collect();
+        let mut here: Vec<(String, Rect)> = l.named.iter().map(|n| (n.0.clone(), l.nodes[n.1].rect)).collect();
+        let known = here.len();
+        here.extend(crate::draw::drawn(&l.nodes, 0.0));
         if let Some(f) = from {
             match l.before.iter().chain(&here).find(|n| n.0 == f) {
                 Some(n) => spot = Some((n.1.center().x, n.1.center().y)),
@@ -5490,6 +5524,8 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
                 None => l.fail("attribute", &name, format!("enter: \"{f}\" is not an element of this scene or the one before")),
             }
         }
+        here.truncate(known);
+        here.extend(crate::draw::drawn(&l.nodes, dur));
         l.before = here;
         scenes.push(Scene { id: name, start, dur, enter, over, nodes: std::mem::take(&mut l.nodes), drift, looks, way, spot, tint, named: std::mem::take(&mut l.named), canvas, story, leaves, out_of, rush: (0.0, 0.0), turns, frame: None, marks, steam });
     }
@@ -5547,6 +5583,10 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         let grow = s.enter != Enter::Into;
         let (k, t) = if grow { (i - 1, s.start - 0.5 / fps as f64) } else { (i, s.start + s.over + 0.01) };
         let node = name.parse::<usize>().ok().or_else(|| film.scenes[k].named.iter().find(|n| n.0 == name).map(|n| n.1));
+        if let Some(r) = node.is_none().then(|| crate::draw::drawn(&film.scenes[k].nodes, t - film.scenes[k].start).into_iter().find(|n| n.0 == name)).flatten().map(|n| n.1) {
+            film.scenes[i].frame = Some((r, 0.0, None));
+            continue;
+        }
         let shot = crate::draw::shot(&film, t);
         let found = node.and_then(|n| shot.facts.iter().find(|f| (f.scene, f.node) == (k, n) && f.opacity > 0.05).map(|f| (n, f)));
         let Some((n, f)) = found else {

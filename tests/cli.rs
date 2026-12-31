@@ -59,7 +59,7 @@ fn a_camera_mistake_is_explained() {
 fn every_scene_change_draws_both_scenes() {
     let d = temp("changes");
     let f = d.join("f.html");
-    let names = ["fade", "push right", "slide up", "lift", "wipe down", "zoom #dot", "open #dot", "close 30% 70%", "flip", "flip up", "clock", "blinds", "flash #e4572e", "blur", "glitch", "split", "ripple #dot", "whip left", "dissolve"];
+    let names = ["fade", "push right", "slide up", "lift", "wipe down", "zoom #dot", "open #dot", "close 30% 70%", "flip", "flip up", "clock", "blinds", "flash #e4572e", "blur", "glitch", "split", "ripple #dot", "whip left", "dissolve", "punch #dot", "rush", "sheet", "sheet left", "through #dot", "sweep up", "shine", "melt", "leak left", "warp", "spin", "doors up", "slices", "cube right", "bend", "ink 20% 80%", "liquid down", "burn", "page", "tear", "shatter #dot"];
     let scenes: String = names.iter().enumerate().map(|(i, n)| format!("<scene id=\"s{i}\" duration=\"1s\" enter=\"{n} 0.4s\" style=\"background:#{}\"><h1>Hello</h1><p id=\"dot\">o</p></scene>", if i % 2 == 0 { "246" } else { "fed; color: #123" })).collect();
     std::fs::write(&f, format!("<film width=\"320\" height=\"568\" fps=\"30\"><style>film {{ color: #fff }}</style><scene id=\"first\" duration=\"1s\" style=\"background:#123\"><h1>Hello</h1><p id=\"dot\">o</p></scene>{scenes}</film>")).unwrap();
     let (code, text) = run(&["check", f.to_str().unwrap()]);
@@ -71,12 +71,58 @@ fn every_scene_change_draws_both_scenes() {
         run(&["still", f.to_str().unwrap(), "--at", &b, "-o", q.to_str().unwrap()]);
         assert_ne!(std::fs::read(&p).unwrap(), std::fs::read(&q).unwrap(), "{n} shows the finished scene in the middle of the change");
     }
-    std::fs::write(&f, "<film width=\"320\" height=\"568\"><scene duration=\"2s\"><h1>A</h1></scene><scene duration=\"2s\" enter=\"swirl\"><h1>B</h1></scene><scene duration=\"2s\" enter=\"open #gone sideways\"><h1>C</h1></scene></film>").unwrap();
+    std::fs::write(&f, "<film width=\"320\" height=\"568\"><scene duration=\"2s\"><h1>A</h1></scene><scene duration=\"2s\" enter=\"swirl\"><h1>B</h1></scene><scene duration=\"2s\" enter=\"open #gone sideways\"><h1>C</h1></scene><scene duration=\"2s\" enter=\"melt left\"><h1>D</h1></scene><scene duration=\"2s\" enter=\"cube 20% 30%\"><h1>E</h1></scene><scene duration=\"2s\" enter=\"through\"><h1>F</h1></scene></film>").unwrap();
     let (code, text) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 1);
-    for c in ["flip, clock, blinds, flash, blur, glitch, split, ripple, whip, dissolve, grow, into or cells", "\"sideways\" is not understood", "\"#gone\" is not an element of this scene or the one before"] {
+    for c in ["flip, clock, blinds, flash, blur, glitch, split, ripple, whip, dissolve, punch,", "tear, shatter, grow, into or cells", "melt has no direction. Of the new ones these have one: sheet, sweep,", "cube starts from no place. Of the new ones these do: punch, rush, spin, ink, shatter, and through #id", "enter=\"through #door\" flies through", "\"sideways\" is not understood", "\"#gone\" is not an element of this scene or the one before"] {
         assert!(text.contains(c), "{c} missing in\n{text}");
     }
+}
+
+#[test]
+fn a_film_that_shows_off_its_changes_is_told_so() {
+    let d = temp("sample-reel");
+    let f = d.join("f.html");
+    let check = |all: &[&str]| {
+        let scenes: String = all.iter().map(|e| format!("<scene duration=\"2s\" enter=\"{e}\"><h1>Hello</h1></scene>")).collect();
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\"><scene duration=\"2s\"><h1>Hello</h1></scene>{scenes}</film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let text = check(&["sheet", "push", "sheet", "melt", "cube", "spin"]);
+    assert!(text.contains("many-changes") && text.contains("5 different ways (sheet, push, melt, cube, spin)") && text.contains("Keep sheet for most"), "{text}");
+    assert!(check(&["page", "burn"]).contains("page and burn are each"));
+    assert!(!check(&["sheet", "push", "sheet", "page", "open 50% 50%"]).contains("many-changes"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_scene_opens_through_a_shape_of_a_drawing_and_the_old_picture_on_top_covers_no_words() {
+    let d = temp("through");
+    let f = d.join("f.html");
+    let film = |enter: &str| {
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\" fps=\"30\"><scene id=\"a\" duration=\"2s\" style=\"background:#a9d9d0; padding:0\"><svg viewBox=\"0 0 360 640\" style=\"position:absolute; left:0; top:0; width:360px; height:640px\"><rect x=\"60\" y=\"260\" width=\"260\" height=\"380\" fill=\"#234\"/><rect id=\"door\" x=\"200\" y=\"400\" width=\"60\" height=\"160\" fill=\"#2aa6a0\"/></svg></scene><scene id=\"b\" enter=\"{enter}\" duration=\"2s\" style=\"background:#f2b632; color:#1b2a41\"><h1 style=\"font-size:64px\">Come in</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()])
+    };
+    for enter in ["through #door", "open #door", "grow #door"] {
+        let (code, text) = film(enter);
+        assert_eq!(code, 0, "{enter}: {text}");
+    }
+    film("through #door");
+    let png = d.join("p.png");
+    let seen = |t: &str| {
+        run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", png.to_str().unwrap()]);
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let yellow = |p: &image::Rgb<u8>| p[0] > 120 && p[2] < 90 && p[0] > p[2] + 80;
+    let early = seen("1.35");
+    assert!(yellow(early.get_pixel(215, 420)) && !yellow(early.get_pixel(100, 300)) && !yellow(early.get_pixel(20, 100)), "the new scene is behind the door only");
+    let late = seen("1.98");
+    assert!([(3, 3), (356, 3), (3, 636), (356, 636)].iter().all(|q| yellow(late.get_pixel(q.0, q.1))), "the new scene fills the frame at the end");
+    for enter in ["melt 1s", "burn 1s", "page 1s", "tear 1s", "shatter 1s"] {
+        let (code, text) = film(enter);
+        assert!(code == 0 && !text.contains("covered"), "{enter}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
 }
 
 #[test]
@@ -2025,7 +2071,7 @@ fn the_format_is_told_as_json() {
     assert!(v["film"]["feel"].as_array().unwrap().iter().any(|f| f == "calm"));
     assert!(v["animations"].as_array().unwrap().iter().any(|f| f == "rise") && v["parts"].as_array().unwrap().iter().any(|f| f == "ending"));
     assert!(v["film"]["loop"].is_string());
-    assert!(v["scene"]["changes"].as_array().unwrap().iter().any(|f| f == "dissolve") && text.len() < 3400, "{}", text.len());
+    assert!(v["scene"]["changes"].as_str().unwrap().split(' ').any(|f| f == "dissolve") && text.len() < 3400, "{}", text.len());
     let world = run(&["schema", "3d"]).1;
     assert!(["wedge", "pyramid", "round", "tube", "arc", "<text", "<let", "shot", "<mood", "fov", "spot", "shadows", "golden", "aa"].iter().all(|w| world.contains(w)), "{world}");
 }
@@ -5008,12 +5054,12 @@ fn the_guide_comes_in_chapters_and_loses_nothing() {
     assert!(js.starts_with("## JavaScript\n") && js.contains("## JavaScript libraries") && js.contains("three.js") && !core.contains("three.js") && core.contains("`postyframes guide js`"), "{js}");
     assert!(falls.starts_with("## Things that fall") && !core.contains("## Things that fall"), "{falls}");
     assert!(data.starts_with("One film, many versions:") && data.contains("## Films that stay true") && data.contains("## Many languages"), "{data}");
-    let parts = [&core, &whole("work"), &whole("effects"), &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
+    let parts = [&core, &whole("changes"), &whole("work"), &whole("effects"), &solid, &falls, &causes, &js, &marks, &far, &sound, &whole("sounds"), &data, &run(&["parts"]).1].map(|t| t.as_str()).concat();
     let lost: Vec<&str> = all.lines().filter(|l| l.len() > 3 && !parts.contains(l.trim())).collect();
     assert!(lost.iter().all(|l| all.find(l) > all.find("\n## Parts\n") && all.find(l) < all.find("\n## Scenes\n")), "{lost:#?}");
     assert!(solid.starts_with("## 3D worlds") && solid.contains("<shot") && !solid.contains("## JavaScript") && !core.contains("## JavaScript"), "{solid}");
     let top = &core[..core.find("```html").unwrap()];
-    assert!(["3d", "falls", "causes", "marks", "effects", "js", "sound", "data", "work", "machines"].iter().all(|c| top.contains(&format!("`postyframes guide {c}`")) && core.trim_end().lines().last().unwrap().contains(&format!("`postyframes guide {c}`"))), "{top}");
+    assert!(["3d", "changes", "falls", "causes", "marks", "effects", "js", "sound", "data", "work", "machines"].iter().all(|c| top.contains(&format!("`postyframes guide {c}`")) && core.trim_end().lines().last().unwrap().contains(&format!("`postyframes guide {c}`"))), "{top}");
     assert!(!core.contains("## 3D worlds") && core.chars().count() < 38_000 && core.chars().count() * 10 < all.chars().count() * 7, "{}", core.chars().count());
     assert!(core.find("## Good films") < core.find("## Scenes"));
     assert!(run(&["guide", "4d"]).1.contains("postyframes guide 3d") && run(&["guide", "9"]).0 == 2);
@@ -5169,7 +5215,7 @@ fn texts_over_mcp_name_tools_that_exist() {
     let d = temp("mcp-texts");
     let mut asks = vec![json!({})];
     asks.extend([json!({"name": "voices", "arguments": {}}), json!({"name": "music", "arguments": {}}), json!({"name": "music", "arguments": {"words": ["calm", "piano"]}})]);
-    asks.extend(["", "2", "3d", "3d 2", "falls", "marks", "js", "sound", "data", "work", "machines", "all"].map(|p| json!({"name": "guide", "arguments": {"part": p}})));
+    asks.extend(["", "2", "3d", "3d 2", "changes", "falls", "marks", "js", "sound", "data", "work", "machines", "all"].map(|p| json!({"name": "guide", "arguments": {"part": p}})));
     asks.extend(["", "3d"].map(|p| json!({"name": "schema", "arguments": {"part": p}})));
     asks.extend(["style", "scene", "parts", "things", "things 3d", "sets", "icons"].map(|k| json!({"name": "library", "arguments": {"kind": k}})));
     asks.extend([json!({"name": "library", "arguments": {"kind": "things", "name": "jar"}}), json!({"name": "check", "arguments": {"film": "tests/films/broken.html"}}), json!({"name": "look", "arguments": {"films": ["tests/films/lunch.html"]}})]);
@@ -16547,7 +16593,8 @@ fn a_person_walks_with_planted_feet_and_stops_where_it_was_told() {
         ("x=\"100\" does=\"wave at noon\"", "is not a time"),
         ("x=\"100\" does=\"walk 1500 at 0s, point 200 300 at 1s\"", "lies behind them before they stop"),
         ("x=\"100\" does=\"wave at 5s, talk at 1s\"", "in the order they happen"),
-        ("x=\"100\" does=\"walk 1e300\"", "more than 200 steps"),
+        ("x=\"100\" does=\"walk 90000\"", "more than 200 steps"),
+        ("x=\"1e300\"", "100000 is the most"),
         ("x=\"100\" does=\"walk nan\"", "the x where they stop"),
         ("x=\"100\" does=\"point inf 3\"", "can't be read"),
         ("x=\"100\" does=\"wave at 30s\"", "is never seen, the scene ends at 6.0 s"),
@@ -16611,6 +16658,8 @@ fn a_finger_touches_the_middle_of_what_it_is_told_to_at_that_second() {
         (hand("tap #buy at 1s", "x=\"4\""), "does nothing on a hand that taps"),
         (hand("thumb at 1s", ""), "needs x and y"),
         (hand("tap #buy at 1s", "from=\"above\""), "write left, right or below"),
+        ("<hand does=\"tap #buy at 1s\" size=\"1e300\"/>".to_string(), "100000 is the most"),
+        ("<hand does=\"tap 1e300 3 at 1s\"/>".to_string(), "tap"),
         ("<hand does=\"tap #buy at 1s\"><rect width=\"9\" height=\"9\"/></hand>".to_string(), "only a hand that holds a phone"),
     ] {
         film(button, &h);

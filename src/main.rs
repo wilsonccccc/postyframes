@@ -135,6 +135,7 @@ mod stray;
 mod style;
 mod subs;
 mod tell;
+mod turns;
 mod things;
 mod thoughts;
 mod track;
@@ -200,7 +201,7 @@ Start with `postyframes guide`. With a written brief: `postyframes start brief.m
 
 Begin
   guide                             how to write a film, in parts: each ends with the name of the next. A chapter more, when the film needs it:
-                                    guide 3d, guide falls, guide causes, guide marks, guide effects, guide js, guide sound, guide data, guide machines
+                                    guide 3d, guide changes, guide falls, guide causes, guide marks, guide effects, guide js, guide sound, guide data, guide machines
   start   brief.md                  a first film for each film of a written brief (film.html, or film1.html,
                                     film2.html … when it has several): size,
                                     colours, every word large and timed. One film: --film 2 -o name.html
@@ -1661,21 +1662,21 @@ fn run() -> Result<bool, String> {
             println!("{}", world::schema());
             return Ok(true);
         }
-        let changes: Vec<&str> = film::CHANGES.split([',', ' ']).filter(|w| !w.is_empty() && *w != "or").collect();
+        let changes = film::CHANGES.split([',', ' ']).filter(|w| !w.is_empty() && *w != "or").collect::<Vec<_>>().join(" ");
         let schema = json!({
-            "film": {"width": "even, 64-4096", "height": "same", "fps": "10-120 (30)", "feel": style::FEELS, "lang": "en fr de es it pt nl hi", "sound": "auto: each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": ["style", "scene", "note", "source"]},
+            "film": {"width": "even, 64-4096", "height": "same", "fps": "10-120 (30)", "feel": style::FEELS, "lang": "en fr de es it pt nl hi", "sound": "auto: each entrance", "loud": "yes", "alive": "yes", "loop": "0.4s: ends as it began", "contains": "style scene note source"},
             "scene": {"id": "name", "duration": "2.5s, voice, video or story", "enter": "fade 0.5s, one of changes", "changes": changes, "camera": "1 to 2: push in", "contains": "HTML, svg, parts, camera, voice"},
             "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop start until skip under", "sound": "name or make, at, volume, over-music: music steps back", "captions": "src look key fix", "use": "guide sound"},
-            "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": ["crumble", "fall", "stamp", "settle", "unfold", "hinge", "roll", "gather", "scatter"], "fit": "largest in 1 to 8 lines", "split": ["words", "letters", "voice"], "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},
+            "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": "crumble fall stamp settle unfold hinge roll gather scatter", "fit": "largest in 1 to 8 lines", "split": "words letters voice", "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},
             "expect": {"use": "<expect what=\"#lid\" touches=\"#jar\"/>: check answers", "kinds": expect::KINDS},
             "story": "one event a line, timed: <story>add #a; type #a; click #b; #b becomes #c; mark #c on; remove #a; count #n; look #c; read #c; #c becomes the next scene</story>",
             "animations": css::BUILT_IN_NAMES,
             "easings": ["linear", "ease", "ease-in", "ease-out", "ease-in-out", "soft", "snap", "spring", "bounce", "elastic", "overshoot", "anticipate", "cubic-bezier(a, b, c, d)", "steps(4)"],
             "animated": style::ANIMATED,
-            "svg": {"shapes": ["path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "curve", "text", "g", "use"], "defs": ["linearGradient", "radialGradient", "clipPath"], "formulas": "of t, seconds: r=\"{40 + 9*sin(t*3)}\"", "morph": "d=\"…\" morph=\"… | …\" each=\"1.5s\""},
+            "svg": {"shapes": "path circle ellipse rect line polyline polygon curve text g use", "defs": "linearGradient radialGradient clipPath", "formulas": "of t, seconds: r=\"{40 + 9*sin(t*3)}\"", "morph": "d=\"…\" morph=\"… | …\" each=\"1.5s\""},
             "mark": "point at words: schema mark",
             "world": "3D: <world light=\"day\"><set name=\"meadow\"/><thing name=\"tent\" id=\"tent\"/><shot on=\"tent\"/></world>. Read postyframes schema 3d first (tool: part 3d)", "script": "<script>emit(html)</script>; <draw js=\"f\"/> in <svg> draws f(t, frame); d3, gsap: guide js", "parts": parts::NAMES, "things": {"use": "<thing name=\"pot\" x y size=\"600\" colors=\"main second light dark\"/> in <svg>; x, y: middle", "count": things::all().len(), "find": "postyframes things <word>"},
-            "person": "<person>, <hand> in <svg>: things person", "more: postyframes …": {"parts": "parts", "scenes": "scene", "examples": "style", "sound": "hear film.html", "rules": "guide", "source, languages": "guide data"}
+            "person": "<person>, <hand> in <svg>: things person", "more commands": {"parts": "parts", "scenes": "scene", "examples": "style", "sound": "hear film.html", "rules": "guide", "source, languages": "guide data"}
         });
         println!("{schema}");
         return Ok(true);

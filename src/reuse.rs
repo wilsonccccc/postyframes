@@ -83,7 +83,7 @@ pub fn marks(ops: &[Op], full: Rect) -> Option<Vec<Mark>> {
             _ => None,
         };
         let wrap = match op {
-            Op::Frost(..) | Op::Mix(_) | Op::Fx(..) => return None,
+            Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Turn(_) => return None,
             Op::Pop => {
                 open.pop();
                 out.push(Mark { under, look, photo, area: none });
@@ -211,7 +211,7 @@ pub fn close(ops: &[Op], i: usize) -> usize {
 }
 
 fn plain(ops: &[Op]) -> bool {
-    !ops.iter().any(|o| matches!(o, Op::Blend(..) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Look(..)))
+    !ops.iter().any(|o| matches!(o, Op::Blend(..) | Op::Frost(..) | Op::Mix(_) | Op::Fx(..) | Op::Turn(_) | Op::Look(..)))
 }
 
 pub fn loose(ops: &mut Vec<Op>, full: Rect) -> Vec<usize> {

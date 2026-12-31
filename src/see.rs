@@ -286,7 +286,7 @@ fn story(film: &Film, all: &[Tick], leaps: &[(f64, String)], most: usize) -> Vec
     let mut picked = vec![Moment { t: 0.0, why: "the first frame".into() }, Moment { t: last, why: if film.back > 0.0 { "the last frame before the return" } else { "the last frame" }.into() }];
     let mut turns: Vec<(f64, String)> = vec![];
     for (i, s) in film.scenes.iter().enumerate().skip(1) {
-        let how = format!("{:?}", s.enter).to_lowercase();
+        let how = s.enter.said();
         turns.push(if s.enter == Enter::Cut { (s.start + step, format!("cut to scene {} ({})", i + 1, s.id)) } else { (s.start + s.over * 0.5, format!("scene {} ({}) arrives, {how}", i + 1, s.id)) });
     }
     turns.extend(cuts(film).into_iter().map(|t| (t, "the camera cuts".to_string())));

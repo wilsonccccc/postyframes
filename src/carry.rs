@@ -469,11 +469,11 @@ pub fn cuts(film: &Film) -> Vec<Cut> {
                 parts.push(format!("carries {who}. Before {}; after {}", told(&a, fps), told(&b, fps)));
             }
         }
-        if let (Enter::Grow | Enter::Into | Enter::Cells, Some(name)) = (s.enter, &s.out_of) {
+        if let (true, Some(name)) = (s.enter.leaves(), &s.out_of) {
             let label = name.parse::<usize>().ok().and_then(|n| film.scenes[i - 1].nodes.get(n)).map_or(name.clone(), |n| title(&n.label));
             let v = s.rush.0.hypot(s.rush.1);
             let fast = if v > 0.3 * fps { format!(" and goes on at its {:.1} px a frame", v / fps) } else { String::new() };
-            parts.push(if s.enter == Enter::Cells { format!("carries {label}: this scene eats outwards from it in blocks") } else if s.enter == Enter::Grow { format!("carries {label}: this scene grows out of it{fast}") } else { format!("carries {label}: the scene before shrinks into it") });
+            parts.push(if s.enter == Enter::Cells { format!("carries {label}: this scene eats outwards from it in blocks") } else if matches!(s.enter, Enter::Turn(_)) { format!("goes through {label}: the camera flies into it and this scene is behind it") } else if s.enter == Enter::Grow { format!("carries {label}: this scene grows out of it{fast}") } else { format!("carries {label}: the scene before shrinks into it") });
         }
         if parts.is_empty() {
             let old = shown(film, things(film, i - 1), &|b| before(film, i, b));

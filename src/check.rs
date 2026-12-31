@@ -1332,7 +1332,30 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
             out.push(Problem { error: false, code: "hard-cut", text: format!("scene \"{}\" jumps in on a new background with a plain cut. Let it come out of the picture: enter=\"open #thing 0.6s\" (a circle grows from it), or wipe, push or zoom", b.id), place: b.id.clone(), time: Some((b.start, b.start)) });
         }
     }
+    out.extend(mixed_changes(film));
     Whole { list: out, moments: if keep { all.every() } else { vec![] }, reads, covers, unread: crate::over::unread(film, &letters) }
+}
+
+fn mixed_changes(film: &Film) -> Option<Problem> {
+    use crate::{film::Enter, turns::Turn};
+    let mut kinds: Vec<(String, usize)> = vec![];
+    for s in film.scenes.iter().skip(1).filter(|s| s.enter != Enter::Cut && s.enter != Enter::Open && !s.enter.leaves()) {
+        let name = s.enter.said();
+        match kinds.iter_mut().find(|k| k.0 == name) {
+            Some(k) => k.1 += 1,
+            None => kinds.push((name, 1)),
+        }
+    }
+    let matter: Vec<String> = [Turn::Page, Turn::Tear, Turn::Shatter, Turn::Burn].into_iter().map(|t| Enter::Turn(t).said()).filter(|n| kinds.iter().any(|k| k.0 == *n)).collect();
+    let most = kinds.iter().rev().max_by_key(|k| k.1)?.0.clone();
+    let text = if kinds.len() > 4 {
+        format!("the scenes arrive in {} different ways ({}). That looks like a sample reel. Keep {most} for most of them, and one other for the moment that matters", kinds.len(), kinds.iter().map(|k| k.0.as_str()).collect::<Vec<_>>().join(", "))
+    } else if matter.len() > 1 {
+        format!("{} are each a joke for one subject. Keep the one that fits this film, and let the other scenes arrive with a calm change like sheet or sweep", matter.join(" and "))
+    } else {
+        return None;
+    };
+    Some(Problem { error: false, code: "many-changes", text, place: "film".into(), time: None })
 }
 
 fn centred(film: &Film, all: &Moments) -> Vec<Problem> {

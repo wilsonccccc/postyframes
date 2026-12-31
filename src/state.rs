@@ -69,7 +69,7 @@ fn scenes(s: &Story, room: usize) -> String {
             out += &format!("… and {} more scenes to {:.1} s\n", count - k, film.dur);
             break;
         }
-        let mut line = format!("{:.1}–{:.1} {}{}", scene.start, scene.start + scene.dur, scene.id, if scene.enter == Enter::Cut { String::new() } else { format!(" ({} in)", format!("{:?}", scene.enter).to_lowercase()) });
+        let mut line = format!("{:.1}–{:.1} {}{}", scene.start, scene.start + scene.dur, scene.id, if scene.enter == Enter::Cut { String::new() } else { format!(" ({} in)", scene.enter.said()) });
         let mut items: Vec<(f64, f64, String)> = vec![];
         for t in s.tracks.iter().filter(|t| t.scene == k && t.sort != Sort::Ground && !t.calm && !t.spots.is_empty()) {
             let Some(b) = t.calm_at() else { continue };

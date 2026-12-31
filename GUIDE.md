@@ -4,11 +4,12 @@ A film is one HTML file with normal HTML and CSS. There is no browser. Scripts t
 
 **A film wins by what happens in it.** For each line of the brief draw one thing that happens: the box folds shut, the shirt goes into the drum, the truck drives off. One object that stands there while the words change loses, however well it is drawn. If the brief does not say what is seen: `postyframes scene` lists 65 ready ones (`scene verb`: pack, drive, pour, open …; `scene shop`: price, date, reviews).
 
-This part is enough for a good flat film. `postyframes guide part 2` has every scene change, `<story>`, camera, movement, drawings, formulas. Chapters for one need each:
+This part is enough for a good flat film. `postyframes guide part 2` has scenes, `<story>`, camera, movement, drawings, formulas. Chapters for one need each:
 
 - `postyframes guide 3d`: a real 3D scene, `<world>` (a product, a room, a landscape, a camera that travels)
 - `postyframes guide falls`: things that fall, bounce, stack, roll or knock each other over
 - `postyframes guide marks`: a ring, box, underline, arrow, label or spotlight on a word, a row, a thing or a place in a photo
+- `postyframes guide changes`: 42 ways from one scene to the next, and which fits
 - `postyframes guide causes`: one thing sets off the next, and promises that `check` answers
 - `postyframes guide effects`: colour looks, film, print, light, blur and old screens on a picture, words or a whole scene
 - `postyframes guide sound`: a voice, music, effects, captions that follow speech
@@ -186,7 +187,7 @@ Two small differences from a browser: the outer corners of a solid `border` are 
 
 ## Scenes
 
-`duration` is required. `enter` is how the scene arrives: `cut` (default), `fade`, `push` (both move), `slide` (the new one covers the old), `lift`, `wipe`, `zoom`, `open` (a growing circle), `close` (the old one shrinks away in a circle), `flip` (the frame turns over like a card), `clock`, `blinds`, `flash` (through one colour), `blur`, `cells #id` (this scene eats outwards from that element in blocks, 0.45 s), `grow #id` (this scene grows out of that element of the scene before, from its exact shape and colour), `into #id` (the scene before shrinks into that element of this one), and five that work on the pixels: `glitch` (torn rows and split colours), `split` (the colours part and meet again), `ripple` (rings from a point), `whip` (a fast smeared pan), `dissolve` (the new one eats through in grains). After the name, in any order: a time (`0.5s` is the default), a direction for push, slide, wipe, flip and blinds (`left`, `right`, `up`, `down`), a place for open, close and zoom (`#id` of an element in this scene or the one before, or across and down: `enter="open 50% 30%"`), a colour for flash. So `enter="open #button 0.6s"` opens the next scene out of the button, and `enter="push up"` moves on like a feed. Two scenes overlap during the change, so the film gets that much shorter. A scene is a centred column with a gap and side padding. Blocks include `div`, `p`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `address`, `h1`–`h6`, lists, `figure`, `blockquote`, `pre`, `button` and `hr`. Animation times start at the beginning of the scene. For a grid, `grid-template-areas: 'a a' 'b c'` and `grid-area: a` name the cells.
+`duration` is required. `enter` is how the scene arrives: `cut` (default), `fade`, `push up`, `wipe`, `open #button`, `through #door`, `sheet`, `punch 0.35s` and 34 more, told by what they are good for in `postyframes guide changes`. Two scenes overlap during the change, so the film gets that much shorter. A scene is a centred column with a gap and side padding. Blocks include `div`, `p`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `address`, `h1`–`h6`, lists, `figure`, `blockquote`, `pre`, `button` and `hr`. Animation times start at the beginning of the scene. For a grid, `grid-template-areas: 'a a' 'b c'` and `grid-area: a` name the cells.
 
 **Ready-made scenes.** `postyframes scene` lists 65 by kind: titles, name bars over a clip, callouts, charts that move, app screens, changes from one scene to the next, scenes that act out a verb, scenes for shops and offers, endings. **When a line says that somebody does something, show it being done:** `postyframes scene verb` lists pack, load, drive, unpack, deliver, clean, open, pour, book, bake, light and save. Several in a row read as one story with `enter="push left 0.45s"`. For an offer, `postyframes scene shop` has a price that falls, a day torn from a calendar, a stamp card, a bag with one price and customer voices (only quotes, names and scores that are real); `title-three` tells three reasons and changes the drawing with each. Check the meaning first: "Let it pour" over an umbrella is rain, not coffee. `postyframes scene transition` finds by kind or word, `postyframes scene data-race` prints the code to paste, `postyframes scene all title` prints a kind as one film: look at its `sheet` to choose. Name bars and `callout-ring` go inside a scene, all others are scenes. They fit tall, square and wide, and take `--accent` from the film. Change the words, the colours and one idea in the picture, so that it is your film.
 
@@ -249,6 +250,21 @@ Two small differences from a browser: the outer corners of a solid `border` are 
 Tables, films that loop, cards that turn over, motion blur, grain, a see-through ground, gradient sizes, other frame shapes (`--size`) and a film from a web page: `postyframes guide work`.
 
 **How small words may be.** A label looks good at 56 px. The limit for reading, also in drawings, is 3.5% of the shorter side, 38 px on 1920 by 1080: `check`, `look` and `read` warn below it and ask for 4%, 44 px. For a line of several words that does not stay the whole film, `check` asks for 4.7%, 51 px.
+
+## Scene changes
+
+`enter="NAME"` on a scene, and after the name, in any order: a time, a direction (`left`, `right`, `up`, `down`), a place (`#id` of an element in this scene or the one before, or across and down: `50% 30%`), for `flash` a colour. `enter="open #button 0.6s"` opens the next scene out of the button, `enter="push up"` moves on like a feed. Two scenes overlap during the change, so the film gets that much shorter.
+
+**Choose by what the change says, and stay with one or two in a film.** Most films need `cut` and one other. A loud one belongs to one moment: the reveal, the price, the turn of the story. `check` warns (`many-changes`) from five kinds on.
+
+- **Carried by a thing in the picture** (the best, nobody sees a change): `grow #id` (this scene grows out of that element, from its exact shape and colour), `into #id` (the scene before shrinks into that element of this one), `through #id` (the camera flies through a door, window or phone screen of the scene before, and this scene is behind it), `open #id` (a growing circle), `cells #id` (this scene eats outwards in blocks).
+- **Calm**: `fade`, `blur`, `sweep` (a wide soft edge passes), `melt` (the bright parts go first), `slide` (the new one covers the old), `lift`, `wipe`, `sheet` (it comes up like a sheet in an app, the old one steps back), `zoom`, `dissolve` (in grains), `close` (the old one shrinks away in a circle).
+- **Fast, on a beat**: `punch` (a cut with a push, 0.35 s), `push` (both move), `whip` (a smeared pan), `rush` (flies forward), `warp` (one side is pulled in first), `spin`, `slices` (six strips from both sides), `split` (the colours part and meet again), `glitch` (torn rows), `flash`.
+- **Light**: `shine` (a bright line passes: gloss, glass, cars), `leak` (warm light like old film: memories, summer, food).
+- **Space**: `cube`, `flip` (like a card), `doors` (opens in the middle; `doors up` lengthwise), `bend` (a curved roll upwards), `blinds`, `clock`.
+- **Matter**, only when the subject has it: `ink` (spreads from a place), `liquid` (rises like a wave), `ripple` (rings from a point), `page` (a book, a menu, a calendar), `tear` (paper: an old price, a letter), `burn` (fire, a grill, a hot sauce), `shatter` (glass, ice, a broken rule).
+
+Each new one has its own time when you give none, 0.35 s for `punch` to 1.1 s for `burn`; the others take 0.5 s. A direction works for push, slide, wipe, flip, blinds, whip, sheet, sweep, shine, leak, warp, doors, slices, cube, bend, liquid and page. A place works for open, close, zoom, ripple, punch, rush, spin, ink and shatter. Words in the old and the new scene should not lie on each other in the middle of a slow change (`melt`, `sweep`, `fade`): look at it with `still --at`.
 
 ## Movement
 

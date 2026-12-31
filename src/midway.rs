@@ -1,5 +1,5 @@
 use crate::{
-    film::{Enter, Film, Kind, Move, Problem},
+    film::{Film, Kind, Move, Problem},
     track::{Who, clouds},
     vector::{Alive, Ink, blend},
 };
@@ -74,7 +74,7 @@ pub fn all(film: &Film, most: usize) -> Vec<Mid> {
         }
     }
     found.extend(crate::carry::changes(film));
-    for s in film.scenes.iter().skip(1).filter(|s| matches!(s.enter, Enter::Grow | Enter::Into | Enter::Cells)) {
+    for s in film.scenes.iter().skip(1).filter(|s| s.enter.leaves()) {
         found.push(Mid { t: s.start + s.over * 0.5, why: format!("scene {} is halfway in", s.id) });
     }
     found.extend(builds(film));

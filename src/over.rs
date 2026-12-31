@@ -90,7 +90,7 @@ fn near<'a>(ops: &'a [Op], sizes: &[Rect], own: &std::ops::Range<usize>, r: Rect
             }
             _ => {
                 open.push((out.len(), matches!(op, Op::Glow(..)), if let Op::Clip(p, m) = op { Some(m.transform_rect_bbox(p.bounding_box())) } else { None }));
-                out.push((i, if matches!(op, Op::Mix(_) | Op::Fx(..) | Op::Look(..)) { Cow::Owned(Op::Layer(1.0)) } else { Cow::Borrowed(op) }));
+                out.push((i, if matches!(op, Op::Mix(_) | Op::Fx(..) | Op::Turn(_) | Op::Look(..)) { Cow::Owned(Op::Layer(1.0)) } else { Cow::Borrowed(op) }));
             }
         }
     }
@@ -296,6 +296,7 @@ fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTree
     }
     let sizes: Vec<Rect> = s.ops.iter().map(|o| if let Op::Draw(s, _, m, _) = o { bounds(s, m) } else { Rect::ZERO }).collect();
     let owners = owners(film, s);
+    let turning = film.scenes.iter().any(|s| matches!(s.enter, crate::film::Enter::Turn(_)) && t >= s.start - 1e-6 && t < s.start + s.over);
     let mut out = vec![];
     for (word, ink, own) in jobs {
         let Some(r) = ink.iter().copied().reduce(|a, b| a.union(b)).map(|r| r.inflate(2.0, 2.0).intersect(full)).filter(|r| r.width() > 4.0 && r.height() > 4.0) else { continue };
@@ -304,14 +305,14 @@ fn look(film: &Film, canvas: &mut BTreeMap<(u16, u16), Canvas>, last: &mut BTree
         let near = near(&s.ops, &sizes, &own, r);
         let whose: Vec<Owner> = near.ops.iter().map(|(i, _)| if own.contains(i) { None } else { owners[*i] }).collect();
         let taps = whose.iter().flatten().any(|o| touches(film, *o, t));
-        let thing = |k: usize| whose[k].filter(|o| !(taps && touches(film, *o, t)) && !(near.ops[k].0 < own.start && ground(film, *o, &near.ops[k].1, full)) && o.1 != 0 && !(o.0 == word.0 && (ups.contains(&o.1) || word.2.is_none() && o.1 == word.1)) && !plate(film, word, *o) && !matches!(film.scenes[o.0].nodes[o.1].kind, Kind::Text(_)) && !matches!(*near.ops[k].1, Op::Draw(Shape2::Glyphs(_), ..)) && !(matches!(&film.scenes[o.0].nodes[o.1].kind, Kind::Drawing(d) if o.2.is_some_and(|p| d.pieces[p].word.is_some()))));
+        let thing = |k: usize| whose[k].filter(|o| !(turning && o.0 != word.0) && !(taps && touches(film, *o, t)) && !(near.ops[k].0 < own.start && ground(film, *o, &near.ops[k].1, full)) && o.1 != 0 && !(o.0 == word.0 && (ups.contains(&o.1) || word.2.is_none() && o.1 == word.1)) && !plate(film, word, *o) && !matches!(film.scenes[o.0].nodes[o.1].kind, Kind::Text(_)) && !matches!(*near.ops[k].1, Op::Draw(Shape2::Glyphs(_), ..)) && !(matches!(&film.scenes[o.0].nodes[o.1].kind, Kind::Drawing(d) if o.2.is_some_and(|p| d.pieces[p].word.is_some()))));
         let clean = Sample { t, word, lost: 0.0, blind: near.unsure, front: 0.0, hidden: 0.0, line: 0.0, by: vec![] };
         if near.unsure || !(0..near.ops.len()).any(|k| thing(k).is_some()) {
             out.push(clean);
             continue;
         }
         let mut key = near.ops.iter().fold(0u64, |h, (_, o)| h.rotate_left(9) ^ o.look(true).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        key ^= u64::from(taps);
+        key ^= u64::from(taps) ^ u64::from(turning) << 1;
         key ^= r.x0.to_bits().rotate_left(3) ^ r.y0.to_bits().rotate_left(17) ^ r.x1.to_bits().rotate_left(31);
         if let Some(k) = last.get(&word).filter(|k| k.key == key) {
             out.push(Sample { t, ..k.sample.clone() });

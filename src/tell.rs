@@ -685,7 +685,7 @@ fn told(film: &Film, step: f64, words: bool, look: Option<&[crate::alive::Look]>
         MOVED.with_borrow_mut(|m| m.extend(lines[had..].iter().map(|l| Moved { from: l.from, to: l.to, path: path.clone(), who: l.who.clone(), what: l.what.clone() })));
     }
     for (i, s) in film.scenes.iter().enumerate().filter(|(i, _)| *i > 0) {
-        let how = if s.enter == Enter::Cut { "a cut".to_string() } else { format!("{:?} over {:.1} s", s.enter, s.over).to_lowercase() };
+        let how = if s.enter == Enter::Cut { "a cut".to_string() } else { format!("{} over {:.1} s", s.enter.said(), s.over) };
         lines.push(Line { from: s.start, rest: s.start + s.over, to: s.start + s.over, who: format!("scene {} ({})", i + 1, s.id), what: format!("arrives with {how}"), fade: false, enter: false, sig: String::new() });
         if s.enter != Enter::Cut {
             for k in (s.start / step) as usize..=(((s.start + s.over) / step) as usize).min(count) {
