@@ -7080,7 +7080,7 @@ impl World {
             })
             .collect();
         far.sort_by(f32::total_cmp);
-        (far[9] / 27.0).clamp(0.002, 5.0)
+        (far[9] / if self.has_arms() { 48.0 } else { 27.0 }).clamp(0.002, 5.0)
     }
 
     fn below(&self, t: f64, fades: &[f32], skins: &[Option<Mat>]) -> Option<Floor> {
