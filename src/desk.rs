@@ -390,7 +390,7 @@ impl Pitch {
             let s = if a.abs() < 1e-9 { 1.0 } else { a.sin() / a };
             (s * cut * (0.5 + 0.5 * (std::f64::consts::PI * x / TAPS as f64).clamp(-std::f64::consts::PI, std::f64::consts::PI).cos())) as f32
         })).collect();
-        Pitch { ratio, run: crate::ramp::Paced::new(&crate::ramp::Ramp::plain(1.0 / ratio), 1 << 40), sinc, held: vec![[0.0; 2]; TAPS], from: 0, out: 0, queue: VecDeque::new(), got: 0, total: None }
+        Pitch { ratio, run: crate::ramp::Paced::new(&crate::ramp::Ramp::plain(1.0 / ratio), usize::MAX / 2), sinc, held: vec![[0.0; 2]; TAPS], from: 0, out: 0, queue: VecDeque::new(), got: 0, total: None }
     }
 
     fn next(&mut self, pull: &mut Pull) -> Vec<Pair> {

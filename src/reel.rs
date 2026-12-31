@@ -76,7 +76,7 @@ pub fn slips(words: &[Word]) -> Vec<(f64, f64, String)> {
     out
 }
 
-pub fn choices(words: &[Word], gone: &[(f64, f64)], long: f64, most: f64) -> Vec<Choice> {
+pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], long: f64, most: f64) -> Vec<Choice> {
     let all = lines(words);
     let left = |a: f64, b: f64| b - a - gone.iter().map(|g| (g.1.min(b) - g.0.max(a)).max(0.0)).sum::<f64>();
     let least = (most * 0.35).min(18.0);
@@ -86,6 +86,10 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], long: f64, most: f64) -> Vec
         let from = if first.i == 0 { (words[0].1 - 0.25).max(0.0) } else { (words[first.i].1 - 0.25).max((words[first.i - 1].2 + words[first.i].1) / 2.0) };
         for last in &all[a..] {
             let to = words.get(last.j + 1).map_or((words[last.j].2 + 0.6).min(long), |n| (words[last.j].2 + 0.45).min((words[last.j].2 + n.1) / 2.0));
+            let (begins, stops) = (words[first.i].1, words[last.j].2);
+            let from = turns.iter().filter(|t| **t > from - 0.15 && **t < begins + 0.4).map(|t| (t + 0.12).min(((begins + words[first.i].2) / 2.0 - 0.02).max(t + 0.04))).fold(from, f64::max);
+            let to = turns.iter().filter(|t| **t > stops - 0.1 && **t < to + 0.15).map(|t| t - 0.12).fold(to, f64::min);
+            let cards = turns.iter().filter(|t| **t > from && **t < to).count() as f64;
             let len = left(from, to);
             if len > most {
                 break;
@@ -101,7 +105,7 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], long: f64, most: f64) -> Vec
             let next = all.iter().find(|l| l.i == last.j + 1).map_or(0.0, |l| if LEAN.contains(&low(&words[l.i]).as_str()) { -1.2 } else { 0.4 });
             let inner = all.iter().filter(|l| l.i >= first.i && l.j <= last.j).map(|l| pull(&words[l.i..=l.j])).sum::<f64>() / (len / 10.0).max(1.0);
             let still = said.windows(2).map(|w| left(w[0].2, w[1].1.max(w[0].2)).max(0.0)).fold(0.0, f64::max);
-            let score = open + inner * 0.8 + quick.min(3.2) + stop * 1.5 + rest + next - asks * 3.0 - (still - 1.5).max(0.0) - ((len - most * 0.6).abs() / most) * 1.5;
+            let score = open + inner * 0.8 + quick.min(3.2) + stop * 1.5 + rest + next - asks * 3.0 - cards.min(4.0) * 1.2 - (still - 1.5).max(0.0) - ((len - most * 0.6).abs() / most) * 1.5;
             out.push(Choice { from, to, first: first.i, last: last.j, score });
         }
     }
@@ -187,16 +191,8 @@ pub fn place(text: &str, face: Option<Face>, (fw, fh): (f64, f64), clip: (f64, f
     Place { top, letters: most.min(side * 0.075).floor(), free: false }
 }
 
-pub fn outside(kept: &Choice, rests: Vec<Rest>, long: f64) -> Vec<Rest> {
-    let mut out: Vec<Rest> = vec![];
-    if kept.from > 0.05 {
-        out.push(Rest { from: 0.0, to: kept.from, before: String::new(), after: String::new() });
-    }
-    out.extend(rests.into_iter().filter(|r| r.to > kept.from && r.from < kept.to).map(|r| Rest { from: r.from.max(kept.from), to: r.to.min(kept.to), ..r }));
-    if long - kept.to > 0.05 {
-        out.push(Rest { from: kept.to, to: long, before: String::new(), after: String::new() });
-    }
-    out
+pub fn inside(kept: &Choice, rests: Vec<Rest>) -> Vec<Rest> {
+    rests.into_iter().filter(|r| r.to > kept.from && r.from < kept.to).collect()
 }
 
 #[cfg(test)]
@@ -218,9 +214,17 @@ mod tests {
         let good = "Why do most people never finish a book? You only need 10 pages a day. That is 12 books in one year. Nobody tells you that when you start. I learned it from my first teacher in a small school. She gave me one page and one pencil and she waited. ";
         let words = said(&format!("{filler}And it was like this for him. {good}{filler}"));
         let long = words[words.len() - 1].2 + 1.0;
-        let c = &choices(&words, &[], long, 30.0)[0];
+        let c = &choices(&words, &[], &[], long, 30.0)[0];
         assert!(words[c.first].0 == "Why" && ends(&words[c.last].0), "{} … {}", words[c.first].0, words[c.last].0);
         assert!(c.to - c.from <= 30.0 && c.to - c.from >= 10.0);
+    }
+
+    #[test]
+    fn a_short_stays_inside_one_picture() {
+        let words = said("Why do most people never finish a book? You only need 10 pages a day. That is 12 books in one year. Nobody tells you that when you start.");
+        let last = words[words.len() - 1].2;
+        let c = &choices(&words, &[], &[0.05, last + 0.2], last + 3.0, 30.0)[0];
+        assert!(c.from > 0.05 && c.from < 0.18 && (c.to - last - 0.08).abs() < 0.01, "{} {}", c.from, c.to);
     }
 
     #[test]

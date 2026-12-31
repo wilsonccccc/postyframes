@@ -85,7 +85,7 @@ fn told(words: &[trim::Word], best: &[reel::Choice], slips: &[(f64, f64, String)
     if let Some((first, others)) = best.split_first() {
         said += &format!("Chosen: {:.1}s to {:.1}s, \"{}\". Judged by its words alone: it begins with a thought of its own, ends with a whole sentence and has little rest. Read it: postyframes hear on the clip\n", first.from, first.to, some(&words[first.first..=first.last]));
         for o in others {
-            said += &format!("  or {:.1}s to {:.1}s, \"{}\": write keep=\"{:.2}s-{:.2}s\" pauses=\"out\" instead of drop\n", o.from, o.to, some(&words[o.first..=o.last]), o.from, o.to);
+            said += &format!("  or {:.1}s to {:.1}s, \"{}\": keep=\"exactly {:.2}s-{:.2}s\" and no drop\n", o.from, o.to, some(&words[o.first..=o.last]), o.from, o.to);
         }
     }
     said += &format!("Taken out in the whole clip: {pauses} pause{}. In this part {} slip{}{}\n", if pauses == 1 { "" } else { "s" }, slips.len(), if slips.len() == 1 { "" } else { "s" }, if slips.is_empty() { String::new() } else { format!(": {}", slips.iter().take(12).map(|s| format!("{} at {:.2}s", s.2, s.0)).collect::<Vec<_>>().join(", ")) });
@@ -141,9 +141,9 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
         rests.out = joined(rests.out);
         let gone: Vec<(f64, f64)> = rests.out.iter().map(|r| (r.from, r.to)).collect();
         if long - gone.iter().map(|g| g.1 - g.0).sum::<f64>() > most {
-            best = reel::choices(&known.words, &gone, long, most);
+            best = reel::choices(&known.words, &gone, &turns, long, most);
             let first = best.first().ok_or(format!("no part of {shown} up to {most:.0} s begins and ends with a whole sentence. Give more seconds, like --short {:.0}, or choose by its words: postyframes hear {shown}, then keep=\"first words .. last words\"", (most * 1.6).min(180.0)))?;
-            rests.out = reel::outside(first, rests.out, long);
+            rests.out = reel::inside(first, rests.out);
             slips.retain(|s| s.1 > first.from && s.0 < first.to);
         }
     }
@@ -171,9 +171,10 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
     let fps = clip::rate(file).map_or(30, |r| r.round().clamp(24.0, 60.0) as u32);
     let attr = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
     let words = known.list.as_ref().map_or(String::new(), |l| format!(" words=\"{}\"", attr(l)));
-    let drop = if rests.out.is_empty() && known.words.is_empty() { String::new() } else { format!("\n    drop=\"{}\"", listed(&rests.out)) };
+    let keep = best.first().map_or(String::new(), |c| format!("\n    keep=\"exactly {:.2}s-{:.2}s\"", c.from, c.to));
+    let drop = if rests.out.is_empty() && (known.words.is_empty() || !best.is_empty()) { String::new() } else { format!("\n    drop=\"{}\"", listed(&rests.out)) };
     let captions = if known.words.is_empty() { "" } else if short.is_some() { "\n  <captions look=\"karaoke\"/>" } else { "\n  <captions/>" };
-    let cut = |t: f64| t - rests.out.iter().map(|r| (r.to.min(t) - r.from).max(0.0)).sum::<f64>();
+    let cut = |t: f64| t - kept.0 - rests.out.iter().map(|r| (r.to.min(t) - r.from.max(kept.0)).max(0.0)).sum::<f64>();
     let looks = face::faces(file, kept.0, kept.1).unwrap_or_default();
     let stage = atword::Stage { size: (fw as f64, fh as f64), clip: (w, h), across: across.unwrap_or(50.0) / 100.0, near: if close.is_empty() { 1.0 } else { near }, face: seen, faces: &looks };
     let pictures = atword::find(dir, &own_words, cut, long, &stage);
@@ -187,12 +188,12 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
         let reel::Place { top: high, letters, free } = spot_of(t);
         format!("\n  <div id=\"title\" until=\"3.4s\"{} style=\"position: absolute; left: 0px; top: {high:.0}px; width: {fw}px; display: flex; justify-content: center\">\n    <h1 style=\"margin: 0px; max-width: {:.0}px; padding: {:.0}px {:.0}px; border-radius: {:.0}px; background: #ffffff; color: #111111; font-size: {letters:.0}px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; text-align: center\">{}</h1>\n  </div>", if free { "" } else { " over=\"face\"" }, fw64 * 0.84, letters * 0.22, letters * 0.4, letters * 0.28, attr(t))
     });
-    let text = format!("<film width=\"{fw}\" height=\"{fh}\" fps=\"{fps}\">\n<scene id=\"talk\" duration=\"video\">\n  <video id=\"clip\" src=\"{}\"{words} volume=\"1\"{sound}{close}{drop}\n    style=\"position: absolute; left: 0px; top: 0px; width: {fw}px; height: {fh}px; object-fit: cover{spot}\"/>{shown_too}{captions}{head}\n</scene>\n</film>\n", attr(&name));
+    let text = format!("<film width=\"{fw}\" height=\"{fh}\" fps=\"{fps}\">\n<scene id=\"talk\" duration=\"video\">\n  <video id=\"clip\" src=\"{}\"{words} volume=\"1\"{sound}{close}{keep}{drop}\n    style=\"position: absolute; left: 0px; top: 0px; width: {fw}px; height: {fh}px; object-fit: cover{spot}\"/>{shown_too}{captions}{head}\n</scene>\n</film>\n", attr(&name));
     film::room_for(&out)?;
     std::fs::write(&out, text).map_err(|e| format!("can't write {}: {e}", out.display()))?;
     past::start(&out, file);
 
-    let gone: f64 = rests.out.iter().map(|r| r.to - r.from).sum();
+    let gone: f64 = rests.out.iter().map(|r| r.to.min(kept.1) - r.from.max(kept.0)).sum::<f64>() + long - (kept.1 - kept.0);
     let mut said = format!("Wrote {}: {fw}×{fh}, {:.1} s of the {long:.1} s of {shown}. The clip itself is unchanged.\n", out.display(), long - gone);
     if short.is_some() {
         said += &told(&known.words, &best, &slips, title.as_deref(), sound, quiet, pauses, long - gone);

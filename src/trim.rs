@@ -277,6 +277,7 @@ fn parts(words: &[Word], list: &str, key: &str, name: &str, every: bool, whole: 
         Ok(all)
     };
     for one in list.split('|').map(str::trim).filter(|p| !p.is_empty()) {
+        let (one, exact) = one.strip_prefix("exactly ").map_or((one, false), |o| (o.trim(), true));
         let (one, more) = match one.rsplit_once('+').and_then(|(a, t)| Some((a.trim(), time(t)?))) {
             Some((a, t)) if !every => (a, Some(t)),
             _ => (one, None),
@@ -287,7 +288,7 @@ fn parts(words: &[Word], list: &str, key: &str, name: &str, every: bool, whole: 
             }
             let inside: Vec<usize> = (0..words.len()).filter(|i| (a..b).contains(&((words[*i].1 + words[*i].2) / 2.0))).collect();
             match (inside.first(), inside.last()) {
-                (Some(i), Some(j)) if words[*i].1 - a < 0.3 && b - words[*j].2 < 0.3 => out.push((Part::Words(*i, *j), Some((a, b)))),
+                (Some(i), Some(j)) if !exact && words[*i].1 - a < 0.3 && b - words[*j].2 < 0.3 => out.push((Part::Words(*i, *j), Some((a, b)))),
                 _ => out.push((Part::Times(a, b.min(whole)), Some((a, b)))),
             }
         } else if let Some((a, b)) = one.split_once("..").or(one.split_once('…')) {
@@ -317,6 +318,8 @@ fn parts(words: &[Word], list: &str, key: &str, name: &str, every: bool, whole: 
 }
 
 fn range(one: &str) -> bool {
+    let one = one.trim();
+    let one = one.strip_prefix("exactly ").unwrap_or(one);
     one.split_once('-').or(one.split_once('–')).is_some_and(|(a, b)| time(a).is_some() && time(b).is_some())
 }
 
@@ -417,6 +420,7 @@ pub fn plan(words: &[Word], l: &Loud, ask: &Ask) -> Result<Plan, String> {
             _ => joined.push((p, by)),
         }
     }
+    let strict: Vec<(f64, f64)> = ask.keep.into_iter().flat_map(|k| k.split('|')).filter_map(|o| o.trim().strip_prefix("exactly ")?.trim().split_once('-')).filter_map(|(a, b)| Some((time(a)?, time(b)?))).collect();
     let mut notes = vec![];
     let mut spans: Vec<(Edge, Edge)> = vec![];
     let mut spared: Vec<String> = vec![];
@@ -430,7 +434,11 @@ pub fn plan(words: &[Word], l: &Loud, ask: &Ask) -> Result<Plan, String> {
             }
             Part::Times(a, b) => (fixed(l, *a), fixed(l, *b)),
             Part::Words(i, j) => {
-                let (a, b) = (edge(l, words, *i, true), edge(l, words, *j, false));
+                let (mut a, mut b) = (edge(l, words, *i, true), edge(l, words, *j, false));
+                if let Some((s, e)) = by.filter(|by| strict.contains(by)) {
+                    a = if a.best < s { fixed(l, s) } else { a };
+                    b = if b.best > e { fixed(l, e) } else { b };
+                }
                 for (e, k, start) in [(a, *i, true), (b, *j, false)] {
                     if e.quiet {
                         continue;
@@ -892,6 +900,20 @@ mod tests {
         let all = [at(&one, 0.5), at(&two, 4.5)].concat();
         let text = super::talk(&all, None);
         assert!(text.matches("Said again").count() == 1 && text.contains("drop=\"0.50s-2.80s\""), "{text}");
+    }
+
+    #[test]
+    fn exactly_means_not_a_moment_before_or_after() {
+        let (words, l) = talk(&[("one", 1.0, 1.4), ("two", 2.0, 2.4), ("three", 3.0, 3.4), ("four", 4.0, 4.4)]);
+        let run = |keep: &str, drop: Option<&str>| {
+            let p = plan(&words, &l, &ask(Some(keep), drop, None)).unwrap();
+            let last = p.pieces.last().unwrap();
+            (p.pieces[0].from, last.from + last.long)
+        };
+        for drop in [None, Some("two")] {
+            let (a, b) = run("exactly 0.95s-3.45s", drop);
+            assert!((a - 0.95).abs() < 0.04 && (b - 3.45).abs() < 0.04, "{a} {b}");
+        }
     }
 
     #[test]
