@@ -67,6 +67,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/world.rs` | 3D: shapes, light, camera, shading |
 | `src/world/pour.rs`, `src/world/press.rs` | a cup that fills, a soft thing that is pressed |
 | `src/chip.rs` | chooses how 3D is drawn; `src/metal.rs` with `chip.metal` for Apple chips, `src/shared.rs` with `shared.wgsl` for all others. A change to the shading in `src/world.rs` goes into both shader files; the test `the_graphics_chip_and_the_processor_draw_the_same_picture` compares them |
+| `src/chipdata.rs`, `src/ahead.rs` | what a 3D picture is for a graphics chip, in bytes; the same work handed to the browser: Rust fills the bytes, `src/player.js` runs `shared.wgsl` |
 | `src/model.rs` | glTF models |
 | `src/things.rs`, `assets/solids.txt` | the library of ready 3D objects |
 | `assets/things.txt`, `src/parts.rs` | flat objects; charts, phones and endings in one line |

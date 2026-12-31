@@ -2158,6 +2158,84 @@ process.exit(0);
 }
 
 #[test]
+fn a_page_lets_the_graphics_chip_draw_the_3d_and_falls_back_when_it_fails() {
+    let engine = std::path::Path::new(env!("CARGO_BIN_EXE_postyframes")).parent().unwrap().join("../wasm32-unknown-unknown/release/postyframes_web.wasm");
+    if !engine.is_file() || !Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let d = temp("live-chip");
+    std::fs::write(d.join("f.html"), r##"<film width="160" height="96" fps="10"><style>film { background: #ffffff } .tag { position: absolute; left: 0px; top: 0px; width: 40px; height: 20px; background: #0000ff }</style><script>const top = 3 - 3;</script><scene duration="1s" style="padding: 0px"><world camera="0 1.5 4" look="0 0.5 0" style="position: absolute; inset: 0px"><mesh shape="plane" size="6 1 6" color="#dddddd"/><mesh shape="box" pos="0 0.5 0" turn="0 {t*90} 0" color="#e4572e"/><mesh shape="sphere" pos="1 0.5 1" color="#ffffff" opacity="0.5"/></world><script>emit(`<div class="tag" style="top: ${top}px"></div>`)</script></scene></film>"##).unwrap();
+    let to = d.join("web");
+    let (code, text) = run(&["embed", d.join("f.html").to_str().unwrap(), "--live", "-o", to.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    std::fs::write(to.join("try.mjs"), r##"
+import fs from "node:fs";
+import vm from "node:vm";
+const told = { rounds: 0, scenes: [], draws: 0, strange: [] }, how = { breaks: false, layers: 0 };
+const flags = () => new Proxy({}, { get: (_, k) => ({ STORAGE: 1, UNIFORM: 2, COPY_DST: 4, COPY_SRC: 8, MAP_READ: 16, INDIRECT: 32 })[k] || 64 });
+for (const n of ["GPUShaderStage", "GPUTextureUsage", "GPUBufferUsage", "GPUMapMode"]) globalThis[n] = flags();
+const pass = () => ({ setPipeline() {}, setBindGroup() {}, setViewport() {}, dispatchWorkgroups(x, y) { if (!(x > 0 && y > 0)) told.strange.push([x, y]); }, dispatchWorkgroupsIndirect() {}, draw(n) { told.draws += n / 3; }, end() {} });
+const limits = { maxBufferSize: 1 << 28, maxStorageBufferBindingSize: 1 << 27, maxTextureDimension2D: 8192 };
+const device = () => ({
+  lost: new Promise(() => {}), limits, scopes: [],
+  pushErrorScope(k) { this.scopes.push(k); },
+  async popErrorScope() { return this.scopes.pop() === "validation" && how.breaks ? new Error("the driver fell over") : null; },
+  createShaderModule: ({ code }) => { if (!code.includes("fn shine_out")) told.strange.push("no shader"); return {}; },
+  createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createBindGroup: ({ entries }) => { if (entries.some((e) => !e.resource)) told.strange.push("an empty place"); return {}; },
+  createRenderPipelineAsync: async () => ({}), createComputePipelineAsync: async () => ({}),
+  createTexture: ({ size }) => ({ width: size[0], height: size[1], createView: () => ({}), destroy() {} }),
+  createBuffer: ({ size, usage }) => ({ size, usage, destroy() {}, async mapAsync(_, at, n) { this.n = n; }, unmap() {},
+    getMappedRange(at, n) {
+      const b = new ArrayBuffer(n), v = new Uint8Array(b);
+      for (let i = 0; i < 160 * 96 * 4; i += 4) v.set([0, 200, 0, 255], i);
+      new DataView(b).setUint32(n - 4, how.layers, true);
+      how.layers = 0;
+      return b;
+    } }),
+  createCommandEncoder: () => ({ beginComputePass: pass, beginRenderPass: pass, copyBufferToBuffer() {}, copyTextureToTexture() {}, clearBuffer() {}, finish: () => ({}) }),
+  queue: { writeBuffer(b, at, from, start, n) { if (at + (n ?? from.byteLength) > b.size) told.strange.push([at, n, b.size]); }, submit() { told.rounds++; } },
+});
+Object.defineProperty(globalThis, "navigator", { value: { gpu: { requestAdapter: async () => ({ limits, requestDevice: async () => device() }) } }, configurable: true });
+const box = vm.createContext({}), fresh = vm.runInContext("globalThis", box);
+fresh.document = { createElement: () => ({ remove() {} }), head: { appendChild: (s) => {
+  if (/^\s*const top\b/.test(s.textContent)) return box.onerror("Uncaught SyntaxError: Identifier 'top' has already been declared");
+  try { vm.runInContext(s.textContent, box); } catch (e) { box.onerror("Uncaught " + e); }
+} } };
+box.eval = fresh.eval;
+globalThis.document = { createElement: () => ({ style: {}, contentWindow: box, remove() {} }), body: { appendChild() {} } };
+const { Engine } = await import("./postyframes.js");
+const about = JSON.parse(fs.readFileSync("film.json"));
+const open = async () => Engine.open({ engine: fs.readFileSync("postyframes.wasm"), film: fs.readFileSync("film.html", "utf8"), files: Object.fromEntries((about.files || []).map((n) => [n, fs.readFileSync(n)])), facts: about.facts ? fs.readFileSync("sound.json") : null });
+const at = (px, x, y) => [...px.slice((y * 160 + x) * 4, (y * 160 + x) * 4 + 4)], e = await open();
+const own = Buffer.from(e.frame(0.3));
+await e.chip();
+await e.ready(0.5);
+const green = e.frame(0.5);
+told.world = at(green, 100, 60); told.tag = at(green, 10, 10); told.first = told.rounds;
+how.layers = 700000;
+await e.ready(0.6);
+told.again = told.rounds - told.first; told.after = at(e.frame(0.6), 100, 60);
+await e.ready(0.6);
+told.kept = told.rounds - told.first - told.again;
+how.breaks = true;
+await e.ready(0.7);
+told.why = e.why; told.on = !!e.gpu;
+const p = await open();
+told.same = Buffer.from(e.frame(0.7)).equals(Buffer.from(p.frame(0.7))) && own.equals(Buffer.from(p.frame(0.3)));
+console.log(JSON.stringify(told));
+process.exit(0);
+"##).unwrap();
+    let ran = Command::new("node").arg("try.mjs").current_dir(&to).output().unwrap();
+    let said = String::from_utf8_lossy(&ran.stdout).to_string();
+    let v: serde_json::Value = serde_json::from_str(said.lines().last().unwrap_or("")).unwrap_or_else(|_| panic!("{said}{}", String::from_utf8_lossy(&ran.stderr)));
+    let near = |k: &str, want: [i64; 3]| (0..3).all(|c| (v[k][c].as_i64().unwrap() - want[c]).abs() < 4);
+    assert!(near("world", [0, 200, 0]) && near("tag", [0, 0, 255]) && near("after", [0, 200, 0]), "{v}");
+    assert!(v["first"] == 1 && v["again"] == 2 && v["kept"] == 0 && v["draws"].as_f64().unwrap() > 24.0 && v["strange"] == serde_json::json!([]), "{v}");
+    assert!(v["on"] == false && v["why"].as_str().unwrap().contains("fell over") && v["same"] == true, "{v}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_movement_is_one_word() {
     let d = temp("moves");
     let (f, o) = (d.join("f.html"), d.join("o.png"));

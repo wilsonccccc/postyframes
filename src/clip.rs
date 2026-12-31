@@ -742,6 +742,65 @@ pub fn forget() {
     }
 }
 
+fn living(tag: u64) -> Option<(Arc<Draw>, u16, u16)> {
+    LIVE.lock().ok()?.iter().filter(|x| x.0 == tag).find_map(|x| Some((x.1.upgrade()?, x.2, x.3)))
+}
+
+fn shown(rgba: Vec<u8>, w: u16, h: u16) -> Arc<Pixmap> {
+    let rgba = grown(rgba, (w as usize, h as usize), small(w as usize, h as usize));
+    let mut map = Pixmap::new(w, h);
+    let pre = |v: u8, a: u8| ((v as u16 * a as u16 + 127) / 255) as u8;
+    map.data_mut().iter_mut().zip(rgba.chunks_exact(4)).for_each(|(a, b)| *a = PremulRgba8 { r: pre(b[0], b[3]), g: pre(b[1], b[3]), b: pre(b[2], b[3]), a: b[3] });
+    map.recompute_may_have_transparency();
+    Arc::new(map)
+}
+
+fn remember(key: (u64, usize), made: &Arc<Pixmap>) {
+    if let Ok(mut r) = RECENT.lock() {
+        r.push_back((key, made.clone()));
+        if r.iter().filter(|x| x.0.0 == key.0).count() > EACH.load(Ordering::Relaxed)
+            && let Some(old) = r.iter().position(|x| x.0.0 == key.0)
+        {
+            r.remove(old);
+        }
+        while r.len() > RECALL.load(Ordering::Relaxed) {
+            r.pop_front();
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local!(static ASKED: std::cell::Cell<Option<((u64, usize), u16, u16)>> = const { std::cell::Cell::new(None) });
+
+#[cfg(target_arch = "wasm32")]
+pub fn answered(view: Vec<u8>) {
+    let asked = ASKED.take();
+    if let (Some(made), Some((key, w, h))) = (crate::world::chip::shared::answered(view), asked) {
+        remember(key, &shown(made, w, h));
+        crate::world::chip::shared::anew();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn ahead(tag: u64, i: usize) -> Option<String> {
+    use crate::world::chip::shared;
+    let key = (tag ^ (rough() as u64) << 48, i);
+    if RECENT.lock().is_ok_and(|r| r.iter().any(|x| x.0 == key)) {
+        return None;
+    }
+    let (draw, w, h) = living(tag)?;
+    shared::round(true);
+    let made = draw(i);
+    let ask = shared::round(false);
+    if ask.is_none() {
+        remember(key, &shown(made, w, h));
+        shared::anew();
+    } else {
+        ASKED.set(Some((key, w, h)));
+    }
+    ask
+}
+
 pub fn frame(dir: &Path, tag: u64, i: usize) -> Arc<Pixmap> {
     let key = (tag ^ (rough() as u64) << 48, i);
     if let Ok(mut r) = RECENT.lock()
@@ -762,29 +821,12 @@ pub fn frame(dir: &Path, tag: u64, i: usize) -> Arc<Pixmap> {
             map.recompute_may_have_transparency();
             Arc::new(map)
         }
-        None => match LIVE.lock().ok().and_then(|l| l.iter().filter(|x| x.0 == tag).find_map(|x| Some((x.1.upgrade()?, x.2, x.3)))) {
-            Some((draw, w, h)) => {
-                let rgba = grown(draw(i), (w as usize, h as usize), small(w as usize, h as usize));
-                let mut map = Pixmap::new(w, h);
-                let pre = |v: u8, a: u8| ((v as u16 * a as u16 + 127) / 255) as u8;
-                map.data_mut().iter_mut().zip(rgba.chunks_exact(4)).for_each(|(a, b)| *a = PremulRgba8 { r: pre(b[0], b[3]), g: pre(b[1], b[3]), b: pre(b[2], b[3]), a: b[3] });
-                map.recompute_may_have_transparency();
-                Arc::new(map)
-            }
+        None => match living(tag) {
+            Some((draw, w, h)) => shown(draw(i), w, h),
             None => Arc::new(Pixmap::new(1, 1)),
         },
     };
-    if let Ok(mut r) = RECENT.lock() {
-        r.push_back((key, made.clone()));
-        if r.iter().filter(|x| x.0.0 == key.0).count() > EACH.load(Ordering::Relaxed)
-            && let Some(old) = r.iter().position(|x| x.0.0 == key.0)
-        {
-            r.remove(old);
-        }
-        while r.len() > RECALL.load(Ordering::Relaxed) {
-            r.pop_front();
-        }
-    }
+    remember(key, &made);
     made
 }
 

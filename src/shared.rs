@@ -1,9 +1,8 @@
 use super::chipdata::*;
-use super::super::{Ink, Tex};
 use super::*;
 use std::{
     sync::{
-        Condvar, Mutex, OnceLock, Weak,
+        Condvar, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, AtomicUsize},
     },
     time::{Duration, Instant},
@@ -18,8 +17,12 @@ const START: u64 = 60;
 const SAY: Duration = Duration::from_secs(5);
 const ROOM: usize = 1 << 19;
 const FULL: usize = 3 << 20;
-const PARTS: usize = 4;
 pub const SLOTS: usize = 2;
+
+pub fn open() -> bool {
+    true
+}
+
 static SHARE: AtomicUsize = AtomicUsize::new(SLOTS);
 
 pub fn size(px: usize, aa: usize) -> (usize, usize) {
@@ -31,41 +34,6 @@ pub fn share(slots: usize) {
 }
 const LONG: f32 = 0.5;
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct SAir([[f32; 4]; 7]);
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct SScene {
-    places: [[f32; 4]; 15],
-    n: [u32; 4],
-    airs: [SAir; 3],
-    floor: [f32; 4],
-    sizes: [u32; 11],
-    blend: f32,
-    at: [u32; 16],
-    sizes_of_glass: [f32; 4],
-    fill: [f32; 4],
-    more: [u32; 8],
-    panes: [[f32; 4]; 6],
-}
-
-impl SAir {
-    fn new(a: &Air) -> SAir {
-        let has = f32::from_bits(a.back.is_some() as u32 | (a.zenith.is_some() as u32) << 1);
-        SAir([(a.sun, has), (a.sky, 0.0), (a.sunlight, 0.0), (a.ground, 0.0), (a.back.unwrap_or([0.0; 3]), 0.0), (a.zenith.unwrap_or([0.0; 3]), 0.0), (a.horizon, 0.0)].map(four))
-    }
-}
-
-fn four((v, k): (V3, f32)) -> [f32; 4] {
-    [v[0], v[1], v[2], k]
-}
-
-fn raw<T: Copy>(x: &[T]) -> &[u8] {
-    unsafe { std::slice::from_raw_parts(x.as_ptr().cast(), std::mem::size_of_val(x)) }
-}
-
 fn wait<F: Future>(f: F) -> F::Output {
     let mut f = std::pin::pin!(f);
     let mut c = std::task::Context::from_waker(std::task::Waker::noop());
@@ -76,14 +44,6 @@ fn wait<F: Future>(f: F) -> F::Output {
         std::thread::sleep(Duration::from_micros(50));
     }
 }
-
-const TRIS: usize = 0;
-const THINGS: usize = 1;
-const LAMPS: usize = 2;
-const SINGLES: usize = 3;
-const QUADS: usize = 4;
-const MADE: usize = 5;
-const BACK: usize = 6;
 
 #[derive(Clone)]
 struct Set {
@@ -117,11 +77,7 @@ struct Slot {
     buffers: [Option<wgpu::Buffer>; 7],
     up: Option<wgpu::Buffer>,
     open: Arc<AtomicU8>,
-    shadow: Option<Arc<ShadowMap>>,
-    nook: Option<Arc<Nook>>,
-    near_at: usize,
-    mid_at: usize,
-    worn: Vec<(usize, Weak<Tex>)>,
+    held: Held,
 }
 
 struct Chip {
@@ -536,7 +492,7 @@ impl Chip {
 
     fn slot(&self) -> Slot {
         let scene = self.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: std::mem::size_of::<SScene>() as u64, usage: Use::UNIFORM | Use::COPY_DST, mapped_at_creation: false });
-        Slot { scene, buffers: Default::default(), up: None, open: Arc::default(), shadow: None, nook: None, near_at: 0, mid_at: 0, worn: vec![] }
+        Slot { scene, buffers: Default::default(), up: None, open: Arc::default(), held: Held::default() }
     }
 
     fn sheet(&self, format: Format, (w, h): (usize, usize)) -> wgpu::TextureView {
@@ -592,11 +548,11 @@ impl Slot {
         Some(true)
     }
 
-    fn load(&mut self, chip: &Chip, scenes: &[SScene], many: usize, tris: impl FnOnce(&mut dyn FnMut(usize, GTri)), loads: &[(usize, usize, &[u8])], cmd: &mut wgpu::CommandEncoder) -> Option<()> {
+    fn load(&mut self, chip: &Chip, scenes: &[SScene], many: usize, tris: impl FnOnce(&mut dyn FnMut(usize, GTri)), loads: &[Load], cmd: &mut wgpu::CommandEncoder) -> Option<()> {
         let one = std::mem::size_of::<GTri>();
         let head = std::mem::size_of_val(scenes);
         let first = head.next_multiple_of(16);
-        let need = first + (many * one).next_multiple_of(16) + loads.iter().map(|l| l.2.len().next_multiple_of(16)).sum::<usize>();
+        let need = first + (many * one).next_multiple_of(16) + loads.iter().map(|l| l.2.bytes().len().next_multiple_of(16)).sum::<usize>();
         let ready = self.open.load(Ordering::SeqCst) == 1 && self.up.as_ref().is_some_and(|b| (need as u64..need as u64 * 2 + (1 << 20)).contains(&b.size()));
         if !ready {
             self.up = None;
@@ -617,7 +573,8 @@ impl Slot {
                 tris(&mut |at, g| room.slice(at * one..(at + 1) * one).copy_from_slice(raw(&[g])));
             }
             let mut from = first + (many * one).next_multiple_of(16);
-            for (k, at, bytes) in loads {
+            for (k, at, x) in loads {
+                let bytes = x.bytes();
                 view.slice(from..from + bytes.len()).copy_from_slice(bytes);
                 parts.push((*k, *at, from, bytes.len()));
                 from += bytes.len().next_multiple_of(16);
@@ -641,113 +598,8 @@ impl Drop for Lent<'_> {
     }
 }
 
-fn words(m: &Mat, [tex, holes, ink]: [u32; 3], live: bool) -> [u32; 16] {
-    let x = m.texture.as_ref();
-    let flags = bits(&[m.blend, m.glow, m.cut.is_some(), x.is_some(), x.is_some_and(|x| x.a.is_some()), x.is_some_and(|x| matches!(x.px, Ink::Small(..))), live, m.screen.is_some()]);
-    [m.color[0].to_bits(), m.color[1].to_bits(), m.color[2].to_bits(), m.screen.unwrap_or(m.metal).to_bits(), m.rough.to_bits(), m.alpha.to_bits(), m.cut.unwrap_or(0.0).to_bits(), flags, tex, holes, x.map_or(1, |x| x.w), x.map_or(1, |x| x.h), ink, 0, 0, 0]
-}
-
-fn bytes(all: &mut Vec<u32>, x: &[u8]) -> u32 {
-    let at = all.len() as u32 * 4;
-    all.extend(x.chunks(4).map(|c| c.iter().enumerate().map(|(i, v)| (*v as u32) << (i * 8)).sum::<u32>()));
-    at
-}
-
-fn quads_of(x: &Tex) -> usize {
-    match &x.px {
-        Ink::Full(px) => px.len(),
-        Ink::Small(px, tone) => px.len().div_ceil(4) + tone.as_flattened().len() / 4,
-    }
-}
-
-fn worn(job: &Job, at: usize) -> (Vec<[f32; 4]>, Vec<(usize, Arc<Tex>)>, usize) {
-    let mut head = vec![];
-    let mut next = at + job.worn.iter().flatten().count() * 4;
-    let mut all = vec![];
-    for m in job.worn.iter().flatten() {
-        let (mut tex, mut ink) = (0, 0);
-        if let Some(x) = &m.texture {
-            tex = next;
-            next += quads_of(x);
-            if let Ink::Small(_, tone) = &x.px {
-                ink = next - tone.as_flattened().len() / 4;
-            }
-            all.push((tex, x.clone()));
-        }
-        head.extend_from_slice(words(m, [tex as u32, 0, ink as u32], true).map(f32::from_bits).as_chunks::<4>().0);
-    }
-    (head, all, next)
-}
-
-fn woven(x: &Tex) -> Vec<[f32; 4]> {
-    let mut all = Vec::with_capacity(quads_of(x));
-    let alpha = |i: usize| x.a.as_ref().and_then(|a| a.get(i)).copied().unwrap_or(255);
-    match &x.px {
-        Ink::Full(px) => all.extend(px.iter().enumerate().map(|(i, p)| [p[0], p[1], p[2], alpha(i) as f32 / 255.0])),
-        Ink::Small(px, tone) => {
-            all.extend(px.chunks(4).enumerate().map(|(i, c)| std::array::from_fn(|k| c.get(k).map_or(0.0, |p| f32::from_bits(u32::from_le_bytes([p[0], p[1], p[2], alpha(i * 4 + k)]))))));
-            all.extend_from_slice(tone.as_flattened().as_chunks::<4>().0);
-        }
-    }
-    all
-}
-
 fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
-    let mut all = vec![];
-    bytes(&mut all, super::super::shades());
-    let mats_at = all.len();
-    let many: usize = world.things.iter().map(|t| t.mesh.mats.len()).sum();
-    let mut more: Vec<Arc<Tex>> = vec![];
-    if world.felt() {
-        world.things.iter().flat_map(|t| &t.mesh.mats).flat_map(|m| [&m.feel, &m.bump]).flatten().for_each(|x| { super::chipdata::kept(&mut more, x); });
-    }
-    all.resize(mats_at + (many + more.len()) * 16, 0);
-    let (mut first, mut k) = (vec![], 0);
-    let mut known: Vec<(*const super::super::Tex, [u32; 3])> = vec![];
-    let mut inks: Vec<(*const Vec<[u8; 3]>, u32)> = vec![];
-    let mut lay = |all: &mut Vec<u32>, x: &Arc<Tex>| -> [u32; 3] {
-        let p = Arc::as_ptr(x);
-        if let Some(k) = known.iter().find(|k| k.0 == p) {
-            return k.1;
-        }
-        let tex = all.len() as u32;
-        let ink = match &x.px {
-            Ink::Full(px) => {
-                all.extend(px.as_flattened().iter().map(|v| v.to_bits()));
-                0
-            }
-            Ink::Small(px, tone) => {
-                all.extend(tone.as_flattened().iter().map(|v| v.to_bits()));
-                let q = Arc::as_ptr(px);
-                inks.iter().find(|k| k.0 == q).map(|k| k.1).unwrap_or_else(|| {
-                    let at = bytes(all, px.as_flattened());
-                    inks.push((q, at));
-                    at
-                })
-            }
-        };
-        let holes = x.a.as_ref().map_or(0, |a| bytes(all, a));
-        known.push((p, [tex, holes, ink]));
-        [tex, holes, ink]
-    };
-    for th in &world.things {
-        first.push(k as u32);
-        for m in &th.mesh.mats {
-            let at = m.texture.as_ref().map_or([0; 3], |x| lay(&mut all, x));
-            let mut one = words(m, at, false);
-            for (i, x) in [&m.feel, &m.bump].into_iter().enumerate() {
-                one[13 + i] = x.as_ref().filter(|_| world.felt()).map_or(0, |x| super::chipdata::kept(&mut more, x) + many as u32);
-            }
-            all[mats_at + k * 16..][..16].copy_from_slice(&one);
-            k += 1;
-        }
-    }
-    for x in more.clone() {
-        let at = lay(&mut all, &x);
-        let one = words(&Mat { texture: Some(x), ..Mat::plain([0.0; 3]) }, at, false);
-        all[mats_at + k * 16..][..16].copy_from_slice(&one);
-        k += 1;
-    }
+    let Baked { all, first, mats_at } = baked(world);
     let size = (all.len() as u64 * 4).max(256);
     if size > chip.limits.max_storage_buffer_binding_size as u64 || size > chip.limits.max_buffer_size || size > u32::MAX as u64 {
         return None;
@@ -755,7 +607,7 @@ fn fixed(chip: &Chip, world: &World) -> Option<Fixed> {
     let guard = chip.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let b = chip.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: Use::STORAGE | Use::COPY_DST, mapped_at_creation: false });
     chip.queue.write_buffer(&b, 0, raw(&all));
-    wait(guard.pop()).is_none().then_some(Fixed { all: b, first, mats_at: mats_at as u32 })
+    wait(guard.pop()).is_none().then_some(Fixed { all: b, first, mats_at })
 }
 
 enum Fault {
@@ -817,16 +669,13 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
 fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, most: usize) -> Option<Result<Drawn, Fault>> {
     let start = Instant::now();
     let ss = job.ss;
-    let (w, h, bw, bh) = (job.w, job.h, job.w * ss, job.h * ss);
+    let (w, h, bw) = (job.w, job.h, job.w * ss);
     let edge = chip.limits.max_texture_dimension_2d as usize;
     if bw > edge || 8 * ss > edge {
         gave_up("the film is wider than the chip can draw".into());
         return None;
     }
-    let tall = (most / (bw * ss)).min(edge / ss) / 8 * 8;
-    let span = tall.clamp(8, h.next_multiple_of(8)).min(h);
-    let tall = span.div_ceil(PARTS).next_multiple_of(8).min(span);
-    let strip_of: Vec<(usize, usize)> = (0..h).step_by(span).flat_map(|top| (top..(top + span).min(h)).step_by(tall).map(move |from| (top, from))).collect();
+    let Strips { span, tall, each: strip_of } = strips(job, edge, most);
     let size = (bw, tall * ss);
     let p = parts(world, job);
     let glass = job.glass.as_ref().filter(|_| p.panes > 0);
@@ -868,127 +717,13 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         kept.insert(0, c);
         made
     };
-    let mut loads: Vec<(usize, usize, &[u8])> = vec![];
-    slot.hold(chip, TRIS, std::mem::size_of::<GTri>() * job.subs.len())?;
-    let things = things_of(world, job);
-    slot.hold(chip, THINGS, std::mem::size_of_val(&things[..]))?;
-    loads.push((THINGS, 0, raw(&things)));
-    let (lamps, cones) = lamps_of(job);
-    slot.hold(chip, LAMPS, std::mem::size_of_val(&lamps[..]))?;
-    loads.push((LAMPS, 0, raw(&lamps)));
-    let (floor, shadow, nook) = (job.floor, job.shadow, job.nook);
-    let new_nook = nook.is_some_and(|n| slot.nook.as_ref().is_none_or(|o| !Arc::ptr_eq(o, n)));
-    let new_shadow = shadow.is_some_and(|n| slot.shadow.as_ref().is_none_or(|o| !Arc::ptr_eq(o, n)));
-    let depth: Vec<f32>;
-    let least_at = shadow.map_or(0, |s| s.size * s.size);
-    let near_at = least_at + shadow.map_or(0, |s| s.least.len());
-    let cones_at = near_at + nook.map_or(0, |n| n.near.len());
-    let rough_at = shadow.map_or(0, |s| s.fine.len());
-    let mid_at = rough_at + shadow.map_or(0, |s| s.rough.len());
-    let far_at = mid_at + nook.map_or(0, |n| n.mid.len());
-    let grown = slot.hold(chip, SINGLES, (cones_at + cones.len()) * 4)?;
-    if grown || new_shadow {
-        if let Some(s) = shadow {
-            let mut all = vec![0.0f32; s.size * s.size];
-            s.whole(&mut all);
-            depth = all;
-            loads.push((SINGLES, 0, raw(&depth)));
-            loads.push((SINGLES, least_at * 4, raw(&s.least)));
-        }
-    }
-    if grown || new_nook || slot.near_at != near_at {
-        if let Some(n) = nook {
-            loads.push((SINGLES, near_at * 4, raw(&n.near)));
-        }
-    }
-    loads.push((SINGLES, cones_at * 4, raw(&cones)));
-    let kinds_at = far_at + nook.map_or(0, |n| n.far.len());
-    let sides_at = kinds_at + glass.map_or(0, |g| g.kinds.len());
-    let boxes_at = sides_at + glass.map_or(0, |g| g.sides.len());
-    let pond_at = boxes_at + glass.map_or(0, |g| g.boxes.len());
-    let live_at = pond_at + job.pond.map_or(0, |p| p.px.len().div_ceil(16));
-    let (skin, faces, end) = worn(job, live_at);
-    let grown = slot.hold(chip, QUADS, end.max(1) * 16)?;
-    let lies: Vec<(usize, Weak<Tex>)> = faces.iter().map(|(at, x)| (*at, Arc::downgrade(x))).collect();
-    let same = !grown && lies.len() == slot.worn.len() && lies.iter().zip(&slot.worn).all(|(a, b)| a.0 == b.0 && a.1.ptr_eq(&b.1));
-    let faces: Vec<(usize, Vec<[f32; 4]>)> = if same { vec![] } else { faces.iter().map(|(at, x)| (*at, woven(x))).collect() };
-    crate::world::screen::SENT.fetch_add(faces.len(), Ordering::Relaxed);
-    slot.worn = lies;
-    if let Some(p) = job.pond {
-        loads.push((QUADS, pond_at * 16, &p.px));
-    }
-    loads.push((QUADS, live_at * 16, raw(&skin)));
-    faces.iter().for_each(|(at, x)| loads.push((QUADS, at * 16, raw(x))));
-    if let Some(g) = glass {
-        loads.push((QUADS, kinds_at * 16, raw(&g.kinds)));
-        loads.push((QUADS, sides_at * 16, raw(&g.sides)));
-        loads.push((QUADS, boxes_at * 16, raw(&g.boxes)));
-    }
-    if grown || new_shadow {
-        if let Some(s) = shadow {
-            loads.push((QUADS, 0, raw(&s.fine)));
-            loads.push((QUADS, rough_at * 16, raw(&s.rough)));
-        }
-    }
-    if grown || new_nook || slot.mid_at != mid_at {
-        if let Some(n) = nook {
-            loads.push((QUADS, mid_at * 16, raw(&n.mid)));
-            loads.push((QUADS, far_at * 16, raw(&n.far)));
-        }
-    }
-    (slot.shadow, slot.nook, slot.near_at, slot.mid_at) = (shadow.cloned(), nook.cloned(), near_at, mid_at);
-    let (hw, hh) = (w.div_ceil(8), h.div_ceil(8));
-    let kept_at = w * h;
-    let halo_at = kept_at + if job.glowing { hw * h * 2 } else { 0 };
-    let deep_at = halo_at + if job.glowing { hw * hh * 3 } else { 0 };
-    let words = deep_at + if job.deep { w * h } else { 0 };
-    slot.hold(chip, MADE, words * 4)?;
-    slot.hold(chip, BACK, (words + strips) * 4)?;
-    let mut ends = [SAir::new(job.air); 3];
-    if let Some(s) = job.sides {
-        (ends[1], ends[2]) = (SAir::new(&s.0), SAir::new(&s.1));
-    }
-    let v = job.view;
-    let flags = [floor.is_some(), nook.is_some(), shadow.is_some(), job.air.haze.is_some(), job.air.spot.is_some(), job.sides.is_some(), job.glowing, job.beams, job.lenses, world.shadows, nook.is_some_and(|n| n.floor.is_some()), p.clears > 0, job.soil.is_some(), job.deep, job.pane.is_some(), job.rig.filmed, job.rig.faithful];
-    let mut scene = SScene {
-        places: [
-            (v.eye, v.f),
-            (v.focus, v.aspect),
-            (v.fwd, job.t as f32),
-            (v.right, job.faint),
-            (v.up, world.cell),
-            (job.rig.key, job.rig.home),
-            (job.rig.side, job.bands),
-            (job.rig.lamp, floor.map_or(0.0, |f| f.y)),
-            (floor.map_or([0.0; 3], |f| f.color), nook.and_then(|n| n.floor).unwrap_or(0.0)),
-            (job.soil.unwrap_or([0.0; 3]), shadow.map_or(1.0, |s| s.reach)),
-            (nook.map_or([0.0; 3], |n| n.low), shadow.map_or(0.1, |s| s.soft)),
-            (shadow.map_or([0.0; 3], |s| s.right), job.bright),
-            (shadow.map_or([0.0; 3], |s| s.up), job.air.haze.unwrap_or(1.0)),
-            (shadow.map_or([0.0; 3], |s| s.dir), job.air.spot.unwrap_or(1.0)),
-            (shadow.map_or([0.0; 3], |s| s.centre), job.air.dim),
-        ]
-        .map(four),
-        n: nook.map_or([4; 3], |n| n.n).into_iter().map(|v| v as u32).chain([job.air.stars.to_bits()]).collect::<Vec<_>>().try_into().ok()?,
-        airs: ends,
-        floor: floor.map_or([1.0, 1.0, 0.0, 0.0], |f| [f.half[0], f.half[1], f.mid[0], f.mid[1]]),
-        sizes: [w, h, ss, bw, bh, 0, tall, bits(&flags) as usize, shadow.map_or(16, |s| s.size), lamps.len(), hw].map(|x| x as u32),
-        blend: job.sides.map_or(0.0, |s| s.2),
-        at: [least_at, near_at, cones_at, rough_at, mid_at, far_at, skins.mats_at as usize, kept_at, halo_at, nodes_at, 0, kinds_at, sides_at, boxes_at, glass.is_some_and(|g| g.busy) as usize, 0].map(|x| x as u32),
-        sizes_of_glass: glass.map_or([0.0; 4], |g| [g.tiny, g.small, 0.0, 0.0]),
-        fill: four((job.fill, 0.0)),
-        more: [pond_at, job.pond.map_or(1, |p| p.w), job.pond.map_or(1, |p| p.h), 0, 0, span, deep_at, live_at].map(|x| x as u32),
-        panes: job.pane.map_or([[0.0; 4]; 6], |p| p.packed()),
-    };
-    let clears = p.clears;
-    scene.at[10] = room as u32;
-    let scenes: Vec<SScene> = strip_of.iter().map(|&(top, from)| {
-        scene.sizes[5] = from as u32;
-        (scene.more[3], scene.more[4]) = (top as u32, tall.min((top + span).min(h) - from) as u32);
-        scene
-    }).collect();
+    let mut held = std::mem::take(&mut slot.held);
+    let laid = laid(world, job, p, skins.mats_at, room, &Strips { span, tall, each: strip_of.clone() }, &mut held, &mut |k, bytes| slot.hold(chip, k, bytes));
+    slot.held = held;
+    let Laid { loads, scenes, words, panes } = laid.as_ref()?;
+    let (words, clears, hw) = (*words, p.clears, w.div_ceil(8));
     let mut cmd = chip.device.create_command_encoder(&Default::default());
-    slot.load(chip, &scenes, job.subs.len(), |put| tris_into(world, job, &skins.first, p, put), &loads, &mut cmd)?;
+    slot.load(chip, scenes, job.subs.len(), |put| tris_into(world, job, &skins.first, p, put), loads, &mut cmd)?;
     let mut first_cmd = Some(cmd);
     chip.add(0, start);
     let begun = Instant::now();
@@ -1062,7 +797,7 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         if let Some(behind) = behind {
             let (pane, deep, bent) = (more[PANE].as_ref()?, more[PANE_DEEP].as_ref()?, more[BENT].as_ref()?);
             cmd.copy_texture_to_texture(set.depth.texture().as_image_copy(), deep.texture().as_image_copy(), set.depth.texture().size());
-            raster(&mut cmd, pane, deep, false, &[(&chip.solid, p.plain + p.holes, p.panes)], from - top);
+            raster(&mut cmd, pane, deep, false, &[(&chip.solid, p.plain + p.holes, *panes)], from - top);
             work(&mut cmd, &chip.bend, &seen(pane, &set.depth, &set.px, behind, &none[0]), &onto(bent, &none[2]), grid(rows));
             px = bent;
         } else {
@@ -1123,26 +858,14 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         let _ = chip.most.compare_exchange(most, most / 2, Ordering::Relaxed, Ordering::Relaxed);
     }
     let read = Instant::now();
-    let (deepest, drawn) = {
+    let (deepest, made) = {
         let view = back.get_mapped_range(..(words + strips) as u64 * 4).ok()?;
-        let word = |i: usize| view.get(i * 4..i * 4 + 4).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes) as usize;
-        let deepest = if clears > 0 { (words..words + strips).map(word).max().unwrap_or(0) } else { 0 };
-        let drawn = (deepest <= room).then(|| {
-            let out = view[..kept_at * 4].to_vec();
-            let deep = view[deep_at * 4..words * 4].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-            if !job.glowing {
-                return Drawn { out, kept: vec![], halo: vec![], deep };
-            }
-            let mut kept = Vec::with_capacity(w * h);
-            (0..h).for_each(|y| kept.extend_from_slice(&view[(kept_at + y * hw * 2) * 4..][..w]));
-            let halo = view[halo_at * 4..deep_at * 4].chunks_exact(12).map(|c| [0, 4, 8].map(|i| f32::from_le_bytes([c[i], c[i + 1], c[i + 2], c[i + 3]]))).collect();
-            Drawn { out, kept, halo, deep }
-        });
-        (deepest, drawn)
+        let deepest = if clears > 0 { (words..words + strips).map(|i| word(&view, i)).max().unwrap_or(0) } else { 0 };
+        (deepest, (deepest <= room).then(|| drawn(&view, (w, h), job.glowing, words)))
     };
     back.unmap();
     chip.add(2, read);
-    if let Some(d) = drawn {
+    if let Some(d) = made {
         return Some(Ok(d));
     }
     Some(Err(Fault::Layers(deepest)))

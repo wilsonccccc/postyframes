@@ -2154,6 +2154,11 @@ pub fn needs(film: &Film, t: f64) -> Vec<(u64, usize)> {
     all
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn ahead(film: &Film, t: f64) -> Option<String> {
+    clips(&shot(film, film.turned(t)).ops).into_iter().find_map(|(tag, i)| crate::clip::ahead(tag, i))
+}
+
 fn clips(ops: &[Op]) -> Vec<(u64, usize)> {
     ops.iter().filter_map(|o| if let Op::Draw(Shape2::Clip(_, tag, i, ..), ..) = o { Some((*tag, *i)) } else { None }).collect()
 }

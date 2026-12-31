@@ -100,7 +100,8 @@ pub fn levels(w: u32, h: u32, mut px: Vec<[u8; 3]>) -> Vec<[u8; 3]> {
     if px.len() == w as usize * h as usize && w.min(h) > 64 {
         let tone: [f32; 256] = std::array::from_fn(|v| lin(v as f32 / 255.0));
         let more = smaller(w, h, |i| px[i].map(|v| tone[v as usize]));
-        px.extend(more.into_iter().map(|c| c.map(srgb)));
+        let tone = Tones::new();
+        px.extend(more.into_iter().map(|c| c.map(|v| tone.of(v))));
     }
     px
 }
@@ -1222,6 +1223,53 @@ fn srgb(c: f32) -> u8 {
     let c = c.clamp(0.0, 1.0);
     let s = if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
     (s * 255.0 + 0.5) as u8
+}
+
+struct Tones {
+    near: [u8; 4097],
+    from: [f32; 256],
+}
+
+impl Tones {
+    fn new() -> &'static Tones {
+        static ALL: std::sync::OnceLock<Tones> = std::sync::OnceLock::new();
+        ALL.get_or_init(|| Tones {
+            near: std::array::from_fn(|i| srgb((i as f32 / 4096.0).powi(2))),
+            from: std::array::from_fn(|v| {
+                let (mut low, mut high) = (0u32, 1.0f32.to_bits());
+                while low < high {
+                    let mid = (low + high) / 2;
+                    if srgb(f32::from_bits(mid)) as usize >= v { high = mid } else { low = mid + 1 }
+                }
+                f32::from_bits(low)
+            }),
+        })
+    }
+
+    fn of(&self, c: f32) -> u8 {
+        let c = c.clamp(0.0, 1.0);
+        let mut v = self.near[(c.sqrt() * 4096.0) as usize] as usize;
+        while v < 255 && c >= self.from[v + 1] {
+            v += 1;
+        }
+        while v > 0 && c < self.from[v] {
+            v -= 1;
+        }
+        v as u8
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_quick_way_to_a_shade_gives_the_very_same_shade() {
+    let t = Tones::new();
+    for i in 0..=400_000 {
+        let c = i as f32 / 390_000.0 - 0.01;
+        assert_eq!(t.of(c), srgb(c), "{c}");
+    }
+    for c in t.from.iter().flat_map(|c| [c.next_down(), *c, c.next_up()]).chain([f32::NAN]) {
+        assert_eq!(t.of(c), srgb(c), "{c}");
+    }
 }
 
 #[derive(Clone)]
@@ -5974,7 +6022,7 @@ impl World {
             }
             if clear.is_empty() { deep.to_vec() } else { lens::rims(deep, &clear, w, l) }
         };
-        let job = chip::Job { pane, deep: lens.is_some() || far.is_some(), ss, pond: pond.as_ref(), fill, t, w, h, view: &view, lits: tris, extra: &extra, subs: &subs, fades, tints: &tints, loud: &loud, air: &air, sides: sides.as_ref(), rig: &rig, bright, faint, bands, floor: floor.as_ref(), soil, shadow: shadow.as_ref(), nook: nook.as_ref(), lamps: &lamps, glowing, beams, lenses: subs.iter().any(|s| s.clear && is_lens(s)), worn: skins, glass: (lean && subs.iter().any(|s| s.clear && glassy(s.who as usize))).then(bent) };
+        let job = chip::Job { last: under.is_none() && near_out.is_none() && (lens.is_none() || !subs.iter().any(|s| s.clear)), soft: lens.as_ref(), pane, deep: lens.is_some() || far.is_some(), ss, pond: pond.as_ref(), fill, t, w, h, view: &view, lits: tris, extra: &extra, subs: &subs, fades, tints: &tints, loud: &loud, air: &air, sides: sides.as_ref(), rig: &rig, bright, faint, bands, floor: floor.as_ref(), soil, shadow: shadow.as_ref(), nook: nook.as_ref(), lamps: &lamps, glowing, beams, lenses: subs.iter().any(|s| s.clear && is_lens(s)), worn: skins, glass: (lean && subs.iter().any(|s| s.clear && glassy(s.who as usize))).then(bent) };
         if lean {
             match chip::draw(self, &job) {
                 Some(mut d) => {

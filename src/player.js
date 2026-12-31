@@ -18,21 +18,30 @@ const host = (memory) => {
   let box = null, make = null, last = new Uint8Array(0), said = "";
   const text = (p, n) => new TextDecoder().decode(new Uint8Array(memory().buffer, p, n));
   const give = (v, bad) => { last = new TextEncoder().encode(String(v)); return bad ? -last.length - 1 : last.length; };
+  let inner = null;
+  const within = (code) => {
+    try {
+      inner = (inner || box.eval)(`(function () {${code}\n;return (c) => eval(c); })()`);
+      return null;
+    } catch (e) { return (e && e.message) || String(e); }
+  };
+  const known = (name) => (typeof box[name] === "function" ? box[name] : inner && /^[\w$]+$/.test(name) && inner(`typeof ${name} === "function" ? ${name} : null`));
   const run = (code) => {
+    if (inner || /\bvar\s+(top|location|document|window)\b/.test(code)) return within(code);
     let err = null;
     box.onerror = (m) => { err = String(m).replace(/^Uncaught /, ""); return true; };
     const s = make("script");
     s.textContent = code;
     box.document.head.appendChild(s);
     s.remove();
-    return err;
+    return err && /\b(top|location|document|window)\b/.test(err) && /declar|shadows/.test(err) ? within(code) : err;
   };
   let frame = null;
   return { pf: {
-    js_start: (p, n) => { if (frame) frame.remove(); frame = document.createElement("iframe"); frame.style.display = "none"; document.body.appendChild(frame); box = frame.contentWindow; make = box.document.createElement.bind(box.document); box.emit = (v) => { said += String(v); }; return run(text(p, n)) ? -1 : 0; },
+    js_start: (p, n) => { if (frame) frame.remove(); inner = null; frame = document.createElement("iframe"); frame.style.display = "none"; document.body.appendChild(frame); box = frame.contentWindow; make = box.document.createElement.bind(box.document); box.emit = (v) => { said += String(v); }; return run(text(p, n)) ? -1 : 0; },
     js_eval: (p, n) => { said = ""; const err = run(text(p, n)); return err ? give(err, true) : give(said); },
-    js_has: (p, n) => (typeof box[text(p, n)] === "function" ? 1 : 0),
-    js_call: (p, n, t, k) => { try { const v = box[text(p, n)](t, k); if (v == null) return 0; return typeof v === "string" ? give(v) : give("must return the shapes as a string", true); } catch (e) { return give((e && e.message) || e, true); } },
+    js_has: (p, n) => (known(text(p, n)) ? 1 : 0),
+    js_call: (p, n, t, k) => { try { const v = known(text(p, n))(t, k); if (v == null) return 0; return typeof v === "string" ? give(v) : give("must return the shapes as a string", true); } catch (e) { return give((e && e.message) || e, true); } },
     js_read: (p) => { new Uint8Array(memory().buffer, p, last.length).set(last); },
   } };
 };
@@ -187,6 +196,178 @@ class Reel {
   close() { this.strips.then((all) => all.forEach((s) => s && s.close()), () => {}); }
 }
 
+const MADE = 5, BACK = 6;
+let given = null;
+
+class Chip {
+  static async open(source) {
+    const gpu = globalThis.navigator?.gpu, adapter = gpu && (await gpu.requestAdapter({ powerPreference: "high-performance" }));
+    if (!adapter) return null;
+    const requiredLimits = {};
+    for (const k of ["maxBufferSize", "maxStorageBufferBindingSize", "maxTextureDimension2D"]) requiredLimits[k] = adapter.limits[k];
+    const d = await adapter.requestDevice({ requiredLimits });
+    const c = new Chip();
+    Object.assign(c, { d, lost: false, edge: requiredLimits.maxTextureDimension2D, most: Math.min(requiredLimits.maxBufferSize, requiredLimits.maxStorageBufferBindingSize, 2 ** 31 - 65536) });
+    d.lost.then(() => { c.lost = true; });
+    d.pushErrorScope("validation");
+    const module = d.createShaderModule({ code: source });
+    const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE;
+    const buffer = (type) => ({ buffer: { type } }), seen = (sampleType) => ({ texture: { sampleType } }), onto = (format) => ({ storageTexture: { format, access: "write-only" } });
+    const read = buffer("read-only-storage"), write = buffer("storage"), real = seen("unfilterable-float");
+    const group = (list, from = 0) => d.createBindGroupLayout({ entries: list.map(([visibility, x], i) => ({ binding: i + from, visibility, ...x })) });
+    const g = (c.groups = [
+      group([[V | F | C, buffer("uniform")], [V | F | C, read], [V | F | C, read], [C, read], [F | C, read], [C, read], [F | C, read]]),
+      group([[F | C, write], [C, write]]),
+      group([[C, seen("uint")], [F | C, seen("depth")], [C, real], [C, real], [C, real]]),
+      group([[C, onto("rgba16float")], [C, onto("rgba16float")]]),
+      group([[C, onto("rgba32float")]], 2),
+    ]);
+    const layout = (all) => d.createPipelineLayout({ bindGroupLayouts: all });
+    const drawer = (entryPoint, n, solid) => d.createRenderPipelineAsync({
+      layout: layout(g.slice(0, n)),
+      vertex: { module, entryPoint: "corner" },
+      depthStencil: { format: "depth32float", depthWriteEnabled: solid, depthCompare: solid ? "greater" : "always" },
+      fragment: { module, entryPoint, targets: solid ? [{ format: "r32uint" }] : [] },
+    });
+    const kernel = (entryPoint) => d.createComputePipelineAsync({ layout: layout([g[0], g[1], g[2], g[entryPoint === "backdrop" ? 4 : 3]]), compute: { module, entryPoint } });
+    const works = ["paint", "rest", "stack", "finish", "shine_out", "backdrop", "bend"];
+    const made = await Promise.all([drawer("solid", 1, true), drawer("holed", 1, true), drawer("layer", 3, false), ...works.map(kernel)]);
+    ["solid", "holed", "layer", ...works].forEach((n, i) => { c[n] = made[i]; });
+    const T = GPUTextureUsage, B = GPUBufferUsage;
+    c.none = [T.TEXTURE_BINDING, T.STORAGE_BINDING, T.STORAGE_BINDING].map((usage) => d.createTexture({ size: [1, 1], format: "rgba16float", usage }).createView());
+    c.args = d.createBuffer({ size: 16, usage: B.INDIRECT | B.COPY_DST });
+    d.queue.writeBuffer(c.args, 0, Uint32Array.of(0, 1, 1, 0));
+    const wrong = await d.popErrorScope();
+    if (wrong) throw new Error(wrong.message);
+    return c;
+  }
+
+  desk() { return Object.assign(Object.create(this), { sheets: new Map(), buffers: {}, skins: new Map() }); }
+
+  clear() { [...this.sheets.values(), ...Object.values(this.buffers), ...this.skins.values()].forEach((x) => x.destroy()); }
+
+  sheet(name, format, w, h) {
+    const old = this.sheets.get(name);
+    if (old && old.width === w && old.height === h) return old;
+    if (old) old.destroy();
+    const T = GPUTextureUsage;
+    const usage = T.TEXTURE_BINDING | (format.startsWith("rgba") ? T.STORAGE_BINDING : format === "r32uint" ? T.RENDER_ATTACHMENT : T.RENDER_ATTACHMENT | T.COPY_SRC | T.COPY_DST);
+    const made = this.d.createTexture({ size: [w, h], format, usage });
+    made.seen = made.createView();
+    this.sheets.set(name, made);
+    return made;
+  }
+
+  room(k, size) {
+    const old = this.buffers[k], B = GPUBufferUsage;
+    if (old && old.size >= size) return old;
+    if (old) old.destroy();
+    const usage = { 5: B.STORAGE | B.COPY_SRC | B.COPY_DST, 6: B.MAP_READ | B.COPY_DST, scene: B.UNIFORM | B.COPY_DST, scenes: B.COPY_SRC | B.COPY_DST, lists: B.STORAGE | B.COPY_SRC | B.COPY_DST }[k] || B.STORAGE | B.COPY_DST;
+    return (this.buffers[k] = this.d.createBuffer({ size: Math.ceil(size / 256) * 256, usage }));
+  }
+
+  async run(p, memory) {
+    const { d } = this, { w, h, ss, span, tall, strips, plain, holes, panes, clears } = p, bw = w * ss, bh = tall * ss, lent = memory.buffer;
+    d.pushErrorScope("out-of-memory");
+    d.pushErrorScope("validation");
+    for (const id of p.gone) { this.skins.get(id)?.destroy(); this.skins.delete(id); }
+    if (p.skin) {
+      this.skins.get(p.id)?.destroy();
+      const b = d.createBuffer({ size: Math.max(256, p.skin[1]), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      d.queue.writeBuffer(b, 0, lent, ...p.skin);
+      this.skins.set(p.id, b);
+    }
+    p.sizes.forEach((n, k) => this.room(k, n));
+    for (const [k, at, from, long] of p.put) if (long) d.queue.writeBuffer(this.buffers[k], at, lent, from, long);
+    const one = p.scenes[1] / strips.length, scene = this.room("scene", one), scenes = this.room("scenes", p.scenes[1]), lists = this.room("lists", p.lists);
+    d.queue.writeBuffer(scenes, 0, lent, ...p.scenes);
+    const group = (k, list, from = 0) => d.createBindGroup({ layout: this.groups[k], entries: list.map((resource, i) => ({ binding: i + from, resource })) });
+    const base = group(0, [scene, ...[0, 1, 2].map((k) => this.buffers[k]), this.skins.get(p.id), this.buffers[3], this.buffers[4]].map((buffer, i) => (i ? { buffer } : { buffer, size: one })));
+    const out = group(1, [{ buffer: lists }, { buffer: this.buffers[MADE] }]);
+    const [no, away, far] = this.none;
+    const sees = (...all) => group(2, [0, 1, 2, 3, 4].map((i) => all[i]?.seen || no));
+    const onto = (px, glow) => group(3, [px ? px.seen : away, glow ? glow.seen : far]);
+    const nowhere = onto();
+    const work = (cmd, how, seen, to, x, y) => {
+      const pass = cmd.beginComputePass();
+      pass.setPipeline(how);
+      [base, out, seen, to].forEach((g, i) => pass.setBindGroup(i, g));
+      if (y) pass.dispatchWorkgroups(x, y); else pass.dispatchWorkgroupsIndirect(x, 0);
+      pass.end();
+    };
+    const raster = (cmd, vis, depth, fresh, runs, up) => {
+      const pass = cmd.beginRenderPass({
+        colorAttachments: [{ view: vis.seen, clearValue: [4294967295, 0, 0, 0], loadOp: "clear", storeOp: "store" }],
+        depthStencilAttachment: { view: depth.seen, depthClearValue: 0, depthLoadOp: fresh ? "clear" : "load", depthStoreOp: "store" },
+      });
+      pass.setViewport(0, -up * ss, bw, span * ss, 0, 1);
+      pass.setBindGroup(0, base);
+      for (const [how, at, many] of runs) if (many) { pass.setPipeline(how); pass.draw(many * 3, 1, at * 3); }
+      pass.end();
+    };
+    const wide = Math.ceil(w / 8), sets = strips.map((_, i) => (i && !panes ? null : [this.sheet("vis" + i, "r32uint", bw, bh), this.sheet("depth" + i, "depth32float", bw, bh), this.sheet("px" + i, "rgba16float", bw, bh)]));
+    const rows = ([top, from]) => Math.min(tall, Math.min(top + span, h) - from);
+    const begin = (cmd, [vis, depth, px], s) => {
+      raster(cmd, vis, depth, true, [[this.solid, 0, plain], [this.holed, plain, holes]], s[1] - s[0]);
+      const seen = sees(vis, depth), to = onto(px);
+      cmd.clearBuffer(lists, 0, 8);
+      work(cmd, this.paint, seen, to, wide, Math.ceil(rows(s) / 4));
+      if (ss > 1) {
+        cmd.copyBufferToBuffer(lists, 0, this.args, 0, 4);
+        work(cmd, this.rest, seen, to, this.args);
+      }
+    };
+    const behind = panes ? this.sheet("behind", "rgba32float", w, h) : null;
+    const cmd = d.createCommandEncoder();
+    const placed = (i) => cmd.copyBufferToBuffer(scenes, i * one, scene, 0, one);
+    if (panes) {
+      const to = group(4, [behind.seen], 2);
+      strips.forEach((s, i) => {
+        placed(i);
+        begin(cmd, sets[i], s);
+        work(cmd, this.backdrop, sees(...sets[i]), to, wide, Math.ceil(rows(s) / 4));
+      });
+    }
+    strips.forEach((s, i) => {
+      const [vis, depth, first] = sets[panes ? i : 0], many = rows(s), high = Math.ceil(many / 4);
+      let px = first, glow = null;
+      placed(i);
+      if (panes) {
+        const pane = this.sheet("pane", "r32uint", bw, bh), deep = this.sheet("deep", "depth32float", bw, bh), bent = this.sheet("bent", "rgba16float", bw, bh);
+        cmd.copyTextureToTexture({ texture: depth }, { texture: deep }, [bw, bh]);
+        raster(cmd, pane, deep, false, [[this.solid, plain + holes, panes]], s[1] - s[0]);
+        work(cmd, this.bend, sees(pane, depth, first, behind), onto(bent), wide, high);
+        px = bent;
+      } else begin(cmd, sets[0], s);
+      if (clears) {
+        const stacked = this.sheet("stacked", "rgba16float", bw, bh), shine = this.sheet("glow", "rgba16float", bw, bh);
+        cmd.clearBuffer(lists, 0, p.nodes * 4);
+        const pass = cmd.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: depth.seen, depthReadOnly: true } });
+        pass.setViewport(0, -(s[1] - s[0]) * ss, bw, span * ss, 0, 1);
+        pass.setPipeline(this.layer);
+        [base, out, sees(vis, depth)].forEach((g, k) => pass.setBindGroup(k, g));
+        pass.draw(clears * 3, 1, p.clearsAt * 3);
+        pass.end();
+        work(cmd, this.stack, sees(vis, depth, px, null, first), onto(stacked, shine), Math.ceil(bw / 8), Math.ceil((many * ss) / 4));
+        cmd.copyBufferToBuffer(lists, 0, this.buffers[BACK], (p.words + i) * 4, 4);
+        px = stacked;
+        glow = shine;
+      }
+      const last = sees(vis, depth, px, glow);
+      work(cmd, this.finish, last, nowhere, wide, high);
+      if (p.glow) work(cmd, this.shine_out, last, nowhere, Math.ceil(wide / 4), Math.ceil(Math.ceil(many / 8) / 4));
+    });
+    cmd.copyBufferToBuffer(this.buffers[MADE], 0, this.buffers[BACK], 0, p.words * 4);
+    d.queue.submit([cmd.finish()]);
+    const back = this.buffers[BACK], size = (p.words + strips.length) * 4;
+    const read = back.mapAsync(GPUMapMode.READ, 0, size).then(() => null, (e) => e);
+    const wrong = [await d.popErrorScope(), await d.popErrorScope(), await read].find(Boolean);
+    if (wrong || this.lost) throw new Error(wrong ? wrong.message : "the graphics chip was lost");
+    const made = new Uint8Array(back.getMappedRange(0, size));
+    return { made, done: () => back.unmap() };
+  }
+}
+
 export class Engine {
   static async open({ engine, film, files = {}, facts = null, clips = {}, load = null }) {
     let x = null;
@@ -251,7 +432,44 @@ export class Engine {
     if (!this.give([to(name), all, to(JSON.stringify({ look: look.plan, veil: under }))], (a, an, b, bn, c, cn) => this.x.pf_picture(a, an, i, b, bn, c, cn))) throw new Error(this.said());
   }
 
+  async chip() {
+    const { x } = this;
+    if (!x.pf_chip || !globalThis.navigator?.gpu) return;
+    try {
+      x.pf_chip(0, 0);
+      given ||= Chip.open(this.said());
+      const c = await given;
+      if (!c || c.lost || this.shut) return;
+      this.gpu = c.desk();
+      x.pf_chip(c.edge, c.most);
+    } catch (e) {
+      this.why = e.message;
+    }
+  }
+
+  async deep(t) {
+    const { x, gpu } = this;
+    if (!gpu) return;
+    try {
+      while (x.pf_ahead(t)) {
+        const { made, done } = await gpu.run(JSON.parse(this.said()), x.memory);
+        this.give([made], (at, n) => x.pf_drawn(at, n));
+        done();
+      }
+    } catch (e) {
+      this.why = e.message;
+      this.gpu = null;
+      x.pf_chip(0, 0);
+      if (gpu.lost) given = null;
+    }
+  }
+
   async ready(t, next = t) {
+    await this.clipped(t, next);
+    await this.deep(t);
+  }
+
+  async clipped(t, next) {
     if (!Object.keys(this.clips).length) return;
     if (!globalThis.VideoDecoder) throw new Error(globalThis.isSecureContext === false ? "films with clips play only on https pages" : "this browser can't decode clips frame by frame yet. Chrome, Edge, Safari 16.4 and newer, and Firefox on a computer can");
     const [now, soon] = this.needs(t, next);
@@ -261,7 +479,12 @@ export class Engine {
     for (const [name, i, look, veil] of await Promise.all(now.map(async ([name, i]) => [name, i, ...(await this.#reel(name).ask(i))]))) this.hand(name, i, look, veil);
   }
 
-  close() { for (const r of this.reels.values()) r.close(); }
+  close() {
+    this.shut = true;
+    if (this.gpu) this.gpu.clear();
+    this.gpu = null;
+    for (const r of this.reels.values()) r.close();
+  }
 
   frame(t) {
     const { width, height } = this.about, p = this.x.pf_frame(t);
@@ -470,7 +693,8 @@ class Player extends (globalThis.HTMLElement || Object) {
   async picture(t = this.#at) {
     await this.ready;
     const e = await this.#open();
-    if (this.#clips) { while (this.#busy) await this.#busy; await e.ready(t); }
+    while (this.#busy) await this.#busy;
+    await e.ready(t);
     const px = e.frame(t);
     this.#drawn = this.#clips ? -1 : this.#drawn;
     return new ImageData(new Uint8ClampedArray(px), this.videoWidth, this.videoHeight);
@@ -535,6 +759,7 @@ class Player extends (globalThis.HTMLElement || Object) {
       const e = await Engine.open({ engine, film: new TextDecoder().decode(film), files: Object.fromEntries(files.map((n, i) => [n, rest[i]])), facts: known, clips: this.#info.clips || {}, load: get });
       if (this.#opening !== mine) throw new Error("another film was opened");
       this.#engine = e;
+      e.chip();
       this.#take(e.about);
       return e;
     })());
@@ -557,7 +782,7 @@ class Player extends (globalThis.HTMLElement || Object) {
     const { fps, duration } = this.#info, e = this.#engine;
     const n = Math.min(Math.floor(this.#at * fps + 1e-6), Math.ceil(duration * fps) - 1);
     if (n === this.#drawn) return;
-    if (!this.#clips) return this.#put(n);
+    if (!this.#clips && !e.gpu) return this.#put(n);
     if (this.#busy) return this.#busy;
     this.#asking = performance.now();
     const mine = (this.#busy = e.ready(n / fps, Math.min(n / fps + 0.6, duration - 1 / fps)).then(() => {

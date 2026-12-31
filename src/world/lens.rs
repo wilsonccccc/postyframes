@@ -1,5 +1,6 @@
 use super::{V3, World, dot, sub};
 
+#[derive(Clone, Copy)]
 pub struct Focus {
     pub far: f32,
     pub wide: f32,

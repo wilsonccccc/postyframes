@@ -6,6 +6,8 @@ use std::time::Duration;
 
 #[cfg_attr(not(all(feature = "shared", not(target_arch = "wasm32"))), allow(dead_code))]
 pub(super) struct Job<'a> {
+    pub last: bool,
+    pub soft: Option<&'a super::lens::Focus>,
     pub deep: bool,
     pub ss: usize,
     pub pond: Option<&'a Pond>,
@@ -83,7 +85,7 @@ mod metal {
 #[path = "metal.rs"]
 mod metal;
 
-#[cfg(all(feature = "shared", not(target_arch = "wasm32")))]
+#[cfg(any(feature = "shared", target_arch = "wasm32"))]
 #[path = "chipdata.rs"]
 mod chipdata;
 
@@ -91,9 +93,22 @@ mod chipdata;
 #[path = "shared.rs"]
 mod shared;
 
-#[cfg(not(all(feature = "shared", not(target_arch = "wasm32"))))]
+#[cfg(target_arch = "wasm32")]
+#[path = "ahead.rs"]
+pub mod shared;
+
+#[cfg(target_arch = "wasm32")]
+pub fn here(edge: usize, most: usize) {
+    shared::here(edge, most);
+    WAY.iter().for_each(|w| w.store(0, Ordering::SeqCst));
+}
+
+#[cfg(all(not(feature = "shared"), not(target_arch = "wasm32")))]
 mod shared {
     use super::*;
+    pub fn open() -> bool {
+        true
+    }
     #[derive(Default)]
     pub struct Skins;
     pub fn ready() -> bool {
@@ -473,7 +488,7 @@ pub fn asked() -> bool {
 static USED: AtomicBool = AtomicBool::new(true);
 
 pub fn on() -> bool {
-    USED.load(Ordering::Relaxed) && able()
+    USED.load(Ordering::Relaxed) && shared::open() && able()
 }
 
 pub fn choose(yes: bool) {

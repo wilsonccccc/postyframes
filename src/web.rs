@@ -176,6 +176,8 @@ fn open() -> Result<(), String> {
     });
     sound::TOLD.with_borrow_mut(|t| *t = Some(facts.into()));
     carried::anew();
+    #[cfg(target_arch = "wasm32")]
+    world::chip::shared::anew();
     let path = std::path::Path::new("film.html");
     let (film, bad) = film::read(&film::shaped(&src, path, None)?, path)?;
     let bad: Vec<String> = bad.iter().filter(|p| p.error).map(|p| format!("{} [{}] {}", p.code, p.place, p.text)).collect();
@@ -296,6 +298,28 @@ pub extern "C" fn pf_picture(name: *const u8, len: usize, i: usize, at: *const u
         say(format!("picture {i} of the clip {name} can't be read"));
     }
     made.is_some() as i32
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn pf_chip(edge: usize, most: usize) {
+    world::chip::here(edge, most);
+    say(world::chip::shared::SOURCE.into());
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn pf_ahead(t: f64) -> i32 {
+    let ask = OPEN.with_borrow(|o| o.as_ref().and_then(|o| draw::ahead(&o.film, inside(o, t))));
+    let is = ask.is_some();
+    say(ask.unwrap_or_default());
+    is as i32
+}
+
+#[cfg(target_arch = "wasm32")]
+#[unsafe(no_mangle)]
+pub extern "C" fn pf_drawn(at: *const u8, len: usize) {
+    clip::answered(given(at, len).to_vec());
 }
 
 #[unsafe(no_mangle)]
