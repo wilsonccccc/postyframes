@@ -92,6 +92,7 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], speakers: &[(
     let all = lines(words);
     let left = |a: f64, b: f64| b - a - gone.iter().map(|g| (g.1.min(b) - g.0.max(a)).max(0.0)).sum::<f64>();
     let least = (most * 0.35).min(18.0);
+    let wish = (most * 0.6).max(most.min(24.0) * 0.85);
     let mut out = vec![];
     for (a, first) in all.iter().enumerate() {
         let open = opens(&words[first.i..=first.j]);
@@ -117,7 +118,7 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], speakers: &[(
             let next = all.iter().find(|l| l.i == last.j + 1).map_or(0.0, |l| if LEAN.contains(&low(&words[l.i]).as_str()) { -1.2 } else { 0.4 });
             let inner = all.iter().filter(|l| l.i >= first.i && l.j <= last.j).map(|l| pull(&words[l.i..=l.j])).sum::<f64>() / (len / 10.0).max(1.0);
             let still = said.windows(2).map(|w| left(w[0].2, w[1].1.max(w[0].2)).max(0.0)).fold(0.0, f64::max);
-            let score = open + inner * 0.8 + quick.min(3.2) + stop * 1.5 + rest + next - asks * 3.0 - cards.min(4.0) * 1.2 - (still - 1.5).max(0.0) - ((len - most * 0.6).abs() / most) * 1.5;
+            let score = open + inner * 0.8 + quick.min(3.2) + stop * 1.5 + rest + next - asks * 3.0 - cards.min(4.0) * 1.2 - (still - 1.5).max(0.0) - ((len - wish).abs() / most) * 1.5;
             let whose = |w: usize| speakers.iter().find(|s| s.0 <= w && w <= s.1);
             let barely = whose(last.j).is_some_and(|s| s.0 > first.i && words[last.j].2 - words[s.0].1 < 6.0 && s.1 > last.j);
             let begins_turn = whose(first.i).is_some_and(|s| s.0 == first.i);
@@ -125,6 +126,10 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], speakers: &[(
             let score = score - f64::from(u8::from(barely)) * 5.0 + f64::from(u8::from(begins_turn)) * 0.8 + f64::from(u8::from(ends_turn)) * 0.8;
             out.push(Choice { from, to, first: first.i, last: last.j, score });
         }
+    }
+    let half = |c: &Choice| left(c.from, c.to) >= (most * 0.6).min(18.0);
+    if out.iter().any(half) {
+        out.retain(half);
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     let mut best: Vec<Choice> = vec![];
@@ -240,6 +245,18 @@ mod tests {
         let c = &choices(&words, &[], &[], &[], long, 30.0)[0];
         assert!(words[c.first].0 == "Why" && ends(&words[c.last].0), "{} … {}", words[c.first].0, words[c.last].0);
         assert!(c.to - c.from <= 30.0 && c.to - c.from >= 10.0);
+    }
+
+    #[test]
+    fn a_very_short_one_takes_the_next_sentences_too() {
+        let words = said("Why do most people never finish a book? You only need 10 pages a day. The room was plain. There were some chairs. We sat there for a while. Then it rained for two days.");
+        let long = words[words.len() - 1].2 + 1.0;
+        for most in [8.0, 10.0] {
+            let c = &choices(&words, &[], &[], &[], long, most)[0];
+            assert!(c.to - c.from >= most * 0.6 && c.to - c.from <= most && ends(&words[c.last].0), "{most}: {} to {}", c.from, c.to);
+        }
+        let one = said("Why do most people never finish a book?");
+        assert_eq!(choices(&one, &[], &[], &[], 20.0, 9.0).len(), 1);
     }
 
     #[test]

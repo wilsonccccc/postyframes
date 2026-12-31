@@ -243,6 +243,23 @@ fn span(inside: &str) -> Option<String> {
     Some(flags(&args).1.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join(", "))
 }
 
+pub fn asks_help(given: &[String]) -> bool {
+    (0..given.len()).any(|i| matches!(given[i].as_str(), "--help" | "-h") && !(i > 0 && matches!(given[i - 1].as_str(), "--title" | "--reason" | "--keep")))
+}
+
+fn option(line: &str, at: usize) -> Option<(String, usize)> {
+    let rest = &line[at..];
+    let name = &rest[..rest.find(' ')?];
+    if !OPTIONS.contains(&name) {
+        return None;
+    }
+    if at == 0 {
+        return Some((flags(&[name.to_string()]).1.pop()?.0, name.len()));
+    }
+    let (args, used) = line[..at].ends_with("like ").then(|| tokens(&line[at - 1..], false))?;
+    (args.len() > 1).then(|| (flags(&args).1.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join(", "), used - 1))
+}
+
 pub fn spoken(text: &str, code: bool) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
@@ -281,6 +298,11 @@ pub fn spoken(text: &str, code: bool) -> String {
                         continue;
                     }
                 }
+            }
+            if let Some((said, used)) = option(line, at).filter(|_| !quoted && !code) {
+                out += &said;
+                at += used;
+                continue;
             }
             let c = rest.chars().next().unwrap_or(' ');
             out.push(c);

@@ -19616,6 +19616,11 @@ fn a_raw_clip_becomes_a_short_in_one_command() {
     let (code, text) = run(&["check", out.to_str().unwrap()]);
     assert!(code == 0 && !text.contains("small-open"), "{text}");
     assert!(run(&["start", clip, "--short", "3", "-o", d.join("x.html").to_str().unwrap()]).1.contains("8 to 180"));
+    let ask = |short: f64, title: &str, out: &str| serde_json::json!({"name": "start", "arguments": {"brief": "talk.mov", "short": short, "title": title, "out": out}});
+    let got = mcp(&d, &[serde_json::json!({}), ask(5.0, "Why", "a.html"), ask(8.0, "", "b.html"), ask(8.0, "--help", "c.html"), ask(8.0, &"long ".repeat(20), "e.html")]);
+    assert!(said(&got[1]).starts_with("short takes the most seconds") && said(&got[1]).contains("like short: 45. Without"), "{}", said(&got[1]));
+    assert!(said(&got[4]).starts_with("title needs the words") && said(&got[4]).contains("like title: Why lids stick"), "{}", said(&got[4]));
+    assert!(std::fs::read_to_string(d.join("c.html")).unwrap().contains("--help"), "{}", said(&got[3]));
     std::fs::remove_file(d.join("talk.json")).unwrap();
     let _ = std::fs::remove_dir_all(d);
 }
