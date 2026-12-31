@@ -172,6 +172,8 @@ fn rests(all: &[f64], dur: f64) -> String {
 const LEAST: f64 = 0.03;
 const CLOSE: usize = 6;
 const SPAN: f64 = 2.0;
+const START: f64 = 1.0;
+const WAKES: f64 = 0.02;
 
 const PAIRS: f64 = 30.0;
 
@@ -202,7 +204,7 @@ fn pace(all: &[(f64, f64)], end: f64) -> Option<(f64, f64, f64)> {
     Some((mean(&body), at, least))
 }
 
-fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> Vec<(f64, f64)> {
+fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> (Vec<(f64, f64)>, Option<f64>) {
     let end = film.end();
     let near = |t: f64| t.min(end - 0.5 / film.fps as f64);
     let key = |t: f64| mark(film, near(t));
@@ -215,20 +217,32 @@ fn sampled(film: &Film, mark: fn(&Film, f64) -> u64) -> Vec<(f64, f64)> {
     } else {
         every[..every.len().saturating_sub(1)].to_vec()
     };
-    let mut times: Vec<f64> = starts.iter().flat_map(|t| [*t, t + STEP]).collect();
+    let begin: Vec<f64> = if film.dur > 3.0 { (0..=(START / STEP) as usize).map(|k| k as f64 * STEP).collect() } else { vec![] };
+    let mut times: Vec<f64> = starts.iter().flat_map(|t| [*t, t + STEP]).chain(begin.iter().copied()).collect();
+    times.sort_by(f64::total_cmp);
     times.dedup();
     let fresh: Vec<f64> = times.iter().copied().filter(|t| !ready(*t)).collect();
     let made: std::collections::HashMap<u64, Look> = fresh.iter().map(|t| key(*t)).zip(drawn(film, &fresh)).collect();
     let store = kept().take().unwrap_or_default();
     let look = |t: f64| { let k = key(t); store.get(&k).or_else(|| made.get(&k)) };
-    starts.iter().filter_map(|t| Some((*t, apart(look(*t)?, look(t + STEP)?)))).collect()
+    let first: Vec<f64> = begin.windows(2).filter_map(|w| Some(apart(look(w[0])?, look(w[1])?))).collect();
+    let first = (!first.is_empty()).then(|| first.iter().sum::<f64>() / first.len() as f64);
+    (starts.iter().filter_map(|t| Some((*t, apart(look(*t)?, look(t + STEP)?)))).collect(), first)
 }
 
-pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Option<crate::film::Problem>)> {
-    let (mean, from, least) = pace(&sampled(film, mark), film.end())?;
+pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Vec<crate::film::Problem>)> {
+    let (all, first) = sampled(film, mark);
+    let (mean, from, least) = pace(&all, film.end())?;
     let to = from + SPAN;
     let place = film.scenes.iter().rfind(|s| s.start <= from + 1e-6)?.id.clone();
     let line = format!("Picture: {} of it changes in a quarter second, on average without the last {:.1} s; least from {from:.1} to {to:.1} s: {}", share(mean), CLOSE as f64 * STEP, share(least));
+    let slow = first.filter(|v| *v < WAKES).map(|v| crate::film::Problem {
+        error: false,
+        code: "frozen-start",
+        text: format!("the opening stands still: {} of the picture changes in a quarter second during the first {START:.0} s. Films that stand still in the first second were judged a little lower (34 of 678). If the brief does not ask for a still picture, let the main thing be in the middle of a movement at 0 s, large: it arrives, turns or works, or the camera comes closer. A negative delay starts a movement half done: animation: rise 0.8s -0.3s both", share(v)),
+        place: film.scenes[0].id.clone(),
+        time: Some((0.0, START)),
+    });
     let bad = (mean < LEAST).then(|| crate::film::Problem {
         error: false,
         code: "calm",
@@ -236,7 +250,7 @@ pub fn paced(film: &Film, mark: fn(&Film, f64) -> u64) -> Option<(String, Option
         place,
         time: Some((from, to)),
     });
-    Some((line, bad))
+    Some((line, slow.into_iter().chain(bad).collect()))
 }
 
 pub fn early(film: &Film) -> f64 {

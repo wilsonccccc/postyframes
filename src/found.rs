@@ -179,7 +179,8 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     }
     let pace = if paces { crate::alive::paced(film, mark) } else { None };
     let aside = aside.into_iter().chain(pace.as_ref().map(|p| p.0.clone())).reduce(|a, b| format!("{a}\n{b}"));
-    list.extend(pace.and_then(|p| p.1));
+    let told = list.iter().any(|p| matches!(p.code, "still-start" | "slow-start"));
+    list.extend(pace.into_iter().flat_map(|p| p.1).filter(|p| !(told && p.code == "frozen-start")));
     let (sounds, line) = crate::hear::problems(film, file);
     list.extend(sounds);
     Found { list, extra, quiet, moments: whole.moments, reads: whole.reads, covers: whole.covers, unread: whole.unread, fine, took, sheet: made, line, kept, aside }

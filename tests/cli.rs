@@ -2729,6 +2729,23 @@ fn a_number_can_count_evenly() {
 }
 
 #[test]
+fn an_opening_that_stands_still_is_named_and_one_that_moves_is_not() {
+    let d = temp("opening-moves");
+    let f = d.join("f.html");
+    let see = |long: &str, more: &str| {
+        std::fs::write(&f, format!(r##"<film width="1000" height="1000"><style>film {{ background: #fff; color: #111 }} @keyframes go {{ from {{ transform: translateX(-300px) }} to {{ transform: translateX(300px) }} }} div {{ position: absolute; left: 300px; top: 420px; width: 400px; height: 400px; background: #c03030; {more} }} p {{ position: absolute; left: 100px; top: 100px; margin: 0; font-size: 90px }}</style><scene duration="{long}"><p>A red block</p><div></div></scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let late = see("5s", "animation: go 1.5s 1.5s both");
+    assert!(late.contains("warning frozen-start") && late.contains("0.0") && late.contains("-0.3s"), "{late}");
+    for (long, more) in [("5s", "animation: go 1.5s both"), ("5s", "animation: go 1.5s -0.3s both"), ("2.5s", "")] {
+        let text = see(long, more);
+        assert!(!text.contains("frozen-start"), "{long} {more}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn hidden_words_and_cropped_pictures_are_no_alarm() {
     let d = temp("calm");
     let f = d.join("f.html");

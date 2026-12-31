@@ -749,11 +749,11 @@ impl<'a> Case<'a> {
                     say("words", format!("x {:.0} to {:.0}, y {:.0} to {:.0}, {:.2}–{:.2} s", r.x0, r.x1, r.y0, r.y1, l.from, l.to));
                 }
             }
-            ("dead-time" | "calm" | "flicker" | "hard-cut" | "many-changes" | "double-words" | "only-fades" | "opens-empty" | "drawing-still" | "blank" | "frame-zero" | "first-frame" | "slow-start" | "sparse" | "small" | "hollow" | "lopsided" | "empty" | "full-ending", _) => {
+            ("dead-time" | "calm" | "flicker" | "hard-cut" | "many-changes" | "double-words" | "only-fades" | "opens-empty" | "drawing-still" | "blank" | "frame-zero" | "first-frame" | "frozen-start" | "slow-start" | "sparse" | "small" | "hollow" | "lopsided" | "empty" | "full-ending", _) => {
                 if let Some(i) = src.find(&format!("#{}", self.p.place)).first().or(src.find(&self.p.place).first()) {
                     say("scene", format!("{}  ({})", src.text(src.tags[*i].file, src.tags[*i].open.clone()).chars().take(150).collect::<String>(), src.spot(*i)));
                 }
-                if matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "slow-start" | "blank") {
+                if matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "frozen-start" | "slow-start" | "blank") {
                     for w in self.comers(self.p.time.map_or(0.0, |t| t.0)).into_iter().take(2) {
                         let l = self.life(&w);
                         let by = props(self, &w, &["at", "animation", "motion"]).into_iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ");
@@ -1155,9 +1155,9 @@ impl<'a> Case<'a> {
                     }
                 }
             }
-            ("opens-empty" | "frame-zero" | "first-frame" | "slow-start" | "blank" | "sparse", _) => {
+            ("opens-empty" | "frame-zero" | "first-frame" | "frozen-start" | "slow-start" | "blank" | "sparse", _) => {
                 let (a, b) = self.p.time.unwrap_or((0.0, 0.0));
-                if matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "slow-start") {
+                if matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "frozen-start" | "slow-start") {
                     for i in self.drawn_late() {
                         let h = src.handle(i);
                         if let Some(o) = src.origin(i, "animation").filter(|o| !o.handed) {
@@ -1175,7 +1175,7 @@ impl<'a> Case<'a> {
                 for w in self.comers(a).into_iter().take(3) {
                     let l = self.life(&w);
                     let Some(i) = w.tag else { continue };
-                    let open = matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "slow-start");
+                    let open = matches!(self.p.code, "opens-empty" | "frame-zero" | "first-frame" | "frozen-start" | "slow-start");
                     if matches!(self.node(w.id).kind, Is::Text(_)) && matches!(self.p.code, "frame-zero" | "first-frame") {
                         continue;
                     }
@@ -1367,7 +1367,7 @@ impl<'a> Case<'a> {
                 }
             }
         }
-        if matches!(self.p.code, "frame-zero" | "opens-empty" | "first-frame" | "slow-start") {
+        if matches!(self.p.code, "frame-zero" | "opens-empty" | "first-frame" | "frozen-start" | "slow-start") {
             let part = crate::found::fills(film, &[0.0], None)[0];
             if part < 0.1 {
                 return Some(format!("the first frame would still be nearly empty, with something in {:.0}% of it", part * 100.0));
@@ -1670,7 +1670,7 @@ fn decide(a: &Answer) -> &'static str {
         "never-plays" | "never-seen" | "too-faint" => "is it still needed? If so, give it a time and a free place. If not, take it out",
         "flicker" => "a change at most three times a second, or two tones that are closer to each other",
         "dead-time" | "calm" | "drawing-still" | "only-fades" => "what happens in this time: a movement that shows the subject at work, or a shorter scene",
-        "first-frame" | "frame-zero" | "opens-empty" | "slow-start" | "blank" => "what is seen first: put the main thing of the film there from the first frame",
+        "first-frame" | "frozen-start" | "frame-zero" | "opens-empty" | "slow-start" | "blank" => "what is seen first: put the main thing of the film there from the first frame",
         "hard-cut" | "many-changes" | "double-words" | "full-ending" | "flash" => "how the scenes are joined: what carries over from one to the next",
         "sound" | "sound-clip" | "sound-cut" | "sound-late" | "sound-masked" | "sound-loud" | "sound-words" | "voice-under" | "over-music" | "loop-sound" => "how it should sound: check names the volume or the time to write, and postyframes hear tells whether it worked",
         "voice-away" => "none about the picture: fetch the voice, then check again",
