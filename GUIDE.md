@@ -11,6 +11,7 @@ This part is enough for a good flat film. `postyframes guide part 2` has scenes,
 - `postyframes guide marks`: a ring, box, underline, arrow, label or spotlight on a word, a row, a thing or a place in a photo
 - `postyframes guide changes`: 42 ways from one scene to the next, and which fits
 - `postyframes guide causes`: one thing sets off the next, and promises that `check` answers
+- `postyframes guide person`: words, numbers, stickers, light or another place behind and around a person in a clip
 - `postyframes guide effects`: colour looks, film, print, light, blur and old screens on a picture, words or a whole scene
 - `postyframes guide sound`: a voice, music, effects, captions that follow speech
 - `postyframes guide sounds`: any other sound, said in words, like `sound="wooden crate"`
@@ -328,7 +329,7 @@ Or around the words themselves: `Your team loses <mark look="ring">eleven hours<
 - **Faces under your words**: `check` warns (`face-covered`). It says nothing about faces smaller than 6% of the film's shorter side (65 px at 1080), strongly tilted or bowed heads, heads seen from the side, masks and sculptures, a photo or clip fainter than `opacity: 0.3`, and covers shorter than about 1 s. So no warning is no proof: look at one frame of every shot (`still`).
 - **In a picture you did not make**, ask first: `postyframes where photo.jpg -o grid.png` lists text-like areas, plain areas and long edges in % of the picture and draws a grid. Look at the grid, name the cells of what you mean, `--cell C4-E6`, then finer, `--cell C4-E6:b3-h8`, and put the numbers it prints into `on`. For a video add `--at 2.5`.
 
-**Words behind a person.** `postyframes cutout clip.mp4 -o person.webm` cuts the person out of a clip on your own computer and says how much of the picture they fill, where they stand and where the outline jumps. Then three layers, both clips with the same place, size, `skip`, `speed` and `until`: `<video src="clip.mp4" style="position: absolute; left: 0px; top: 0px; width: 1080px"/>`, the `<h1>`, `<video src="person.webm" style="position: absolute; left: 0px; top: 0px; width: 1080px"/>`. Place the word so that the person covers a part of it and it can still be read. It works best on people who talk to the camera in good light. Dark clothes or dark hair before something dark get holes, thin flying hair is kept only in part, a thing right beside the person can stay, a clip without people can give a false one (it warns when it sees no face), and the numbers do not always notice: look at a few pictures.
+**A word, a number, a light or another place behind a person:** `postyframes cutout clip.mp4 -o person.webm`, then `<around src="clip.mp4" person="person.webm" look="sticker word" text="Listen"/>`. 20 looks: `postyframes guide person`.
 
 It needs no download and no network. The model is Stepout 0.1, our own (Apache 2.0, https://huggingface.co/Inposty/stepout), and it is an early version.
 
@@ -382,7 +383,7 @@ Times are seconds, `end` or a cause. `start` writes the first promises. Write th
 
 ## Effects
 
-Besides `blur()` and `drop-shadow()`, `filter` takes 59 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
+Besides `blur()` and `drop-shadow()`, `filter` takes 61 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
 
 ```html
 <scene duration="4s" style="filter: grade(golden) light-leak(0.6) grain()">
@@ -398,7 +399,7 @@ Besides `blur()` and `drop-shadow()`, `filter` takes 59 effects on any element: 
 - Colour: `brightness` `contrast` `saturate` `grayscale` `sepia` `invert` `hue-rotate` as in CSS. `exposure(0.5)` in stops, `warmth(0.3)`, `tint(0.3)`, `vibrance(0.3)` (weak colours first, skin stays), `highlights(-0.3)`, `shadows(0.3)`: each from -1 to 1. `fade(0.3)` lifts the blacks. `split-tone(0.35 #145a6e #ffb060)` colours dark and light parts. `duotone(#1c144a #ffd6a5)`, `posterize(5)`, `threshold(0.5)`.
 - Light: `glow(0.5 30px 0.6)` (amount, size, how bright a part must be), `halation()` (red edge of light, like film), `light-leak(0.6)`, `film-burn(0.5)`, `vignette(0.5 0.35)`.
 - Lens: `lens-blur(20px)` (lights become discs), `tilt-shift(14px 0.5 0.3)` (blur, place of the sharp band from the top, its height), `streak(60px 0deg)` (blur in one direction), `zoom-blur(0.3 0.5 0.5)` (away from a place), `spin-blur(12deg 0.5 0.5)` (round a place), `split(6px 0deg)` (red and blue move apart), `sharpen(0.5)`.
-- Print and drawing: `halftone(12px 45deg)`, `print(10px)` (four inks), `dither(4px)`, `hatch(11px)`, `sketch()`, `paper(0.5)`, `outline(8px #fff)` (round a cut-out it makes a sticker).
+- Print and drawing: `halftone(12px 45deg)`, `print(10px)` (four inks), `dither(4px)`, `hatch(11px)`, `sketch()`, `paper(0.5)`, `outline(8px #fff)` (round a cut-out it makes a sticker), `contour(10px 14px 0.5 #fff)` (one calm line round the whole shape: width, gap, how much it wobbles as if drawn by hand), `firm()` (a cut-out without grey smudges and half clear hair).
 - Screens: `pixelate(20px)`, `dots(18px)`, `scanlines(0.3)`, `tv()`, `vhs()`.
 - Film: `grain(0.1)`, `dust(0.4)`.
 - Water and glass: `ripple(0.4 0.5 0.5)` (rings from a place, across and down), `liquid(0.4)` (slow and watery), `haze(0.5)` (hot air, from below), `fluted(40px)` (reeded glass, width of a rib), `bend(0.3)` (a sheet that bows, -1 to 1).
@@ -410,6 +411,27 @@ Besides `blur()` and `drop-shadow()`, `filter` takes 59 effects on any element: 
 **Words.** `outline`, `glow` and a small `split` suit words. `halftone`, `hatch` and `sketch` need a picture with light and shadow. Put a strong effect on the picture and leave the words outside it. `check` measures the contrast with the colours after the effect, the light of `glow` and `halation` on the words too: on a bright ground `glow()` washes dark words out, so put it on the picture alone or write a higher start, `glow(0.5 30px 0.9)`. It does not know when a blur or large pixels make words unreadable: look at them.
 
 **What costs file size:** patterns that change every pixel. The same 4 seconds in 1080×1920 are 1 MB plain, 11 MB with `print()`, 10 MB with `grain()`, 9 MB with `hatch()`, 8 MB with `vhs()`, 7 MB with `halftone()`; the colour looks, light and lens effects add little or nothing. Platforms make fine patterns muddy: dots of 10 px or more survive.
+
+## Around a person
+
+Two steps: `postyframes cutout talk.mp4 -o person.webm` cuts the person out on your own computer, then one line puts something behind or around them:
+
+```html
+<around src="talk.mp4" person="person.webm" volume="1" look="color sticker word" colors="#1d2bff, #6a5cff" text="Listen up" at="1s" until="4s"/>
+```
+
+It fills the frame, lays both clips exactly on each other, keeps the person in the middle when an upright film cuts a wide clip (`focus="40% 50%"` chooses yourself), and measures where they stand from `at` to `until`: words go where the person covers a part of them and it still reads: no digit, no first letter and no short word is hidden. When nothing fits, the error says where the person stands. Before `at` and after `until` the plain clip shows. `style="left: 0px; top: 200px; width: 1080px; height: 1200px"` for a smaller place.
+
+One look of each group, together in one `look`:
+
+- **Ground:** `dim` (grey and dark), `blur`, `push` (the ground comes closer, for a hook), `color` (`colors="#ff5a36, #ffb03a"`), `rays` (a turning sunburst from the head, two `colors`), `rows` (`text` in moving rows, `colors="ground, words"`), `place` (`ground="park.jpg"` or a clip).
+- **Edge:** `sticker` (a clean white line), `halo` (soft light), `neon` (a glowing line), `doodle` (a line as if drawn by hand). `line="#5cf2ff"` is its colour.
+- **Behind the person:** `word` (`text`), `number` (`value="87%"`, counts up), `name` (`text`, with the role in `label`), `card` (what you write inside, beside the shoulder: `<around look="card" …><img src="shoe.jpg"/></around>`), `confetti`, `lines` (speed lines, up to a second), `echo` (coloured copies), `clones` (a copy on each side). `label="stopped listening"` stands in front under a word or number, `ink` colours the word.
+- **`freeze`:** the picture stands still from `at` to `until` while the sound goes on: `look="freeze sticker name" at="2s" until="4s"` introduces somebody.
+
+One or two short words are read at a glance. Use it for the peak of a talk, about once in ten seconds, not behind every line. A new `place` looks real when its light comes from the same side and the camera stood as high: look at a picture.
+
+`cutout` says how much of the picture the person fills, where they stand and where the outline jumps. It works best on people who talk to the camera in good light. Dark clothes or dark hair before something dark get holes, thin flying hair is kept only in part, a thing right beside the person can stay, a clip without people can give a false one (it warns when it sees no face), and the numbers do not always notice: look at a few pictures.
 
 ## Things that fall
 

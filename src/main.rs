@@ -13,6 +13,7 @@ macro_rules! eprintln {
 
 mod alive;
 mod asked;
+mod around;
 mod area;
 mod atword;
 mod farm;
@@ -730,7 +731,7 @@ fn read(film: &Film) -> (String, bool, [Option<(String, f64, f64)>; 2]) {
     let talks: Vec<bool> = film.scenes.iter().map(|s| s.nodes.iter().any(|n| matches!(&n.kind, Kind::Clip(c) if c.shot.as_ref().is_some_and(|x| x.volume.is_some_and(|v| v > 0.0))) && n.rect.intersect(frame).area() > frame.area() * 0.6)).collect();
     let under = |k: &(usize, usize, usize)| talks[k.0] && film.scenes[k.0].nodes[k.1].parents.iter().any(|p| film.scenes[k.0].nodes[*p].label == ".pf-caps");
     let last = lines.iter().filter(|l| !under(&l.0)).filter(|l| l.1.chars().filter(|c| c.is_alphabetic()).count() > 1 && l.2 + l.3 >= film.end() - 0.6).max_by(|a, b| a.4.total_cmp(&b.4)).filter(|l| lines.len() > 1 && l.5 < film.w as f64 * film.h as f64 * 0.08).map(|l| (l.1.clone(), l.2, l.4));
-    let open = lines.iter().filter(|l| !under(&l.0)).filter(|l| l.1.chars().filter(|c| c.is_alphabetic()).count() > 1 && l.2 <= 1.0).max_by(|a, b| a.4.total_cmp(&b.4)).map(|l| (l.1.clone(), l.2, l.4));
+    let open = lines.iter().filter(|l| !under(&l.0)).filter(|l| (l.1.chars().filter(|c| c.is_alphabetic()).count() > 1 || l.1.chars().any(|c| c.is_ascii_digit())) && l.2 <= 1.0).max_by(|a, b| a.4.total_cmp(&b.4)).map(|l| (l.1.clone(), l.2, l.4));
     let same = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let name = film.name.clone().map(|n| (n, "the name")).or(last.as_ref().map(|l| (l.0.clone(), "the closing words")));
     if let Some((name, what)) = name.filter(|n| !same(&n.0).is_empty()) {

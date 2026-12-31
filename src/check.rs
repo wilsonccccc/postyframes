@@ -1259,7 +1259,7 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
     }
     out.extend(gaps);
     for (i, s) in film.scenes.iter().enumerate() {
-        let ringed = |n: usize| s.nodes[n].style.looks.iter().any(|e| e.spec().name == "outline" && !e.idle());
+        let ringed = |n: usize| s.nodes[n].style.looks.iter().any(|e| ["outline", "contour"].contains(&e.spec().name) && !e.idle());
         if !(0..s.nodes.len()).any(ringed) {
             continue;
         }

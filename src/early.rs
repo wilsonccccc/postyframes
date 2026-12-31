@@ -19,7 +19,7 @@ pub fn problems(film: &Film, src: &str) -> Vec<Problem> {
     let mut out: Vec<Problem> = vec![];
     for (i, t) in tree.tags.iter().enumerate() {
         let Some(at) = t.get("at") else { continue };
-        if APART.contains(&t.name.as_str()) || crate::parts::NAMES.contains(&t.name.as_str()) || ["split", "count-from", "morph", "path", "motion", "level"].iter().any(|k| t.get(k).is_some()) || above(&tree, i).any(|u| ["world", "repeat", "story"].contains(&u.name.as_str())) {
+        if APART.contains(&t.name.as_str()) || crate::parts::NAMES.contains(&t.name.as_str()) || t.name == "around" || ["split", "count-from", "morph", "path", "motion", "level"].iter().any(|k| t.get(k).is_some()) || above(&tree, i).any(|u| ["world", "repeat", "story"].contains(&u.name.as_str())) {
             continue;
         }
         let Some(k) = scenes.iter().position(|s| tree.under(i, *s)).filter(|k| *k < film.scenes.len()) else { continue };

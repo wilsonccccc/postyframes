@@ -14,13 +14,14 @@ const SOLID: [&str; 11] = [
     "- Start every world from a light mood:",
     "- **Words stay clear.**",
 ];
-const APART: [(&str, &[&str]); 12] = [
+const APART: [(&str, &[&str]); 13] = [
     ("changes", &["## Scene changes"]),
     ("3d", &["## 3D worlds"]),
     ("falls", &["## Things that fall"]),
     ("causes", &["## Causes and promises"]),
     ("marks", &["## Marks: point at a word, a row or a thing"]),
     ("effects", &["## Effects"]),
+    ("person", &["## Around a person"]),
     ("js", &["## JavaScript", "## JavaScript libraries"]),
     ("sound", &["## Sound"]),
     ("sounds", &["## Any sound you can say"]),

@@ -53,7 +53,7 @@ pub fn explain(mut all: Vec<Problem>, src: &str) -> Vec<Problem> {
     for p in all.iter_mut().filter(|p| p.code == "element" && p.text.ends_with(END)) {
         let name = p.text.trim_start_matches('<').split('>').next().unwrap_or("").to_string();
         if let Some(t) = tree.tags.iter().find(|t| t.name == name) {
-            let near = crate::known::closest(&name, &crate::parts::NAMES).map_or(String::new(), |k| format!(". Did you mean <{k}>?"));
+            let near = crate::known::closest(&name, &[&crate::parts::NAMES[..], &["around"]].concat()).map_or(String::new(), |k| format!(". Did you mean <{k}>?"));
             p.text = format!("(line {}): <{name}> {END}{near}", line(src, t));
         }
     }

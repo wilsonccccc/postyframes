@@ -5169,6 +5169,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     src = crate::moves::expand(&src, &mut bad);
     let (fitted, offbeat) = crate::onbeat::fit(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
     src = fitted;
+    src = crate::around::expand(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
     let doubled = crate::parts::doubled(&src);
     src = crate::parts::expand(&src, &mut bad, &mut 0, wide);
     src = crate::alive::expand(&src);

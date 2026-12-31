@@ -71,6 +71,7 @@ mod music;
 mod skies;
 mod moves;
 mod note;
+mod around;
 mod parts;
 mod people;
 mod hands;
