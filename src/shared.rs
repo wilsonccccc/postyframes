@@ -934,7 +934,7 @@ fn frame(chip: &Chip, skins: &Fixed, slot: &mut Slot, world: &World, job: &Job, 
         (ends[1], ends[2]) = (SAir::new(&s.0), SAir::new(&s.1));
     }
     let v = job.view;
-    let flags = [floor.is_some(), nook.is_some(), shadow.is_some(), job.air.haze.is_some(), job.air.spot.is_some(), job.sides.is_some(), job.glowing, job.beams, job.lenses, world.shadows, nook.is_some_and(|n| n.floor.is_some()), p.clears > 0, job.soil.is_some(), job.deep, job.pane.is_some(), job.rig.filmed];
+    let flags = [floor.is_some(), nook.is_some(), shadow.is_some(), job.air.haze.is_some(), job.air.spot.is_some(), job.sides.is_some(), job.glowing, job.beams, job.lenses, world.shadows, nook.is_some_and(|n| n.floor.is_some()), p.clears > 0, job.soil.is_some(), job.deep, job.pane.is_some(), job.rig.filmed, job.rig.faithful];
     let mut scene = SScene {
         places: [
             (v.eye, v.f),

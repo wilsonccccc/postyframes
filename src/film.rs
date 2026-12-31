@@ -4577,6 +4577,9 @@ fn used(dir: &Path, text: &str) -> u64 {
 pub fn inside(dir: &Path, src: &str) -> Result<PathBuf, String> {
     let home = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
     let file = home.join(src);
+    if src.starts_with("http://") || src.starts_with("https://") {
+        return Err(format!("\"{src}\" was not found: a film has no network. Save the file next to the film"));
+    }
     let real = file.canonicalize().map_err(|_| format!("\"{src}\" was not found"))?;
     let home = home.canonicalize().map_err(|e| format!("can't open the film's folder: {e}"))?;
     if !real.starts_with(&home) {
@@ -4714,6 +4717,9 @@ fn origin(e: ElementRef, node: usize, pieces: std::ops::Range<usize>) {
 }
 
 pub fn fetch(dir: &Path, src: &str) -> Result<Vec<u8>, String> {
+    if let Some((_, code)) = src.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) {
+        return crate::lottie::base64(code).ok_or("a data: address is not proper base64".to_string());
+    }
     let name = src.trim_start_matches("./").replace('\\', "/");
     if let Some(found) = GIVEN.with_borrow(|g| g.as_ref().map(|g| g.get(&name).cloned())) {
         return found.ok_or(format!("\"{src}\" was not found"));

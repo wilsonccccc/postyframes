@@ -26,7 +26,7 @@ constant bool EVERYDAY [[function_constant(0)]];
 constant uint LEAFY = 1, GROUND = 2, ENDLESS = 4, EMIT = 8, SOFT = (EVERYDAY ? 0 : 16), MIRROR = (EVERYDAY ? 0 : 32), FLAME = (EVERYDAY ? 0 : 64), SKIN = 128, SEA = (EVERYDAY ? 0 : 256), TINT = (EVERYDAY ? 0 : 512), SHINE = 1024, SNOW = (EVERYDAY ? 0 : 2048), POOL = (EVERYDAY ? 0 : 4096), BLOCK = 8192, BEVEL = 16384, NIGHT = (EVERYDAY ? 0 : 32768), LIQUID = 65536, THIN = 131072, WOOD = 262144;
 constant uint BLEND = 1, GLOW = 2, CUT = 4, TEX = 8, HOLES = 16, SMALL = 32, SCREEN = 128;
 constant uint BACK = 1, ZENITH = (EVERYDAY ? 0 : 2);
-constant uint FLOOR = 1, NOOK = 2, SHADE = 4, HAZE = 8, SPOT = 16, SIDES = 32, GLOWING = 64, BEAMS = 128, LENSES = 256, SHADOWS = 512, NOOK_FLOOR = 1024, CLEAR = 2048, DEEP = 4096, WINDOW = 16384, FILMED = 32768;
+constant uint FLOOR = 1, NOOK = 2, SHADE = 4, HAZE = 8, SPOT = 16, SIDES = 32, GLOWING = 64, BEAMS = 128, LENSES = 256, SHADOWS = 512, NOOK_FLOOR = 1024, CLEAR = 2048, DEEP = 4096, WINDOW = 16384, FILMED = 32768, TRUE_TO = 65536;
 constant uint AIMED = (EVERYDAY ? 0 : 1), SHADED = (EVERYDAY ? 0 : 2);
 constant uint NONE = 0xFFFFFFFF;
 
@@ -150,7 +150,7 @@ static float3 hide(float3 q) {
 constant float2 SMEAR[7] = {{-0.45f, 0.054f}, {-0.3f, 0.123f}, {-0.15f, 0.203f}, {0.0f, 0.24f}, {0.15f, 0.203f}, {0.3f, 0.123f}, {0.45f, 0.054f}};
 
 static uint scratched(uint along, float3 n) {
-    return abs(n[along]) > 0.995f ? (along + 1) % 3 : along;
+    return abs(n[along]) > 0.985f ? (along + 1) % 3 : along;
 }
 
 static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
@@ -794,7 +794,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     if (dot(geo, n) < 0.0f) geo = -geo;
     if (dot(geo, view) < 0.0f && !(th.flags & LEAFY)) n = -n;
     float3 base = (th.flags & TINT) && own != th.keep ? float3(th.tint) : float3(mat.color);
-    if (mat.flags & SCREEN) {
+    if ((mat.flags & SCREEN) && (mat.flags & TEX)) {
         base = tex_sharp(kit, mat, fl, uv, e1, e2, n, view, 2.0f * max(dot(wp - eye, float3(s.fwd)), 0.05f) / (s.f * float(s.h)));
     } else if (mat.flags & TEX) {
         float2 a = float2(fl.uv[1]) - float2(fl.uv[0]), b = float2(fl.uv[2]) - float2(fl.uv[0]);
@@ -837,8 +837,9 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             base /= max(max(base.x, max(base.y, base.z)), 1.0f);
         }
         if (th.flags & WOOD) {
-            uint i = th.skin == 0 ? th.along : th.skin == 14 ? scratched(th.along, rn) : 2;
-            across = cross(n, t1 * o1[i] + t2 * o2[i]);
+            uint i = th.skin == 0 || th.skin == 14 ? th.along : 2, j = (i + 1) % 3;
+            float k = th.skin == 14 ? smooth(0.97f, 0.995f, abs(rn[i])) : 0.0f;
+            across = cross(n, t1 * (o1[i] + (o1[j] - o1[i]) * k) + t2 * (o2[i] + (o2[j] - o2[i]) * k));
         }
     }
     bool mist = (th.flags & EMIT) && uv.x > 0.5f, pooled = (th.flags & POOL) && smooth_n.y > 0.7f;
@@ -993,7 +994,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         float3 env = studio(s, bounce, 0.97f);
         gloss += (max(env - 0.95f, 0.0f) * 1.6f + env * 0.09f) * (0.35f + 0.65f * (0.05f + 0.95f * sq(sq(away))));
     }
-    if (!(th.flags & EMIT)) col = rich(col);
+    if (!(th.flags & EMIT) && !(s.flags & TRUE_TO)) col = rich(col);
     return aired(s, th, wp, col, gloss, facing);
 }
 

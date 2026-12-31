@@ -452,10 +452,11 @@ enum Skin {
 
 const SKINS: [(&str, Skin); 14] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather), ("turned", Skin::Turned)];
 
+const BRUSHED: f32 = 0.65;
 const SMEAR: [(f32, f32); 7] = [(-0.45, 0.054), (-0.3, 0.123), (-0.15, 0.203), (0.0, 0.24), (0.15, 0.203), (0.3, 0.123), (0.45, 0.054)];
 
 fn scratched(long: usize, n: V3) -> usize {
-    if n[long].abs() > 0.995 { (long + 1) % 3 } else { long }
+    if n[long].abs() > 0.985 { (long + 1) % 3 } else { long }
 }
 
 fn fan(groove: V3, n: V3, view: V3, light: V3) -> f32 {
@@ -702,6 +703,7 @@ pub struct Mesh {
 enum Num {
     Still(f32),
     Live(Expr),
+    Row(std::sync::Arc<Vec<(f64, f32)>>, f64),
     Path(std::sync::Arc<crate::physics::Path>, usize),
     Way(std::sync::Arc<Ride>, usize, f64),
     Gone(std::sync::Arc<Ride>, Expr),
@@ -713,6 +715,13 @@ impl Num {
             Num::Still(v) => *v,
             Num::Live(e) => e.at(&Now { t, u: 0.0, slots: &[] }) as f32,
             Num::Path(p, k) => fall::along(p, *k, t),
+            Num::Row(all, fps) => {
+                let i = all.partition_point(|s| s.0 <= t + 1e-6).max(1) - 1;
+                match (all.get(i), all.get(i + 1)) {
+                    (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((1.0 - (b.0 - t) * fps).clamp(0.0, 1.0) as f32),
+                    (a, _) => a.map_or(0.0, |a| a.1),
+                }
+            }
             Num::Way(r, k @ (5 | 6), by) => (r.along(*k, t) * by) as f32,
             Num::Way(r, k, more) => (r.along(*k, t) + more) as f32,
             Num::Gone(r, e) => e.at(&Now { t, u: 0.0, slots: &[r.along(4, t)] }) as f32,
@@ -721,6 +730,7 @@ impl Num {
 }
 
 thread_local! {
+    static RAWS: std::cell::RefCell<std::collections::HashMap<String, Mesh>> = std::cell::RefCell::new(Default::default());
     static LETS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
     static RIDE: std::cell::RefCell<Option<std::sync::Arc<Ride>>> = const { std::cell::RefCell::new(None) };
 }
@@ -885,6 +895,15 @@ fn swap(f: &str, lets: &[(String, String)]) -> String {
 }
 
 fn nums(v: &str, want: usize, fill: f32) -> Result<Vec<Num>, String> {
+    if let Some(s) = formula::tracked(v.trim()) {
+        let mut rows = vec![vec![]; want];
+        for (t, v) in formula::steps(s) {
+            let one = nums(v.as_deref().unwrap_or(""), want, fill)?;
+            rows.iter_mut().zip(one).for_each(|(r, n)| r.push((t, n.at(0.0))));
+        }
+        let fps = formula::CLOCK.get().0;
+        return Ok(rows.into_iter().map(|r| if r.iter().all(|x| x.1 == r[0].1) { Num::Still(r.first().map_or(fill, |x| x.1)) } else { Num::Row(std::sync::Arc::new(r), fps) }).collect());
+    }
     let mut parts = vec![];
     let (mut depth, mut cur) = (0, String::new());
     for c in v.chars() {
@@ -921,6 +940,61 @@ fn nums(v: &str, want: usize, fill: f32) -> Result<Vec<Num>, String> {
         return Err(format!("\"{v}\" needs {want} numbers"));
     }
     Ok(out)
+}
+
+fn raw(v: &str) -> Result<Mesh, String> {
+    let (id, data) = v.split_once('|').unwrap_or((v, ""));
+    if data.is_empty() {
+        return RAWS.with_borrow(|r| r.get(id).cloned()).ok_or_else(|| "shape=\"raw\" is made by the engine itself, for the shapes of a three.js scene".to_string());
+    }
+    let parts: Vec<Vec<u8>> = data.split('|').map(|p| crate::lottie::base64(p).unwrap_or_default()).collect();
+    let words = |k: usize| parts.get(k).map_or(&[][..], |p| p.as_chunks::<4>().0);
+    let real = |k: usize| words(k).iter().map(|b| f32::from_le_bytes(*b)).map(|v| if v.is_finite() { v } else { 0.0 }).collect::<Vec<f32>>();
+    let pos: Vec<V3> = real(0).as_chunks::<3>().0.to_vec();
+    let mut tri: Vec<[u32; 3]> = words(3).as_chunks::<3>().0.iter().map(|t| t.map(u32::from_le_bytes)).collect();
+    let mut mats = vec![Mat::plain([1.0; 3])];
+    let mut tri_mat = vec![0; tri.len()];
+    if let Some(ink) = parts.get(4).filter(|p| p.len() >= tri.len() * 3) {
+        let mut known: std::collections::HashMap<[u8; 3], u16> = Default::default();
+        mats.clear();
+        for (c, m) in ink.as_chunks::<3>().0.iter().zip(&mut tri_mat) {
+            let key = c.map(|v| v & 0xF8);
+            *m = *known.entry(key).or_insert_with(|| {
+                mats.push(Mat::plain(c.map(|v| v as f32 / 255.0)));
+                (mats.len() - 1) as u16
+            });
+        }
+        if mats.is_empty() {
+            mats.push(Mat::plain([1.0; 3]));
+        }
+    }
+    let whole = |t: &[u32; 3]| t.iter().all(|i| (*i as usize) < pos.len());
+    tri_mat = tri_mat.into_iter().zip(&tri).filter(|(_, t)| whole(t)).map(|(m, _)| m).collect();
+    tri.retain(whole);
+    if pos.is_empty() || tri.is_empty() {
+        return Err("a shape of the three.js scene has no surface".into());
+    }
+    let mut nor: Vec<V3> = real(1).as_chunks::<3>().0.to_vec();
+    let mut uv: Vec<[f32; 2]> = real(2).as_chunks::<2>().0.to_vec();
+    uv.resize(pos.len(), [0.0; 2]);
+    let mut pos = pos;
+    if nor.len() != pos.len() {
+        let old = std::mem::take(&mut pos);
+        let old_uv = std::mem::take(&mut uv);
+        nor.clear();
+        for t in &mut tri {
+            let p = t.map(|i| old[i as usize]);
+            let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+            let from = pos.len() as u32;
+            pos.extend(p);
+            nor.extend([n; 3]);
+            uv.extend(t.map(|i| old_uv[i as usize]));
+            *t = [from, from + 1, from + 2];
+        }
+    }
+    let made = Mesh { pos, nor, uv, tri, mats, tri_mat };
+    RAWS.with_borrow_mut(|r| r.insert(id.to_string(), made.clone()));
+    Ok(made)
 }
 
 fn colour(v: &str) -> Result<V3, String> {
@@ -1342,6 +1416,7 @@ struct Rig {
     home: f32,
     lamp: V3,
     filmed: bool,
+    faithful: bool,
 }
 
 impl Rig {
@@ -1352,12 +1427,13 @@ impl Rig {
         (a, cross(k, a))
     }
 
-    fn new(air: &Air, filmed: bool) -> Rig {
+    fn new(air: &Air, filmed: bool, faithful: bool) -> Rig {
         let light = 0.2126 * air.sky[0] + 0.7152 * air.sky[1] + 0.0722 * air.sky[2];
         Rig {
             key: norm([air.sun[0], air.sun[1].max(0.2) + 0.25, air.sun[2]]),
             side: norm([-air.sun[0] - 0.4 * air.sun[2], 0.3, -air.sun[2] + 0.4 * air.sun[0]]),
             home: air.sun[0].atan2(air.sun[2]),
+            faithful,
             filmed: filmed && air.zenith.is_none() && air.pano.is_none(),
             lamp: [0, 1, 2].map(|c| air.sky[c].max(0.55 * (air.sky[c] * 0.6 + light * 0.4) / light.max(0.02))),
         }
@@ -1882,6 +1958,7 @@ struct Thing {
     remake: Option<(String, usize, f32)>,
     bend: Option<([f32; 3], Num)>,
     tint: Option<(V3, V3, Num, usize)>,
+    hues: Option<[Num; 3]>,
     surface: Option<Surface>,
     wave: Option<(Num, f32, f32)>,
     sea: Option<Sea>,
@@ -2022,9 +2099,11 @@ pub struct World {
     props: Vec<Prop>,
     floor: Option<f32>,
     filmed: bool,
+    faithful: bool,
     camera: Vec<Num>,
     look: Vec<Num>,
     fov: Num,
+    lean: Option<Num>,
     air: Sky,
     moods: Vec<(f64, f64, Sky)>,
     panos: Vec<Pano>,
@@ -3398,6 +3477,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         Some("plain") => false,
         Some(v) => return Err(format!("finish=\"{v}\" is filmed (metal and gloss as in a product photo) or plain")),
     };
+    RAWS.with_borrow_mut(|r| r.clear());
     let mut things = vec![];
     let mut owns: Vec<(usize, f32)> = vec![];
     let (mut groups, mut parts, mut rides) = (vec![], vec![], vec![]);
@@ -3519,6 +3599,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     }
                     "pressed" => pressed(g("d").unwrap_or(""), size, g("deep").map_or(Ok(0.04), |v| v.parse::<f32>().map_err(|_| format!("{place} deep=\"{v}\" is how far the shapes are pressed in, in units, like deep=\"0.04\"")))?).map_err(|x| format!("{place} {x}"))?,
                     "cut" => cut(g("d").unwrap_or(""), size, round).map_err(|x| format!("{place} {x}"))?,
+                    "raw" => raw(g("data-raw").unwrap_or("")).map_err(|x| format!("{place} {x}"))?,
                     k if crate::scenery::SHAPES.contains(&k) => crate::scenery::shape(k, size, &g, &colour).map_err(|x| format!("{place} {x}"))?,
                     "mountain" => mountain(size, g("detail").map_or(110, |_| detail), g("seed").and_then(|v| v.parse().ok()).unwrap_or(1.0)),
                     _ => shape(kind, size, detail, tube, round, arc).map_err(|x| format!("{place} {x}"))?,
@@ -3576,10 +3657,19 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             other => return Err(format!("<{other}> can't be inside <world>. Use <mesh shape=\"box\"/>, <model src=\"chair.glb\"/>, <text>Halo</text>, <particles/>, <flame/>, <steam on=\"#cup\"/>, <light pos=\"0 1 0\"/>, <shot/> or a <group> of them")),
         };
         let mut tint = None;
+        let mut hues = None;
         let grown = tag == "mesh" && g("shape").is_some_and(|k| crate::scenery::SHAPES.contains(&k));
-        if let Some(cv) = g("color").filter(|_| !grown) {
+        let dyed = g("shape") == Some("raw") && mesh.mats.len() > 1;
+        if let Some(cv) = g("color").filter(|_| !grown && !dyed) {
             let keep = if tag == "text" && g("edge").is_some() { 1 } else { usize::MAX };
-            let c = if let Some(i) = cv.find('{') {
+            let c = if let Some(s) = formula::tracked(cv.trim()) {
+                let seen = formula::steps(s).into_iter().filter_map(|(t, v)| v.map(|v| colour(v.trim()).map(|c| (t, c)))).collect::<Result<Vec<_>, _>>().map_err(|m| format!("{place} color: {m}"))?;
+                let fps = formula::CLOCK.get().0;
+                hues = Some([0, 1, 2].map(|c| Num::Row(std::sync::Arc::new(seen.iter().map(|(t, v)| (*t, v[c])).collect()), fps)));
+                let first = seen.first().map_or([1.0; 3], |s| s.1);
+                tint = Some((first, first, Num::Still(0.0), keep));
+                first
+            } else if let Some(i) = cv.find('{') {
                 let pair: Vec<&str> = cv[..i].split_whitespace().collect();
                 let [a, b] = pair[..] else {
                     return Err(format!("{place} color=\"{cv}\": a colour that changes takes two colours and how far it is from the first to the second, 0 to 1, like color=\"#ffffff #3b6cff {{ramp(t, 1, 1.5)}}\""));
@@ -3668,6 +3758,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if g("glow").is_some() {
             mesh.mats.iter_mut().for_each(|m| m.glow = true);
+        }
+        if g("data-raw-plain").is_some() {
+            mesh.mats.iter_mut().for_each(|m| (m.glow, m.screen) = (true, Some(0.0)));
         }
         let emit = if tag == "particles" {
             let speed = num3("speed", "0 1 0", 0.0)?;
@@ -3768,6 +3861,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None if tag == "particles" => Some(0.0),
             None => None,
         };
+        let shine = shine.map(|k| if skin == Some(Skin::Satin) { k.min(BRUSHED) } else { k });
         let floor_like = tag == "mesh" && g("shape") == Some("plane");
         let rained = e.value().attr("wet").filter(|_| floor_like && g("turn").is_none() && sea.is_none() && skin != Some(Skin::Grass));
         let rained = rained.map(|v| if v.trim().is_empty() { Ok(0.7) } else { v.parse::<f32>().map_err(|_| format!("wet=\"{v}\" is how wet the ground is after rain, from 0 to 1: it darkens, mirrors what stands on it and holds puddles")) }).transpose()?.unwrap_or(0.0);
@@ -3834,7 +3928,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let closed = tag == "mesh" && g("hair").is_none() && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
-        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
+        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
         shy.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).any(|x| x.value().attr("avoid").is_some()));
         pieces.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).find_map(|x| x.value().attr("data-piece")).map(str::to_string));
     }
@@ -3939,10 +4033,12 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         props,
         floor,
         filmed,
+        faithful: a("data-raw-world").is_some(),
         camera: triple("camera", "0 1.6 5")?,
         look: triple("look", "0 0.3 0")?,
         fov: nums(a("fov").unwrap_or("35"), 1, 35.0)?.remove(0),
         air,
+        lean: a("data-raw-lean").map(|v| nums(v, 1, 0.0).map(|mut v| v.remove(0))).transpose()?,
         moods,
         panos: pictures,
         shadows: a("shadows") != Some("off"),
@@ -4881,6 +4977,9 @@ impl World {
         };
         let tints: Vec<Option<(V3, usize)>> = self.things.iter().map(|th| {
             th.tint.as_ref().map(|(a, b, k, keep)| {
+                if let Some(all) = &th.hues {
+                    return ([0, 1, 2].map(|c| all[c].at(t)), *keep);
+                }
                 let k = k.at(t).clamp(0.0, 1.0);
                 ([0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * k), *keep)
             })
@@ -5040,7 +5139,7 @@ impl World {
             0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2]
         };
         let bands = 27.0 * self.cell;
-        let rig = Rig::new(&air, self.filmed);
+        let rig = Rig::new(&air, self.filmed, self.faithful);
         let fill = norm([-fwd[0] - air.sun[0] * 0.5, 0.25, -fwd[2] - air.sun[2] * 0.5]);
         let lens = if rough || under.is_some() { None } else { self.focused(t, eye, look, fwd, h) };
         let near = 0.05f32;
@@ -5250,7 +5349,11 @@ impl World {
                 }
                 n = norm(sub(n, add(mul(t1, s1), mul(t2, s2))));
                 satin = sf.skin == Skin::Satin;
-                across = sf.along().map(|i| if satin { scratched(i, rn) } else { i }).map(|i| cross(n, add(mul(t1, o1[i]), mul(t2, o2[i]))));
+                across = sf.along().map(|i| {
+                    let k = if satin { smooth(0.97, 0.995, rn[i].abs()) } else { 0.0 };
+                    let along = |o: V3| o[i] + (o[(i + 1) % 3] - o[i]) * k;
+                    cross(n, add(mul(t1, along(o1)), mul(t2, along(o2))))
+                });
                 base = glow_edge(sheen(sf.skin, rig.filmed), base, dot(n, view));
                 if sf.skin == Skin::Turned {
                     let g = [q[2], 0.0, -q[0]];
@@ -5447,7 +5550,7 @@ impl World {
             } else {
                 (col, gloss)
             };
-            let col = if th.emit.is_none() && !mat.glow { rich(col) } else { col };
+            let col = if th.emit.is_none() && !mat.glow && !rig.faithful { rich(col) } else { col };
             let (col, gloss) = if th.ground && th.endless && (air.haze.is_none() || air.zenith.is_none()) && air.back.is_some() {
                 let (dx, dz) = (wp[0] - look[0], wp[2] - look[2]);
                 let span = dot(sub(eye, look), sub(eye, look)).sqrt().max(0.5);
@@ -5491,7 +5594,7 @@ impl World {
             let e = &mut spans[q.who as usize];
             *e = q.scr.iter().fold(*e, |e, v| [e[0].min(v[0]), e[1].max(v[0]), e[2].min(v[1]), e[3].max(v[1])]);
         }
-        let loud: Vec<f32> = spans.iter().zip(&self.things).map(|(e, th)| if th.air > 0.0 || th.night { 0.0 } else if th.emit.is_some() { 1.0 } else { smooth(0.014, 0.03, (e[1] - e[0]).max(e[3] - e[2]) / bh as f32) }).collect();
+        let loud: Vec<f32> = spans.iter().zip(&self.things).map(|(e, th)| if th.air > 0.0 || th.night || self.faithful { 0.0 } else if th.emit.is_some() { 1.0 } else { smooth(0.014, 0.03, (e[1] - e[0]).max(e[3] - e[2]) / bh as f32) }).collect();
         let glowing = subs.iter().any(|q| mat_of(q.who as usize, q.mat).glow && loud[q.who as usize] > 0.0);
         let beams = lamps.iter().any(|l| l.aim.is_some_and(|a| a.3 > 0.0));
         let glassy = |who: usize| self.things[who].glass.is_some();

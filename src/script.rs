@@ -101,7 +101,7 @@ mod engine {
             crate::film::fetch(&files.dir, &file).map_err(|m| if file.starts_with('.') || file.contains('/') || file.ends_with(".js") || file.ends_with(".mjs") { format!("import: {m}") } else { format!("import \"{asked}\": a bare name needs a file. Save the library's ES module build next to the film and write import ... from \"./{asked}.js\", or name it once: <script type=\"importmap\">{{\"imports\": {{\"{asked}\": \"./{asked}.js\"}}}}</script>") })
         };
         let code = match got {
-            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Ok(b) => super::drawn_here(String::from_utf8_lossy(&b).into_owned()),
             Err(m) => {
                 let m = CString::new(m).unwrap_or_default();
                 unsafe { qjs::JS_ThrowReferenceError(ctx, c"%s".as_ptr(), m.as_ptr()) };
@@ -197,7 +197,7 @@ mod engine {
                 let l = l.rsplit(['(', ' ']).next()?;
                 let mut p = l.rsplitn(3, ':');
                 let (c, n, f) = (p.next()?.parse::<usize>().ok()?, p.next()?.parse::<usize>().ok()?, p.next()?.to_string());
-                (f != "page.js" && f != "canvas.js" && f != "eval_script").then_some((f, n, c))
+                (f != "page.js" && f != "canvas.js" && f != "scene.js" && f != "eval_script").then_some((f, n, c))
             };
             let all: Vec<(String, usize, usize)> = lines.filter_map(spot).collect();
             let hint = self.ctx.with(|ctx| {
@@ -347,6 +347,7 @@ fn native(op: &str, a: &str, b: &str, dir: &std::path::Path, ruler: &std::cell::
             Ok(if a == 255 { format!("rgb({r}, {g}, {b})") } else { format!("rgba({r}, {g}, {b}, {})", (a as f64 / 255.0 * 1000.0).round() / 1000.0) })
         }
         "file" => crate::film::fetch(dir, a).map(|b| String::from_utf8_lossy(&b).into_owned()),
+        "bytes" => crate::film::fetch(dir, a).map(|b| crate::lottie::coded(&b)),
         "image" => {
             let bytes = crate::film::fetch(dir, a)?;
             let (p, _) = crate::film::pixels(&bytes).ok_or_else(|| format!("the picture {}", crate::film::unread(&bytes, a)))?;
@@ -541,6 +542,41 @@ pub fn plain(src: &str) -> bool {
     !paged(src) && !scripts(src).any(|(tag, _)| attr(tag, "src").is_some())
 }
 
+fn drawn_here(mut code: String) -> String {
+    if code.contains("isWebGLRenderer") || code.contains("WebGLRenderer(") {
+        for (name, by) in [("WebGLRenderer", "__three"), ("PMREMGenerator", "__threeSky")] {
+            if let Some((at, arg)) = built_by(&code, name) {
+                code.insert_str(at, &format!("return globalThis.{by}({arg});"));
+            }
+        }
+    }
+    code
+}
+
+fn built_by(code: &str, name: &str) -> Option<(usize, String)> {
+    let letter = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut names: Vec<String> = vec![name.into()];
+    for (i, w) in code.match_indices(&format!(" as {name}")) {
+        names.extend(code[..i].rsplit(|c| !letter(c)).next().filter(|_| !code[i + w.len()..].starts_with(letter)).map(String::from));
+    }
+    for (i, w) in code.match_indices(&format!(".{name}=")) {
+        names.extend(code[i + w.len()..].split(|c| !letter(c)).next().filter(|n| !n.is_empty()).map(String::from));
+    }
+    names.iter().rev().find_map(|n| {
+        [format!("class {n}{{"), format!("class {n} {{"), format!("function {n}(")].iter().find_map(|head| {
+            let from = code.find(head.as_str()).filter(|i| !code[..*i].ends_with(letter))?;
+            let open = if head.starts_with("class") { from + head.len() + code[from + head.len()..].find("constructor(")? + 11 } else { from + head.len() - 1 };
+            let arg: String = code[open + 1..].trim_start().chars().take_while(|c| letter(*c)).collect();
+            let mut deep = 0;
+            let close = code[open..].char_indices().find_map(|(i, c)| {
+                deep += match c { '(' | '{' => 1, ')' | '}' => -1, _ => 0 };
+                (deep == 0).then_some(open + i)
+            })?;
+            Some((close + code[close..].find('{')? + 1, arg)).filter(|a| !a.1.is_empty())
+        })
+    })
+}
+
 fn paged(src: &str) -> bool {
     scripts(src).any(|(tag, text)| {
         let code = naked(text);
@@ -580,7 +616,7 @@ fn play(src: &str, dir: &std::path::Path) -> Result<String, (String, String)> {
     let place = |p: &str| { let p = p.to_string(); move |m: String| (p, m) };
     let start = std::time::Instant::now();
     let mut js = engine::Js::new(PRELUDE).ok_or_else(|| ("<script>".to_string(), "JavaScript could not start".to_string()))?;
-    js.page(&[("canvas.js", include_str!("canvas.js")), ("page.js", include_str!("page.js"))], dir).map_err(place("<script>"))?;
+    js.page(&[("canvas.js", include_str!("canvas.js")), ("page.js", include_str!("page.js")), ("scene.js", include_str!("three.js"))], dir).map_err(place("<script>"))?;
     let run = |js: &mut engine::Js, owner: f64, j: &Value| -> Result<(), (String, String)> {
         let (n, kind) = (j["n"].as_f64().unwrap_or(0.0), j["kind"].as_str().unwrap_or(""));
         let line = j["line"].as_u64().unwrap_or(1).max(1) as usize;
@@ -589,7 +625,7 @@ fn play(src: &str, dir: &std::path::Path) -> Result<String, (String, String)> {
         js.ask("begin", owner, n, None).map_err(place(&name))?;
         let code = match j["src"].as_str() {
             Some(file) if file.contains("://") || file.starts_with("//") => return Err((name, "scripts load from files in the film's folder, not from the web. Save the library next to the film".into())),
-            Some(file) if kind != "data" => Some(crate::film::fetch(dir, file).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(place(&name))?),
+            Some(file) if kind != "data" => Some(crate::film::fetch(dir, file).map(|b| drawn_here(String::from_utf8_lossy(&b).into_owned())).map_err(place(&name))?),
             _ => None,
         };
         match kind {

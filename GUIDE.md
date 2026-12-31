@@ -781,9 +781,12 @@ function wave(t, frame) {
 |---|---|
 | d3, d3 maps with topojson, Observable Plot, GSAP (SplitText, DrawSVG, MotionPath), anime.js 3 and 4, Motion, SVG.js, Rough.js, Vivus, flubber, dagre, matter.js, simplex-noise, SplitType, Typed.js, jQuery, React 18 (browser build, `React.createElement`) | works |
 | Chart.js, ECharts, p5 in 2D, Snap.svg | works partly: no shadows, blend modes, image pixels or pattern fills on a canvas, and no 3D |
-| three.js and all WebGL (write a `<world>`), KaTeX, d3-cloud, textures.js, and code that waits for clicks or the network | does not |
+| three.js from r147 on, with its controls, geometries and GLTFLoader | works, see below |
+| Other WebGL (write a `<world>`), KaTeX, d3-cloud, textures.js, and code that waits for clicks or the network | does not |
 
 What the page does not have stops with an error that names it, the line in the library and another way.
+
+**three.js.** Code you have runs as it is: save `three.module.js` (and `three.core.js`, if the version has one) next to the film, name it in an import map, and render to `renderer.domElement` on the page. The engine draws the scene itself, without WebGL, and knows every object: give a mesh a `name` and `check` speaks of it. Meshes, instances, lines, points, moving points of a geometry, lights, shadows, fog, picture and canvas textures, `AnimationMixer` and both cameras work. Own shaders, `EffectComposer` (use `filter: bloom(0.4)` on the canvas), sprites and figures with bones (use `<model src>`) are errors that say so. For something new write a `<world>`: it is shorter and has more materials.
 
 **Lottie.** `<lottie src="party.json" loop style="width: 60fu"/>` plays a Lottie file, `.json` or the packed `.lottie` (`speed`, `start`). Pictures inside it are drawn when they are embedded or packed in the `.lottie`. Masks that add, cut out or are turned inside out work, and so do blend modes and words, drawn in the film's font. Words that move letter by letter, 3D and expressions inside it give an error.
 

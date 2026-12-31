@@ -164,11 +164,16 @@ fn drawn_back(v: &mut View, side: usize, q: f32) {
 
 impl World {
     pub(super) fn view_by(&self, t: f64, w: usize, h: usize, tw: &Twist) -> View {
-        let f = 1.0 / (tw.fov.unwrap_or_else(|| self.fov.at(t)).clamp(5.0, 150.0).to_radians() / 2.0).tan();
+        let f = 1.0 / (tw.fov.unwrap_or_else(|| self.fov.at(t)).clamp(if self.faithful { 0.5 } else { 5.0 }, 150.0).to_radians() / 2.0).tan();
         let aspect = w as f32 / h as f32;
         let mut v = self.stand(t, f, aspect, tw.shots.as_ref().unwrap_or(&self.shots), tw.lift.as_ref().map_or(0.0, |l| l.at(t)));
         if let Some(k) = tw.keep.as_ref().or(self.keep.as_ref()) {
             (0..4).for_each(|side| drawn_back(&mut v, side, k.at(side, t)));
+        }
+        if let Some(lean) = &self.lean {
+            let (s, c) = crate::exact::sin_cos(lean.at(t).to_radians() as f64);
+            let (s, c) = (s as f32, c as f32);
+            (v.right, v.up) = (super::add(super::mul(v.right, c), super::mul(v.up, -s)), super::add(super::mul(v.up, c), super::mul(v.right, s)));
         }
         v
     }

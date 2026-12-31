@@ -6329,6 +6329,75 @@ data.forEach((v, i) => document.querySelector("#s").append(bar(i, v * size)));
     let _ = std::fs::remove_dir_all(d);
 }
 
+const SMALL_THREE: &str = r##"globalThis.__THREE__ = "170";
+export class WebGLRenderer{constructor(e={}){throw new Error("no WebGL")}get isWebGLRenderer(){return true}}
+const hue = (v) => ({ r: (v >> 16 & 255) / 255, g: (v >> 8 & 255) / 255, b: (v & 255) / 255, isColor: true });
+const list = (v, itemSize) => ({ array: v, itemSize, count: v.length / itemSize, version: 0 });
+const at = (x, y, z) => ({ elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1], determinant: () => 1 });
+let made = 0;
+export const material = (type, color, more) => ({ type, [`is${type}`]: true, color: hue(color), ...more });
+export const box = (name, x, y, z, m) => ({ isMesh: true, type: "Mesh", name, uuid: `u${made++}`, visible: true, children: [], material: m, matrixWorld: at(x, y, z), geometry: { uuid: `g${made++}`, groups: [], index: null, attributes: { position: list(Float32Array.from([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3) } } });
+export const place = (o, x, y, z) => { o.matrixWorld = at(x, y, z); };
+export const scene = (color) => ({ type: "Scene", visible: true, children: [], background: hue(color), updateMatrixWorld() {} });
+export const camera = () => ({ type: "PerspectiveCamera", isPerspectiveCamera: true, fov: 50, zoom: 1, matrixWorld: at(0, 0, 6), updateMatrixWorld() {} });
+"##;
+
+fn three_film(name: &str, body: &str) -> (PathBuf, PathBuf) {
+    let (d, f) = page_film(name, &format!(r##"<scene id="s" duration="2s"><script type="importmap">{{"imports": {{"three": "./three.module.js"}}}}</script><script type="module">import * as THREE from "three";
+const scene = THREE.scene(0x101820), camera = THREE.camera(), renderer = new THREE.WebGLRenderer({{ antialias: true }});
+renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+let tick = () => {{}};
+{body}
+renderer.setAnimationLoop((ms) => {{ tick(ms / 1000); renderer.render(scene, camera); }});</script></scene>"##));
+    std::fs::write(d.join("three.module.js"), SMALL_THREE).unwrap();
+    (d, f)
+}
+
+#[test]
+fn a_three_js_scene_is_drawn_and_its_objects_are_known_by_name() {
+    let (d, f) = three_film("three-scene", r##"const card = THREE.box("card", -1.5, 0, 0, THREE.material("MeshBasicMaterial", 0xff0000)); scene.children.push(card);
+tick = (t) => { THREE.place(card, -1.5 + t * 1.5, 0, 0); card.material.color = { r: 1 - t / 2, g: t / 2, b: 0 }; };"##);
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("#card") && text.contains("0 errors"), "{text}");
+    let seen = |at: &str| {
+        let png = d.join("a.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_rgb8();
+        let (w, h) = p.dimensions();
+        (p.get_pixel(w / 2, h / 2).0, p.get_pixel(2, 2).0)
+    };
+    let (first, back) = seen("0");
+    assert!(back[2] > back[0] && back == first, "{first:?} {back:?}");
+    let (mid, _) = seen("1");
+    assert!(mid != first && mid[0] > 150 && mid[1] > 150 && mid[2] < 40, "{first:?} {mid:?}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn what_three_js_code_can_not_have_here_is_named_with_another_way() {
+    for (name, body, says) in [
+        ("shader", r##"scene.children.push(THREE.box("a", 0, 0, 0, THREE.material("ShaderMaterial", 0)));"##, ["ShaderMaterial on a", "MeshStandardMaterial"]),
+        ("sprite", r##"scene.children.push({ ...THREE.box("a", 0, 0, 0, THREE.material("SpriteMaterial", 0)), isMesh: false, isSprite: true });"##, ["a Sprite", "PlaneGeometry"]),
+        ("bones", r##"scene.children.push({ ...THREE.box("a", 0, 0, 0, THREE.material("MeshBasicMaterial", 0)), isSkinnedMesh: true });"##, ["SkinnedMesh", "<model"]),
+        ("target", "renderer.setRenderTarget({});", ["EffectComposer", "bloom"]),
+        ("context", "renderer.getContext();", ["renderer.getContext()", "no WebGL"]),
+    ] {
+        let (d, f) = three_film(&format!("three-{name}"), body);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 1 && says.iter().all(|s| text.contains(s)) && !text.contains("scene.js"), "{name}: {text}");
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+#[test]
+fn a_film_cannot_name_the_raw_shape_itself() {
+    let (d, f) = page_film("raw-shape", r##"<scene id="s" duration="1s"><world style="position: absolute; inset: 0px"><mesh id="a" shape="raw"/></world></scene>"##);
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 1 && text.contains("made by the engine itself"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
 #[test]
 fn what_the_page_lacks_is_named_with_the_line_and_a_way_out() {
     let (d, f) = page_film("page-lacks", r##"<script src="lib.js"></script><scene id="s" duration="1s"><canvas id="k" width="100" height="100"></canvas>

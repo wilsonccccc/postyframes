@@ -370,7 +370,7 @@ fn linger(t: f64) {
     }
 }
 
-pub(super) const RARE: [u32; 3] = [16 | 32 | 64 | 256 | 512 | 2048 | 4096 | 32768, 2, 1 | 2];
+pub(super) const RARE: [u32; 3] = [16 | 32 | 64 | 256 | 512 | 2048 | 4096 | 32768 | 65536, 2, 1 | 2];
 
 pub fn everyday(world: &World) -> bool {
     let thing = |th: &super::Thing| th.soft || th.mirror || th.flame.is_some() || th.sea.is_some() || th.tint.is_some() || th.surface.as_ref().is_some_and(|s| s.snow.is_some()) || th.pool > 0 || th.night;

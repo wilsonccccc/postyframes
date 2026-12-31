@@ -42,7 +42,7 @@ struct Scene {
 const LEAFY = 1u; const GROUND = 2u; const ENDLESS = 4u; const EMIT = 8u; const SOFT = 16u; const MIRROR = 32u; const FLAME = 64u; const SKIN = 128u; const SEA = 256u; const TINT = 512u; const SHINE = 1024u; const SNOW = 2048u; const POOL = 4096u; const BLOCK = 8192u; const BEVEL = 16384u; const NIGHT = 32768u; const LIQUID = 65536u; const THIN = 131072u; const WOOD = 262144u;
 const BLEND = 1u; const GLOW = 2u; const CUT = 4u; const TEX = 8u; const HOLES = 16u; const SMALL = 32u; const WORN = 64u; const SCREEN = 128u;
 const BACK = 1u; const ZENITH = 2u;
-const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u; const FILMED = 32768u;
+const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u; const FILMED = 32768u; const TRUE_TO = 65536u;
 const AIMED = 1u; const SHADED = 2u;
 const NONE = 0xFFFFFFFFu;
 const TURN = 6.28318530718;
@@ -214,7 +214,7 @@ fn hide(q: vec3f) -> vec3f {
     return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
 }
 fn scratched(along: u32, n: vec3f) -> u32 {
-    return select(along, (along + 1u) % 3u, abs(n[along]) > 0.995);
+    return select(along, (along + 1u) % 3u, abs(n[along]) > 0.985);
 }
 fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
     let grain = things[who].grain;
@@ -1044,7 +1044,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     if (dot(geo, view) < 0.0 && !has(bits, LEAFY)) { n = -n; }
     var base = m.color;
     if (has(bits, TINT) && (which >> 24u) != things[who].keep) { base = v3(things[who].tint); }
-    if (has(m.flags, SCREEN)) {
+    if (has(m.flags, SCREEN) && has(m.flags, TEX)) {
         base = tex_sharp(m, id, uv, e1, e2, n, view, 2.0 * max(dot(wp - eye, s.fwd), 0.05) / (s.f * f32(s.h)));
     } else if (has(m.flags, TEX)) {
         let a = v2(tris[id].uv[1]) - v2(tris[id].uv[0]);
@@ -1101,8 +1101,10 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             base /= max(max(base.x, max(base.y, base.z)), 1.0);
         }
         if (has(bits, WOOD)) {
-            let i = select(select(2u, things[who].along, things[who].skin == 0u), scratched(things[who].along, rn), things[who].skin == 14u);
-            across = cross(n, t1 * o1[i] + t2 * o2[i]);
+            let i = select(2u, things[who].along, things[who].skin == 0u || things[who].skin == 14u);
+            let j = (i + 1u) % 3u;
+            let k = select(0.0, ease(0.97, 0.995, abs(rn[i])), things[who].skin == 14u);
+            across = cross(n, t1 * (o1[i] + (o1[j] - o1[i]) * k) + t2 * (o2[i] + (o2[j] - o2[i]) * k));
         }
     }
     let mist = has(bits, EMIT) && uv.x > 0.5;
@@ -1290,7 +1292,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         let env = studio(bounce, 0.97);
         gloss += (max(env - 0.95, vec3f(0.0)) * 1.6 + env * 0.09) * (0.35 + 0.65 * (0.05 + 0.95 * sq(sq(away))));
     }
-    if (!has(bits, EMIT)) { col = rich(col); }
+    if (!has(bits, EMIT) && !has(s.flags, TRUE_TO)) { col = rich(col); }
     return aired(bits, wp, col, gloss, facing);
 }
 

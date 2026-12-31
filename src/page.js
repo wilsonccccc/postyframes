@@ -18,6 +18,7 @@ const kebab = (k) => k.startsWith("--") ? k : k === "cssFloat" ? "float" : k.rep
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const short = (n) => { const s = String(Math.round(n * 1e4) / 1e4); return s === "-0" ? "0" : s; };
 class PageError extends Error { constructor(m) { super(m); this.name = "PageError"; } }
+const size_of = (i) => size[i];
 const no = (what, way) => { throw new PageError(`${what} is not in the film's page. ${way}`); };
 const live = (n) => { for (; n; n = n.parentNode) if (n === holder) return true; return false; };
 
@@ -314,7 +315,7 @@ class SVGSVGElement extends SVGGraphicsElement {
   suspendRedraw() {} unsuspendRedraw() {} pauseAnimations() {}
 }
 class HTMLImageElement extends HTMLElement {
-  fetched() { this._size = null; const src = this.getAttribute("src"); if (!src) return; if (src.startsWith("data:")) no("an image from a data: address", "Save the picture as a file next to the film"); try { this._size = call("image", src, "").split(" ").map(Number); } catch (e) { wait(() => this.onerror ? this.onerror(new Event("error")) : fail(e), 0); return; } wait(() => this.dispatchEvent(new Event("load")), 0); }
+  fetched() { this._size = null; const src = this.getAttribute("src"); if (!src) return; if (src.startsWith("data:") && !/^data:image\/(png|jpe?g|webp);base64,/.test(src)) no("an image from a data: address", "Save the picture as a file next to the film"); try { this._size = call("image", src, "").split(" ").map(Number); } catch (e) { wait(() => this.onerror ? this.onerror(new Event("error")) : fail(e), 0); return; } wait(() => this.dispatchEvent(new Event("load")), 0); }
   get src() { return this.getAttribute("src") || ""; } set src(v) { this.setAttribute("src", v); }
   get naturalWidth() { return this._size?.[0] ?? 0; } get naturalHeight() { return this._size?.[1] ?? 0; }
   get width() { return num(this.getAttribute("width")) || this.naturalWidth; } set width(v) { this.setAttribute("width", v); }
@@ -673,13 +674,47 @@ G.XMLSerializer = class { serializeToString(n) { return write(n); } };
 G.DOMMatrix = function (v) { return matrix(Array.isArray(v) ? v : v ? read(v, () => [0, 0]) : [1, 0, 0, 1, 0, 0]); };
 G.WebKitCSSMatrix = G.DOMMatrix;
 G.DOMPoint = function (x = 0, y = 0) { return { x, y, z: 0, w: 1, matrixTransform: (m) => m.transformPoint({ x, y }) }; };
-G.fetch = (file) => { try { file = String(file?.url ?? file); if (/^[a-z]+:|^\/\//i.test(file)) throw new PageError(`fetch("${file}"): a film has no network. Save the file next to the film and fetch("name.json")`); const body = call("file", file, ""); return Promise.resolve({ ok: true, status: 200, statusText: "OK", url: file, headers: { get: () => null }, text: async () => body, json: async () => JSON.parse(body), clone() { return this; } }); } catch (e) { return Promise.reject(e); } };
+const SIX = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", SIXES = new Uint8Array(128);
+for (let i = 0; i < 64; i++) SIXES[SIX.charCodeAt(i)] = i;
+const bytesOf = (text) => {
+  const end = text.indexOf("="), size = end < 0 ? text.length : end, out = new Uint8Array(size * 3 >> 2);
+  for (let i = 0, o = 0; i < size; i += 4) {
+    const v = SIXES[text.charCodeAt(i)] << 18 | SIXES[text.charCodeAt(i + 1)] << 12 | (i + 2 < size ? SIXES[text.charCodeAt(i + 2)] << 6 : 0) | (i + 3 < size ? SIXES[text.charCodeAt(i + 3)] : 0);
+    out[o++] = v >> 16; if (o < out.length) out[o++] = v >> 8 & 255; if (o < out.length) out[o++] = v & 255;
+  }
+  return out;
+};
+const textOf = (b) => { const out = []; for (let i = 0; i < b.length; i += 3) { const v = b[i] << 16 | (b[i + 1] ?? 0) << 8 | (b[i + 2] ?? 0); out.push(SIX[v >> 18] + SIX[v >> 12 & 63] + (i + 1 < b.length ? SIX[v >> 6 & 63] : "=") + (i + 2 < b.length ? SIX[v & 63] : "=")); } return out.join(""); };
+G.TextEncoder ||= class { encode(v = "") { return Uint8Array.from([...unescape(encodeURIComponent(v))].map((c) => c.charCodeAt(0))); } };
+G.TextDecoder ||= class {
+  decode(v) {
+    const b = v ? new Uint8Array(v.buffer ?? v, v.byteOffset ?? 0, v.byteLength) : [], out = [];
+    for (let i = 0; i < b.length;) {
+      const c = b[i], more = c < 0x80 ? 0 : c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+      let code = more ? c & (0x3f >> more) : c;
+      for (let k = 1; k <= more; k++) code = code << 6 | (b[i + k] ?? 0) & 63;
+      out.push(String.fromCodePoint(Math.min(code, 0x10ffff))); i += more + 1;
+    }
+    return out.join("");
+  }
+};
+class Piece {
+  constructor(parts = [], o = {}) { this.type = o.type || ""; const all = parts.map((p) => typeof p === "string" ? new G.TextEncoder().encode(p) : p instanceof Piece ? p.bytes : new Uint8Array(p.buffer ?? p, p.byteOffset ?? 0, p.byteLength)); this.bytes = new Uint8Array(all.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of all) { this.bytes.set(p, at); at += p.length; } }
+  get size() { return this.bytes.length; }
+  async arrayBuffer() { return this.bytes.slice().buffer; } async text() { return new G.TextDecoder().decode(this.bytes); }
+}
+G.URL ||= class { constructor(v, base = "") { this.href = /^[a-z]+:/i.test(v) ? v : String(base).replace(/[^/]*$/, "") + v; } toString() { return this.href; } };
+G.URL.createObjectURL = (b) => { if (!(b instanceof Piece)) no("URL.createObjectURL()", "Save the file next to the film"); return `data:${b.type || "image/png"};base64,${textOf(b.bytes)}`; };
+G.URL.revokeObjectURL = () => {};
+G.Headers = class { constructor(v) { this.map = new Map(Object.entries(v ?? {})); } get(k) { return this.map.get(k) ?? null; } set(k, v) { this.map.set(k, v); } has(k) { return this.map.has(k); } };
+G.Request = class { constructor(url, o) { this.url = String(url?.url ?? url); Object.assign(this, o); } };
+G.fetch = (file) => { try { file = String(file?.url ?? file); if (/^[a-z]+:|^\/\//i.test(file)) throw new PageError(`fetch("${file}"): a film has no network. Save the file next to the film and fetch("name.json")`); const raw = () => bytesOf(call("bytes", file, "")).buffer, body = call("file", file, ""); return Promise.resolve({ ok: true, status: 200, statusText: "OK", url: file, headers: { get: () => null }, text: async () => body, json: async () => JSON.parse(body), arrayBuffer: async () => raw(), blob: async () => new Piece([raw()]), clone() { return this; } }); } catch (e) { return Promise.reject(e); } };
 G.structuredClone ||= (v) => { const seen = new Map(), copy = (x) => { if (typeof x !== "object" || !x) return x; if (seen.has(x)) return seen.get(x); if (x instanceof Real) return new G.Date(+x); if (ArrayBuffer.isView(x)) return x.slice(); const o = x instanceof Map ? new Map() : x instanceof Set ? new Set() : Array.isArray(x) ? [] : {}; seen.set(x, o); if (x instanceof Map) x.forEach((b, a) => o.set(copy(a), copy(b))); else if (x instanceof Set) x.forEach((a) => o.add(copy(a))); else for (const k of Object.keys(x)) o[k] = copy(x[k]); return o; }; return copy(v); };
 const say = (level) => (...a) => { call("say", level, a.map((x) => typeof x === "string" ? x : x instanceof Error ? x.message : x?.nodeType === 1 ? `<${x.localName}>` : (() => { try { return JSON.stringify(x) ?? String(x); } catch { return String(x); } })()).join(" ")); };
 G.console = { log: say("log"), info: say("log"), debug: () => {}, warn: say("warning"), error: say("error"), table: say("log"), group: () => {}, groupCollapsed: () => {}, groupEnd: () => {}, time: () => {}, timeEnd: () => {}, trace: () => {}, assert: (ok, ...a) => { if (!ok) G.console.error(...a); }, count: () => {}, dir: say("log") };
-for (const [k, way] of [["XMLHttpRequest", "Use fetch(\"file.json\") for a file next to the film"], ["Worker", "Run the code in the film's own script"], ["WebSocket", "A film has no network. Save the data next to the film"], ["EventSource", "A film has no network. Save the data next to the film"], ["AudioContext", "Write <audio> or sound=\"...\" in the film's markup"], ["Audio", "Write <audio src> in the film's markup"], ["OffscreenCanvas", "Use document.createElement(\"canvas\")"], ["FileReader", "Use fetch(\"file.txt\") for a file next to the film"], ["Blob", "Save the file next to the film"], ["alert", "Use console.log"], ["prompt", "Write the value in the film"], ["confirm", "Write the value in the film"], ["open", "A film has one page"], ["importScripts", "Use <script src>"]]) outside(k, way);
-delete G.Worker; delete G.OffscreenCanvas; delete G.Blob; delete G.FileReader; delete G.AudioContext;
-const gone = { Worker: "Run the code in the film's own script", OffscreenCanvas: "Use document.createElement(\"canvas\")", Blob: "Save the file next to the film", FileReader: "Use fetch(\"file.txt\")", AudioContext: "Write <audio> or sound=\"...\" in the film's markup", localStorage: "Keep the value in a variable", sessionStorage: "Keep the value in a variable", indexedDB: "Keep the value in a variable", WebAssembly: "Use the plain JavaScript build of the library (often called asm or js)", process: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", require: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", module: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", exports: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", crypto: "Use Math.random, which gives the same numbers in every render", URL: "Write file names as plain text", TextEncoder: "Use strings", customElements: "Build normal elements instead of a web component" };
+for (const [k, way] of [["XMLHttpRequest", "Use fetch(\"file.json\") for a file next to the film"], ["Worker", "Run the code in the film's own script"], ["WebSocket", "A film has no network. Save the data next to the film"], ["EventSource", "A film has no network. Save the data next to the film"], ["AudioContext", "Write <audio> or sound=\"...\" in the film's markup"], ["Audio", "Write <audio src> in the film's markup"], ["OffscreenCanvas", "Use document.createElement(\"canvas\")"], ["FileReader", "Use fetch(\"file.txt\") for a file next to the film"], ["alert", "Use console.log"], ["prompt", "Write the value in the film"], ["confirm", "Write the value in the film"], ["open", "A film has one page"], ["importScripts", "Use <script src>"]]) outside(k, way);
+delete G.Worker; delete G.OffscreenCanvas; G.Blob = Piece; delete G.FileReader; delete G.AudioContext;
+const gone = { Worker: "Run the code in the film's own script", OffscreenCanvas: "Use document.createElement(\"canvas\")", FileReader: "Use fetch(\"file.txt\")", AudioContext: "Write <audio> or sound=\"...\" in the film's markup", localStorage: "Keep the value in a variable", sessionStorage: "Keep the value in a variable", indexedDB: "Keep the value in a variable", WebAssembly: "Use the plain JavaScript build of the library (often called asm or js)", process: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", require: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", module: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", exports: "Load the browser build of the library (often in dist/, .umd or .min.js), not the Node one", crypto: "Use Math.random, which gives the same numbers in every render", URL: "Write file names as plain text", TextEncoder: "Use strings", customElements: "Build normal elements instead of a web component" };
 if (typeof G.Intl === "undefined") {
   const form = (o = {}) => (v) => {
     v = +v;
@@ -951,6 +986,16 @@ const put = (r, up) => {
   if (r.steps.size || part || r.live) a.set("data-pf", [r.id, r.born > up.born || r.was !== null ? r.born : "-", r.gone ?? "-", r.was ?? "-"].join(" "));
   if (el.namespaceURI === SVG) for (const [k, to] of [["stroke-dashoffset", "data-pf-slide"], ["stroke-dasharray", "data-pf-dash"], ["fill-rule", "data-pf-rule"]]) if (a.has(k)) { if (a.get(k) !== "none" && !(k === "fill-rule" && a.get(k) !== "evenodd") && !(k === "stroke-dashoffset" && a.get(k) === "0")) a.set(to, a.get(k)); a.delete(k); }
   let more = "";
+  if (tag === "canvas" && el.scene3) {
+    const made = el.scene3.write(), css = readCss(r.first.get("style") || ""), size = [];
+    if (!css.has("width") && !value(el, "width")) size.push(`width: ${num(el.getAttribute("width")) || 300}px`);
+    if (!css.has("height") && !value(el, "height")) size.push(`height: ${num(el.getAttribute("height")) || 150}px`);
+    const full = num(el.getAttribute("width")) >= size_of(0) && num(el.getAttribute("height")) >= size_of(1);
+    if (full && !css.has("position") && !css.has("inset")) size.push("position: absolute; left: 0px; top: 0px");
+    a.delete("width"); a.delete("height");
+    a.set("style", [r.first.get("style"), ...size].filter(Boolean).join("; "));
+    return `<world${[...a].filter(([, v]) => v !== null).map(([k, v]) => ` ${k}="${quoted(v)}"`).join("")} data-raw-world=""${made.attrs}>${made.body}</world>`;
+  }
   if (tag === "canvas") {
     const w = num(el.getAttribute("width")) || 300, h = num(el.getAttribute("height")) || 150;
     tag = "svg"; a.set("viewBox", `0 0 ${w} ${h}`); a.delete("width"); a.delete("height");
@@ -1028,6 +1073,7 @@ G.__page = {
     for (const n of made) current.parentNode.insertBefore(n, current);
     if (owner) for (const n of made) for (const d of n.localName === "draw" ? [n] : n.nodeType === 1 ? items(n).filter((e) => e.localName === "draw") : []) G.__page.draw(jobs.push(d) - 1);
   },
+  now: () => frame, quoted, Wrong: PageError,
   time(s) { clock = s * 1000; },
   next(until) {
     let best = null;

@@ -75,6 +75,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/draw.rs`, `src/vector.rs` | 2D drawing |
 | `src/formula.rs`, `src/script.rs` | formulas and JavaScript |
 | `src/page.js`, `src/canvas.js` | the page that libraries see: elements, timers, canvas. `script.rs` runs it once along film time and writes the changes into the film |
+| `src/three.js` | stands in for the WebGL renderer of three.js: writes its scene, frame by frame, as a `<world>` |
 | `src/moves.rs` | ready-made movements |
 | `src/tell.rs`, `src/brief.rs` | movement in words; comparing a film with its brief |
 | `src/sound.rs` | sound files, effects, the mix |

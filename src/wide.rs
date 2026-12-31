@@ -404,7 +404,7 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             [0.97 + hair([r * 110.0, q[1] * 110.0, all(s, 0.5)], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, all(s, 7.5)], 26.0) * 0.08; 3]
         }
         Skin::Satin => {
-            let end = n[sf.long].abs().simd_gt(0.995);
+            let end = n[sf.long].abs().simd_gt(0.985);
             let (l, a, c) = (end.select(a, l), end.select(c, a), end.select(l, c));
             [0.96 + hair([l * 1.1, a * 150.0, c * 150.0], 150.0) * 0.2 + hair([l * 0.8, a * 70.0, c * 70.0], 70.0) * 0.12; 3]
         }
@@ -932,8 +932,8 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             across = sf.along().map(|i| {
                 let (mut a, mut b) = (o1[i], o2[i]);
                 if satin {
-                    let end = rn[i].abs().simd_gt(0.995);
-                    (a, b) = (end.select(o1[(i + 1) % 3], a), end.select(o2[(i + 1) % 3], b));
+                    let k = smooth(all(s, 0.97), all(s, 0.995), rn[i].abs());
+                    (a, b) = (a + (o1[(i + 1) % 3] - a) * k, b + (o2[(i + 1) % 3] - b) * k);
                 }
                 cross(n, add(mul(t1, a), mul(t2, b)))
             });
@@ -1135,7 +1135,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             }
         }
     }
-    let mut col = rich(s, col);
+    let mut col = if d.job.rig.faithful { col } else { rich(s, col) };
     if th.ground && th.endless && (air.haze.is_none() || air.zenith.is_none()) && air.back.is_some() {
         let (dx, dz) = (wp[0] - look[0], wp[2] - look[2]);
         let from = super::sub(view.eye, look);

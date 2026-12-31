@@ -739,7 +739,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
     unsafe { left.byte_add(room).copy_from_nonoverlapping([0u32, 1, 1, 0].as_ptr(), 4) };
     let air = GAir::new(job.air);
     let (floor, shadow, nook) = (job.floor, job.shadow, job.nook);
-    let flags = [floor.is_some(), nook.is_some(), shadow.is_some(), job.air.haze.is_some(), job.air.spot.is_some(), job.sides.is_some(), job.glowing, job.beams, job.lenses, world.shadows, nook.is_some_and(|n| n.floor.is_some()), clears > 0, job.deep, false, job.pane.is_some(), job.rig.filmed];
+    let flags = [floor.is_some(), nook.is_some(), shadow.is_some(), job.air.haze.is_some(), job.air.spot.is_some(), job.sides.is_some(), job.glowing, job.beams, job.lenses, world.shadows, nook.is_some_and(|n| n.floor.is_some()), clears > 0, job.deep, false, job.pane.is_some(), job.rig.filmed, job.rig.faithful];
     let mut scene = Scene {
         eye: job.view.eye,
         look: job.view.focus,

@@ -674,6 +674,16 @@ pub fn open(data: Vec<u8>, ink: Ink) -> Result<(Arc<Composition>, Pics), String>
     Ok((Arc::new(c), Arc::new(pics)))
 }
 
+pub fn coded(data: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len() * 4 / 3 + 4);
+    for c in data.chunks(3) {
+        let v = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        (0..4).for_each(|i| out.push(if i <= c.len() { LETTERS[(v >> (18 - 6 * i) & 63) as usize] as char } else { '=' }));
+    }
+    out
+}
+
 pub fn base64(code: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(code.len() * 3 / 4);
     let (mut held, mut bits) = (0u32, 0);

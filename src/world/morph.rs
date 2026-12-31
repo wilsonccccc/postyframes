@@ -782,6 +782,7 @@ fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Option<Surface>
         remake: None,
         bend: None,
         tint: None,
+        hues: None,
         surface,
         weave: None,
         wave: None,
@@ -896,7 +897,7 @@ impl World {
                 }
                 for k in who.iter().chain(&to) {
                     let th = &self.things[*k];
-                    made.push((*k, Thing { show: Some((at, at + over)), tint: th.tint.clone(), ..twin(th, th.mesh.mats.clone(), th.shine, th.surface.clone()) }));
+                    made.push((*k, Thing { show: Some((at, at + over)), tint: th.tint.clone(), hues: th.hues.clone(), ..twin(th, th.mesh.mats.clone(), th.shine, th.surface.clone()) }));
                 }
                 let clear = seen_through(&self.things, &who).max(seen_through(&self.things, &to)) > 0.35;
                 self.morphs.push(Morph { said: format!("#{} turns into #{}", g("on").unwrap_or("").trim_start_matches('#'), g("to").unwrap_or("").trim_start_matches('#')), veil: [(first..first + who.len()).collect(), (first + who.len()..first + who.len() + to.len()).collect()], a: who, clear, b: to, home: [home, dest], at, over, made: Default::default() });
