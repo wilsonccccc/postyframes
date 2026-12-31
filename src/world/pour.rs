@@ -32,6 +32,9 @@ struct Spill {
     cup: Vec<V3>,
     inside: Inside,
     full: f32,
+    base: f32,
+    floor: f32,
+    until: OnceLock<f64>,
 }
 
 #[derive(Clone)]
@@ -45,7 +48,8 @@ pub struct Asked {
     into: String,
     at: f64,
     over: f64,
-    full: f32,
+    full: Option<f32>,
+    ink: V3,
     width: Option<f32>,
     who: [usize; 2],
     all: Arc<OnceLock<Spill>>,
@@ -101,6 +105,10 @@ fn smoothed(pos: &[V3], tri: &[[u32; 3]]) -> Vec<V3> {
         t.iter().for_each(|k| n[*k as usize] = add(n[*k as usize], f));
     }
     n.into_iter().map(norm).collect()
+}
+
+fn blend(a: f32, b: f32, k: f32) -> f32 {
+    a.max(0.003).powf(1.0 - k) * b.max(0.003).powf(k)
 }
 
 fn along(v: &[V3], k: f64) -> V3 {
@@ -194,10 +202,15 @@ impl Inside {
         self.wide[a][i] + (self.wide[(a + 1).min(self.wide.len() - 1)][i] - self.wide[a][i]) * f
     }
 
-    fn level(&self, part: f32, full: f32) -> f32 {
+    fn holds(&self, full: f32) -> f32 {
+        let k = full * self.wide.len() as f32;
+        let (a, f) = (k as usize, k.fract());
+        let b = (a + 1).min(self.held.len() - 1);
+        self.held[a.min(b)] + (self.held[b] - self.held[a.min(b)]) * f
+    }
+
+    fn level(&self, want: f32, full: f32) -> f32 {
         let top = full * self.wide.len() as f32;
-        let at = |k: f32| { let (a, f) = (k as usize, k.fract()); let b = (a + 1).min(self.held.len() - 1); self.held[a.min(b)] + (self.held[b] - self.held[a.min(b)]) * f };
-        let want = at(top) * part;
         let k = (0..self.wide.len()).find(|k| self.held[k + 1] >= want).unwrap_or(self.wide.len() - 1);
         self.low + self.step * (k as f32 + (want - self.held[k]) / (self.held[k + 1] - self.held[k]).max(1e-12)).min(top)
     }
@@ -218,13 +231,13 @@ impl Spill {
     }
 
     fn start(&self) -> f64 {
-        self.at + self.lands(self.lip[0][1], self.inside.low) as f64
+        self.at + self.lands(self.lip[0][1], self.floor) as f64
     }
 
     fn level(&self, t: f64) -> Option<(f32, f32)> {
         let from = self.start();
         let part = ((t - from) / self.over) as f32;
-        (part > 0.0).then(|| (self.inside.level(part.min(1.0), self.full), part))
+        (part > 0.0).then(|| (self.inside.level(self.base + (self.inside.holds(self.full) - self.base) * part.min(1.0), self.full), part))
     }
 
     fn hit(&self, t: f64, on: f32) -> V3 {
@@ -236,7 +249,7 @@ impl Spill {
 
     fn stream(&self, t: f64) -> Vec<V3> {
         let shift = self.moved(t);
-        let on = self.level(t).map_or(self.inside.low, |l| l.0) + shift[1];
+        let on = self.level(t).map_or(self.floor, |l| l.0) + shift[1];
         let lip = self.lip(t);
         let end = self.lands(lip[1], on);
         let (since, left) = ((t - self.at) as f32, (t - self.at - self.over) as f32);
@@ -307,8 +320,8 @@ impl Spill {
         let many = (RINGS + WALL) * ROUND + 1;
         let (mx, mz) = (self.inside.mid[0] + shift[0], self.inside.mid[1] + shift[2]);
         let low = self.inside.low + 0.004 * (self.inside.rim() - self.inside.low);
-        let Some((level, _)) = self.level(t) else { return vec![[mx, low + shift[1], mz]; many] };
-        let spread = smooth(0.0, 0.16, (t - self.start()) as f32).sqrt();
+        let Some((level, _)) = self.level(t).filter(|_| self.until.get().is_none_or(|u| t < *u)) else { return vec![[mx, low + shift[1], mz]; many] };
+        let spread = if self.base > 0.0 { 1.0 } else { smooth(0.0, 0.16, (t - self.start()) as f32).sqrt() };
         let still = smooth(0.0, 1.3, (t - self.start() - self.over) as f32);
         let hit = self.hit(t.min(self.start() + self.over), level + shift[1]);
         let room = self.inside.mean((((level - self.inside.low) / self.inside.step) as usize).min(self.inside.wide.len() - 1));
@@ -392,7 +405,8 @@ impl World {
             let at = secs("at")?.ok_or(format!("<pour> needs at, when it starts to run: {LIKE}"))?;
             let over = secs("over")?.unwrap_or(2.5).max(0.2);
             let rate = |k: &str, d: f32| g(k).map_or(Ok(d), |v| v.parse::<f32>().ok().filter(|v| (0.0..=1.0).contains(v)).ok_or(format!("<pour> {k}=\"{v}\" is a number from 0 to 1")));
-            let (full, shine, alpha) = (rate("full", 0.8)?.clamp(0.05, 0.98), rate("shine", 0.9)?, rate("opacity", 1.0)?);
+            let full = if g("full").is_some() { Some(rate("full", 0.8)?.clamp(0.05, 0.98)) } else { None };
+            let (shine, alpha) = (rate("shine", 0.9)?, rate("opacity", 1.0)?);
             let width = g("width").map(|v| v.parse::<f32>().ok().filter(|v| *v > 0.0).ok_or(format!("<pour> width=\"{v}\" is how thick the stream is, in units, like width=\"0.06\""))).transpose()?;
             let ink = colour(g("color").unwrap_or("#6b3a1e")).map_err(|m| format!("<pour> color: {m}"))?;
             let mat = Mat { alpha, blend: alpha < 1.0, rough: 0.1, ..Mat::plain(ink) };
@@ -407,17 +421,44 @@ impl World {
                 self.pieces.push(self.pieces[vessel].clone());
             }
             self.props.push(Prop { name: g("id").map_or("the liquid that is poured".into(), |v| format!("#{v}")), named: g("id").is_some(), who: vec![first, first + 1], own: None });
-            self.asked.push(Asked { from, into: format!("#{}", into.trim_start_matches('#')), at, over, full, width, who: [first, first + 1], all });
+            self.asked.push(Asked { from, into: format!("#{}", into.trim_start_matches('#')), at, over, full, ink, width, who: [first, first + 1], all });
         }
         Ok(())
     }
 
     pub(super) fn flows(&mut self, long: f64, pull: f64) -> Result<(), String> {
-        for a in std::mem::take(&mut self.asked) {
+        let mut asked = std::mem::take(&mut self.asked);
+        asked.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let many: Vec<(usize, usize)> = (0..asked.len()).map(|i| (asked[..i].iter().filter(|a| a.into == asked[i].into).count(), asked.iter().filter(|a| a.into == asked[i].into).count())).collect();
+        let mut done: Vec<(String, f32, V3, Arc<OnceLock<Spill>>)> = vec![];
+        for (a, (nth, all)) in asked.into_iter().zip(many) {
+            let full = a.full.unwrap_or(0.8 * (nth + 1) as f32 / all as f32);
             let who = |n: &str| self.props.iter().find(|p| p.named && p.name == n).map(|p| p.who.clone()).unwrap_or_default();
             let cup = who(&a.into);
             let there = self.shape_of(&cup, a.at);
+            let lean = cup.first().map_or(0.0, |k| [0, 2].iter().map(|c| { let v = self.things[*k].turn[*c].at(a.at) % 360.0; (v.abs()).min(360.0 - v.abs()) }).fold(0.0, f32::max));
+            if lean > 4.0 {
+                return Err(format!("<pour>: {} is tilted by {lean:.0} degrees at {:.1} s, so the liquid would run out. Let it stand upright while it is filled", a.into, a.at));
+            }
+            if cup.iter().any(|k| self.things[*k].pourable) {
+                self.notes.push(format!("<pour into=\"{}\">: there is already something to drink in it, and the new liquid lies on top. For an empty one write fill=\"0\" on it", a.into));
+            }
             let inside = Inside::of(&there, &a.into)?;
+            let before = done.iter().rev().find(|d| d.0 == a.into).cloned();
+            let base = before.as_ref().map_or(0.0, |d| inside.holds(d.1));
+            if let Some((_, had, _, old)) = &before {
+                let end = old.get().map_or(0.0, |s| s.start() + s.over);
+                if a.at < end - 0.05 {
+                    return Err(format!("<pour>: at {:.1} s the liquid before still runs into {}, until {end:.1} s. Start this one then, or later", a.at, a.into));
+                }
+                if full <= had + 0.02 {
+                    return Err(format!("<pour>: {} is already filled to {had:.2} when this one starts, so its full must be more, like full=\"{:.2}\"", a.into, (had + 0.15).min(0.98)));
+                }
+            }
+            let floor = if base > 0.0 { inside.level(base, 1.0) } else { inside.low };
+            if let Some(w) = a.width.filter(|w| *w > inside.mean(inside.wide.len() - 1) * 1.2) {
+                return Err(format!("<pour> width=\"{w}\" is too thick for {}, whose opening is {:.2} wide. Use up to {:.2}", a.into, inside.mean(inside.wide.len() - 1) * 2.0, inside.mean(inside.wide.len() - 1) * 1.2));
+            }
             let mid = a.at + a.over * 0.5;
             let ticks = (a.over / TICK).ceil() as usize + 2;
             let rim = inside.rim();
@@ -443,14 +484,14 @@ impl World {
                 return Err(format!("<pour>: at {:.1} s the lip of {name} is at a height of {:.2}, not above the rim of {}, which is at {rim:.2}. Lift it", a.at + i as f64 * TICK, lip[i][1], a.into));
             }
             let first = (2.0 * pull as f32 * 0.12 * (from[1] - inside.low)).sqrt();
-            let mut spill = Spill { at: a.at, over: a.over, pull: pull as f32, first, thick: a.width.map_or(wide * 0.1, |w| w * 0.5), drift: [0.0; 3], back: [0.0; 3], lead: if a.from.is_err() { 0.1 } else { 0.0 }, lip, cup: vec![], inside, full: a.full };
+            let mut spill = Spill { at: a.at, over: a.over, pull: pull as f32, first, thick: a.width.map_or(wide * 0.1, |w| w * 0.5), drift: [0.0; 3], back: [0.0; 3], lead: if a.from.is_err() { 0.1 } else { 0.0 }, lip, cup: vec![], inside, full, base, floor, until: OnceLock::new() };
             let off = [spill.inside.mid[0] - from[0], spill.inside.mid[1] - from[2]];
             let far = off[0].hypot(off[1]);
             let drop = from[1] - rim;
             if far > wide * 0.8 + drop * 0.7 + 0.35 * wide {
                 return Err(format!("<pour>: the lip of {name} is {far:.2} beside the middle of {}, at x {:.2} z {:.2}, and only {drop:.2} above its rim: it would run past. Move it nearer, or higher", a.into, from[0], from[2]));
             }
-            let time = spill.lands(from[1], spill.inside.low + (rim - spill.inside.low) * a.full * 0.6).max(0.02);
+            let time = spill.lands(from[1], spill.inside.low + (rim - spill.inside.low) * full * 0.6).max(0.02);
             let go = (far - wide * 0.3).max(0.0).max(far.min(wide * 0.45) * (spill.lead * 10.0)) / far.max(1e-6) / time;
             spill.drift = [off[0] * go, 0.0, off[1] * go];
             spill.back = if far > 1e-4 { [-off[0] / far, 0.0, -off[1] / far] } else { [0.0; 3] };
@@ -459,7 +500,24 @@ impl World {
                 let now = self.shape_of(&cup, i as f64 * TICK).iter().take(200).flat_map(|l| l.p).fold([0.0; 3], add);
                 mul(sub(now, origin), 1.0 / (there.len().min(200) * 3) as f32)
             }).collect();
+            let (start, end) = (spill.start(), spill.start() + a.over);
+            if end > long + 0.3 && start < long {
+                self.notes.push(format!("<pour into=\"{}\">: it is full only at {end:.1} s, but the scene ends at {long:.1} s. Write over=\"{}s\" to see it filled", a.into, ((long - start - 0.6).max(0.3) * 10.0).floor() / 10.0));
+            }
+            let mut ink = a.ink;
+            if let Some((_, _, old, was)) = &before {
+                let (has, now) = (base, spill.inside.holds(full));
+                let row = |c: usize| (0..=150).map(|i| { let k = i as f32 / 150.0; let new = (now - has) * k; (start + a.over * k as f64, blend(old[c], a.ink[c], new / (has + new).max(1e-9))) }).collect::<Vec<(f64, f32)>>();
+                let fill = &mut self.things[a.who[1]];
+                fill.tint = Some((*old, *old, super::Num::Still(0.0), usize::MAX));
+                fill.hues = Some([0, 1, 2].map(|c| super::Num::Row(Arc::new(row(c)), 30.0)));
+                ink = std::array::from_fn(|c| blend(old[c], a.ink[c], (now - has) / now.max(1e-9)));
+                if let Some(w) = was.get() {
+                    let _ = w.until.set(start);
+                }
+            }
             let _ = a.all.set(spill);
+            done.push((a.into.clone(), full, ink, a.all.clone()));
             for k in a.who {
                 let Some(flow) = self.things[k].flow.clone() else { continue };
                 let spots = (0..=8).filter_map(|i| flow.mesh(a.at + (a.over + 0.4) * i as f64 / 8.0, &[])).flat_map(|m| m.0).collect::<Vec<_>>();

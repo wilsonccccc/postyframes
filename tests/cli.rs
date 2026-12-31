@@ -16735,6 +16735,23 @@ fn a_cup_is_filled_from_a_jug_and_the_level_follows_the_volume() {
         assert!(none == 0.0 && half > 0.35 * full && half < 0.7 * full && (full - rest).abs() < 6.0 && rest > 60.0, "{way}: {none} {half} {full} {rest}");
         assert!(red("2", way, 280..330) > full + 20.0, "{way}: no stream above the cup");
     }
+    film(&format!(r##"{cup}{jug}{}<pour from="0 2.4 0" into="#cup" at="2.2s" over="1s" color="#ffffff"/>"##, pour.replace(r#"over="2s""#, r#"over="0.8s" full="0.4""#)));
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && !text.contains("warning pour"), "{text}");
+    let at = |t: &str| {
+        let png = d.join("p.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_rgb8();
+        let (w, h) = p.dimensions();
+        let c = p.get_pixel(w * 265 / 600, h * 415 / 600).0;
+        c[0] as i32 - c[1] as i32
+    };
+    let (before, after) = (at("2.1"), at("3.9"));
+    assert!(before > 100 && after > 15 && after < before - 15, "the white did not mix with the red: {before} {after}");
+    film(&format!("{cup}{jug}{}", pour.replace("over=\"2s\"", "over=\"20s\"")));
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("warning pour") && text.contains("Write over="), "{text}");
     let shut = cup.replace("0.45 1, 0.45 0.05, 0 0.05", "0 1");
     let low = jug.replace("1.65 1.75 0", "1.65 0.6 0");
     let far = jug.replace("1.65 1.75 0", "3.6 1.75 0");
@@ -16743,6 +16760,10 @@ fn a_cup_is_filled_from_a_jug_and_the_level_follows_the_volume() {
         (format!("{cup}{low}{pour}"), "Lift it"),
         (format!("{cup}{far}{pour}"), "it would run past"),
         (format!("{cup}{jug}{}", pour.replace("#cup", "#mug")), "is not in this world. It has"),
+        (format!("{}{jug}{pour}", cup.replace("glass=", r#"turn="0 0 30" glass="#)), "is tilted by 30 degrees"),
+        (format!("{cup}{jug}{}", pour.replace("color=", r#"width="0.9" color="#)), "is too thick for #cup"),
+        (format!("{cup}{jug}{pour}{pour}"), "still runs into #cup"),
+        (format!("{cup}{jug}{pour}{}", pour.replace("1s", "3.4s").replace("juice", "more").replace("color=", r#"full="0.2" color="#)), "is already filled to 0.40"),
         (format!("{cup}{jug}{}", pour.replace(r#" at="1s""#, "")), "needs at"),
     ] {
         film(&inner);
