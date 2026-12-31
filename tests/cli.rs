@@ -19092,6 +19092,36 @@ fn talker(d: &std::path::Path, size: &str, under: &str, picture: &str, words: Op
 const HISS: &str = "0.0006*(random(0)-0.5)";
 
 #[test]
+fn a_raw_clip_becomes_a_short_in_one_command() {
+    let d = temp("raw-short");
+    let clip = d.join("talk.mov");
+    let clip = clip.to_str().unwrap();
+    talker(&d, "640x360", HISS, "", None);
+    let out = d.join("whole.html");
+    let (code, text) = run(&["start", clip, "--short", "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let page = std::fs::read_to_string(&out).unwrap();
+    assert!(page.contains("width=\"1080\" height=\"1920\"") && page.contains("<captions look=\"karaoke\"/>"), "{page}");
+    assert!(text.contains("1 slip: \"Um\" at 4.00s") && text.contains("No title"), "{text}");
+    let gone: Vec<(f64, f64)> = page.split("drop=\"").nth(1).unwrap().split('"').next().unwrap().split('|').map(|p| p.trim().split_once('-').unwrap()).map(|(a, b)| (a.trim_end_matches('s').parse().unwrap(), b.trim_end_matches('s').parse().unwrap())).collect();
+    assert!(gone.iter().any(|g| g.0 <= 4.0 && g.1 >= 4.3 && g.1 <= 4.5) && gone.iter().all(|g| g.1 <= 4.5 || g.0 >= 5.7), "{gone:?}");
+    assert_eq!(run(&["check", out.to_str().unwrap()]).0, 0);
+    let words = "{\"words\": [[\"And\", 0.6, 0.9], [\"so\", 1.0, 1.4], [\"he\", 1.5, 1.7], [\"left.\", 1.8, 2.3], [\"Why\", 2.6, 2.8], [\"do\", 2.9, 3.0], [\"most\", 3.1, 3.4], [\"lids\", 3.5, 3.7], [\"stick?\", 3.8, 4.3], [\"Never\", 4.5, 4.8], [\"twist\", 4.9, 5.2], [\"them\", 5.3, 5.7], [\"cold.\", 5.8, 6.2], [\"Warm\", 6.4, 6.7], [\"it\", 6.8, 7.0], [\"first.\", 7.1, 7.6], [\"Done.\", 8.0, 8.6]], \"length\": 10}";
+    talker(&d, "640x360", "0.06*(random(0)-0.5)", "", Some(words));
+    let out = d.join("part.html");
+    let (code, text) = run(&["start", clip, "--short", "8", "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let page = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains("\"Why do most") && text.contains("Title for the first 3.4 s") && page.contains("<div id=\"title\" until=\"3.4s\""), "{text} {page}");
+    assert!(page.contains("clean=\"0.6\" eq=\"clear\"") && text.contains("under the voice"), "{text} {page}");
+    let (code, text) = run(&["check", out.to_str().unwrap()]);
+    assert!(code == 0 && !text.contains("small-open"), "{text}");
+    assert!(run(&["start", clip, "--short", "3", "-o", d.join("x.html").to_str().unwrap()]).1.contains("8 to 180"));
+    std::fs::remove_file(d.join("talk.json")).unwrap();
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_talking_clip_becomes_a_film_without_its_long_pauses() {
     let d = temp("talking");
     let clip = d.join("talk.mov");

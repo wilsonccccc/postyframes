@@ -143,6 +143,7 @@ mod thoughts;
 mod track;
 mod pulse;
 mod ramp;
+mod reel;
 mod travel;
 mod watch;
 mod watching;
@@ -211,6 +212,7 @@ Begin
                                     site/ beside the film. No script of it runs. With a free piece of music that
                                     suits it: --no-music leaves it out. A saved page works too: start page.html
           talk.mp4                  a first film of a clip in which someone speaks: the long pauses are out, with captions
+                                    --short 45: an upright short of its best part, up to 45 s, with a title and a clean voice
           cut.otio                  the timeline of another program as a film: .otio, .fcpxml (Final Cut), .xml (Premiere), .edl
                                     when its words are known. The clip itself stays as it is. --size 1080x1920: upright
   style   [name]                    finished films in three styles, to learn from
@@ -395,6 +397,7 @@ struct Args {
     around: Option<f64>,
     over: f64,
     marks: bool,
+    short: Option<f64>,
     languages: Option<String>,
     language: Option<String>,
     all: bool,
@@ -405,7 +408,7 @@ struct Args {
 
 impl Args {
     fn none() -> Args {
-        Args { files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, setup: false, public: false, parts: None, repo: None, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false }
+        Args { short: None, files: vec![], json: false, big: false, draft: false, small: false, captions: None, close: None, reason: None, light: false, blur: true, tune: true, at: vec![], out: None, size: None, format: "mp4".into(), part: None, set: vec![], data: None, row: None, live: false, answers: None, film: None, on: None, token_file: None, pieces: None, fill: false, setup: false, public: false, parts: None, repo: None, around: None, over: 1.0, marks: false, languages: None, language: None, all: false, keep: None, back: false, state: false }
     }
 }
 
@@ -443,6 +446,16 @@ fn args() -> Result<Args, String> {
             "--around" => a.around = Some(it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).ok_or("--around needs a time in seconds, like --around 3.2")?),
             "--over" => a.over = it.pop_front().and_then(|v| v.trim_end_matches('s').parse().ok()).filter(|v| *v > 0.0).ok_or("--over needs a length in seconds, like --over 0.5")?,
             "--marks" => a.marks = true,
+            "--short" => {
+                let own = it.front().and_then(|v| v.trim_end_matches('s').parse::<f64>().ok());
+                if own.is_some() {
+                    it.pop_front();
+                }
+                a.short = Some(own.unwrap_or(reel::LONG));
+                if !a.short.is_some_and(|v| (8.0..=180.0).contains(&v)) {
+                    return Err("--short takes the most seconds the film may last, 8 to 180, like --short 45. Without a number it is 58".into());
+                }
+            }
             "--all" => a.all = true,
             "--languages" => a.languages = Some(it.pop_front().ok_or("--languages needs a .csv file with one column for each language, like --languages words.csv")?),
             "--language" => a.language = Some(it.pop_front().ok_or("--language needs one language of the words file, like --languages words.csv --language de")?),
@@ -1739,7 +1752,7 @@ fn run() -> Result<bool, String> {
             return Ok(true);
         }
         if talk::is(file) {
-            print!("{}", talk::start(Path::new(file), a.out.as_deref(), a.size)?);
+            print!("{}", talk::start(Path::new(file), a.out.as_deref(), a.size, a.short)?);
             return Ok(true);
         }
         let text = std::fs::read_to_string(file).map_err(|e| format!("can't read {file}: {e}"))?;

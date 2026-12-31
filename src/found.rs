@@ -95,7 +95,8 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     list.extend(broken);
     let first = || film.scenes.first().map_or(String::new(), |s| s.id.clone());
     let [closing, opening] = crate::read(film).2;
-    if let Some((said, at, size)) = opening.filter(|l| film.dur >= 4.0 && l.2 < film.w.min(film.h) as f64 * 0.12) {
+    let speaks = film.cues.iter().any(|c| c.speech && c.start < 1.0) && film.scenes.first().is_some_and(|s| s.nodes.iter().any(|n| matches!(n.kind, crate::film::Kind::Clip(_)) && n.rect.area() > film.w as f64 * film.h as f64 * 0.5));
+    if let Some((said, at, size)) = opening.filter(|l| film.dur >= 4.0 && l.2 < film.w.min(film.h) as f64 * if speaks { 0.055 } else { 0.12 }) {
         list.push(Problem { error: false, code: "small-open", text: format!("the opening words \"{}\" are {size:.0} px. Films whose first words are small are rated lower on the first second: about {:.0} px here, or as large as the width allows", said.chars().take(40).collect::<String>(), film.w.min(film.h) as f64 * 0.17), place: first(), time: Some((at, at)) });
     }
     if let Some((said, at, size)) = closing.filter(|l| film.dur >= 4.0 && l.2 < film.w.min(film.h) as f64 * 0.16) {

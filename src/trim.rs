@@ -512,9 +512,9 @@ pub fn plan(words: &[Word], l: &Loud, ask: &Ask) -> Result<Plan, String> {
     Ok(out)
 }
 
-const FILLERS: [&str; 26] = ["um", "umm", "uhm", "uh", "uhh", "er", "erm", "hm", "hmm", "mhm", "mm", "ah", "eh", "äh", "ähm", "öh", "öhm", "euh", "heu", "ehm", "eeh", "este", "ehh", "ähh", "uhu", "ahm"];
+pub const FILLERS: [&str; 26] = ["um", "umm", "uhm", "uh", "uhh", "er", "erm", "hm", "hmm", "mhm", "mm", "ah", "eh", "äh", "ähm", "öh", "öhm", "euh", "heu", "ehm", "eeh", "este", "ehh", "ähh", "uhu", "ahm"];
 
-fn again(words: &[Word]) -> Vec<(usize, usize, usize)> {
+pub fn again(words: &[Word]) -> Vec<(usize, usize, usize)> {
     let mut all: Vec<(String, usize)> = vec![];
     for (i, w) in words.iter().enumerate() {
         let low = w.0.to_lowercase().replace('’', "'");
