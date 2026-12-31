@@ -4039,6 +4039,29 @@ fn check_names_a_still_camera_and_a_small_or_cut_main_object() {
 }
 
 #[test]
+fn check_names_a_product_without_an_id_that_is_cut_at_the_close_but_no_table() {
+    let d = temp("shorn3d");
+    let f = d.join("f.html");
+    let text = |inside: &str| {
+        std::fs::write(&f, format!(r##"<film width="360" height="360" fps="10"><scene duration="7s" style="padding:0px"><world camera="{{3*cos(t*0.2)}} 1.6 {{6 - 0.2*t}}" look="0 0.8 0" fov="40" background="#101010" style="position:absolute; inset:0px"><mesh shape="plane" size="40 1 40" color="#334433"/>{inside}</world></scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let ball = |x: f64, y: &str| format!(r##"<mesh shape="sphere" size="1 1 1" pos="{x} {y} 0" color="#e4572e"/>"##);
+    let falls = "{0.5 + 3*(1 - ramp(t, 0, 2))}";
+    let cut = text(&ball(-1.75, falls));
+    assert!(cut.contains("cut-close") && cut.contains("give it an id") && cut.contains("left edge"), "{cut}");
+    let trees = (0..5).map(|i| ball([-1.75, -0.4, 0.8, 0.2, 0.6][i], falls)).collect::<String>();
+    assert!(!text(&trees).contains("cut-close"));
+    let glass = text(r##"<mesh shape="cylinder" size="1.2 3 1.2" pos="0 1.5 0" color="#e8f6ff" opacity="0.28" shine="1"/>"##);
+    assert!(glass.contains("cut-close") && glass.contains("top edge"), "{glass}");
+    for whole in [ball(0.0, falls), format!(r##"<mesh shape="box" size="9 0.2 2" pos="0 0.1 0" color="#8a5a33"/>{}"##, ball(0.0, falls)), r##"<mesh shape="cylinder" size="0.8 1.2 0.8" pos="0 0.6 0" color="#e8f6ff" opacity="0.28" shine="1"/>"##.to_string()] {
+        let said = text(&whole);
+        assert!(!said.contains("cut-close"), "{whole}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn start_drafts_the_whole_3d_film_of_a_brief() {
     let d = temp("draft3d");
     let (b, f) = (d.join("brief.md"), d.join("f.html"));

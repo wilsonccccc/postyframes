@@ -7074,10 +7074,26 @@ impl World {
     }
 
     pub fn spots(&self, t: f64, w: usize, h: usize) -> Vec<[f32; 4]> {
+        self.places(&self.props, t, w, h)
+    }
+
+    pub fn see_through(&self, times: &[f64], w: usize, h: usize) -> Vec<(String, Vec<[f32; 4]>)> {
+        let clear = |th: &Thing| !th.ground && th.emit.is_none() && th.flame.is_none() && !th.inside.iter().any(|g| self.groups[*g].scenery) && th.mesh.mats.iter().any(|m| m.alpha < 0.5) && !th.mesh.mats.iter().any(|m| m.glow);
+        let own: Vec<Prop> = self.things.iter().enumerate().filter(|(_, th)| clear(th)).take(60).map(|(k, th)| Prop {
+            name: self.props.iter().filter(|p| p.named && p.who.contains(&k)).min_by_key(|p| p.who.len()).map(|p| p.name.clone()).or(th.line.clone()).unwrap_or(format!("object {}", k + 1)),
+            named: false,
+            who: vec![k],
+            own: None,
+        }).collect();
+        let all: Vec<_> = times.iter().map(|t| self.places(&own, *t, w, h)).collect();
+        own.iter().enumerate().map(|(i, p)| (p.name.clone(), all.iter().map(|a| a[i]).collect())).collect()
+    }
+
+    fn places(&self, props: &[Prop], t: f64, w: usize, h: usize) -> Vec<[f32; 4]> {
         let v = self.view(t, w, h);
         let mut own = vec![[f32::MAX, f32::MAX, f32::MIN, f32::MIN]; self.things.len()];
         let mut pick = vec![false; self.things.len()];
-        self.props.iter().flat_map(|p| &p.who).for_each(|k| pick[*k] = !self.things[*k].ground);
+        props.iter().flat_map(|p| &p.who).for_each(|k| pick[*k] = !self.things[*k].ground);
         for tri in self.set_of(t, true, Some(&pick)).iter() {
             for p in tri.p {
                 let d = sub(p, v.eye);
@@ -7088,7 +7104,7 @@ impl World {
             }
         }
         let far = 20.0 * (w + h) as f32;
-        self.props.iter().map(|p| {
+        props.iter().map(|p| {
             let b = p.who.iter().filter(|k| !self.things[**k].ground).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, k| { let b = own[*k]; [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] });
             if b[2] <= b[0] { [0.0; 4] } else { b.map(|v| v.clamp(-far, far)) }
         }).collect()
