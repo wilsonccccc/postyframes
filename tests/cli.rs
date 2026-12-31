@@ -863,6 +863,12 @@ fn twenty_looks_behind_and_around_a_person_draw_without_a_mistake() {
         let (code, text) = film((640, 360), more);
         assert!(code != 0 && text.contains(said), "{more}: {text}");
     }
+    for value in ["3.5 km", "24/7", "12 000"] {
+        for size in [(640, 360), (540, 960)] {
+            let (code, text) = film(size, &format!("look=\"number\" value=\"{value}\""));
+            assert!(code == 0, "{value} in {size:?}: {text}");
+        }
+    }
     stander(&d, (640, 360), (0, 0, 640, 360));
     let (code, text) = film((640, 360), "look=\"word\" text=\"LISTEN\"");
     assert!(code != 0 && text.contains("can't be read behind this person: they stand at left 0"), "{text}");
@@ -5576,6 +5582,9 @@ fn texts_over_mcp_name_tools_that_exist() {
                 assert!(text.contains(c), "{c}{text}");
                 text = text.replace(c, "");
             }
+        }
+        if ask["arguments"]["part"] == "sound" {
+            assert!(text.contains("start(brief: host.mp4, cameras: [guest.mp4, wide.mp4], out: film.html)") && text.contains("short: 45"), "{text}");
         }
         if ask["arguments"]["part"] == "work" {
             for c in ["postyframes preview ", "postyframes edit ", "postyframes tidy`"] {
@@ -19408,13 +19417,18 @@ fn a_raw_clip_becomes_a_short_in_one_command() {
     let gone: Vec<(f64, f64)> = page.split("drop=\"").nth(1).unwrap().split('"').next().unwrap().split('|').map(|p| p.trim().split_once('-').unwrap()).map(|(a, b)| (a.trim_end_matches('s').parse().unwrap(), b.trim_end_matches('s').parse().unwrap())).collect();
     assert!(gone.iter().any(|g| g.0 <= 4.0 && g.1 >= 4.3 && g.1 <= 4.5) && gone.iter().all(|g| g.1 <= 4.5 || g.0 >= 5.7), "{gone:?}");
     assert_eq!(run(&["check", out.to_str().unwrap()]).0, 0);
-    assert!(text.contains("again with --title") && text.contains("What the clip says most plainly:\n  \""), "{text}");
+    assert!(text.contains("again with `--title") && text.contains("What the clip says most plainly:\n  \""), "{text}");
     let named = d.join("named.html");
     let (code, text) = run(&["start", clip, "--short", "--title", "Three <b> lids", "-o", named.to_str().unwrap()]);
     let titled = std::fs::read_to_string(&named).unwrap();
     assert!(code == 0 && !text.contains("No title") && titled.contains("<div id=\"title\" until=\"3.4s\"") && titled.contains("Three &lt;b") , "{text} {titled}");
     assert_eq!(run(&["check", named.to_str().unwrap()]).0, 0);
     assert!(run(&["start", clip, "--title", " ", "-o", d.join("y.html").to_str().unwrap()]).1.contains("--title needs"));
+    let asks = [serde_json::json!({}), serde_json::json!({"name": "start", "arguments": {"brief": "talk.mov", "short": true, "title": "Three big lids", "out": "over.html"}}), serde_json::json!({"name": "start", "arguments": {"brief": "talk.mov", "short": 30, "out": "plain.html"}})];
+    let got = mcp(&d, &asks);
+    let over = std::fs::read_to_string(d.join("over.html")).unwrap();
+    assert!(over.contains("width=\"1080\" height=\"1920\"") && over.contains("Three big lids"), "{} {over}", said(&got[1]));
+    assert!(std::fs::read_to_string(d.join("plain.html")).unwrap().contains("<captions look=\"karaoke\"/>") && said(&got[2]).contains("again with `title: your words`") && !said(&got[2]).contains("--title"), "{}", said(&got[2]));
     let words = "{\"words\": [[\"And\", 0.6, 0.9], [\"so\", 1.0, 1.4], [\"he\", 1.5, 1.7], [\"left.\", 1.8, 2.3], [\"Why\", 2.6, 2.8], [\"do\", 2.9, 3.0], [\"most\", 3.1, 3.4], [\"lids\", 3.5, 3.7], [\"stick?\", 3.8, 4.3], [\"Never\", 4.5, 4.8], [\"twist\", 4.9, 5.2], [\"them\", 5.3, 5.7], [\"cold.\", 5.8, 6.2], [\"Warm\", 6.4, 6.7], [\"it\", 6.8, 7.0], [\"first.\", 7.1, 7.6], [\"Done.\", 8.0, 8.6]], \"length\": 10}";
     talker(&d, "640x360", "0.06*(random(0)-0.5)", "", Some(words));
     let out = d.join("part.html");

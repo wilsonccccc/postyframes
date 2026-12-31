@@ -3481,6 +3481,7 @@ struct Rest {
     gone: Vec<usize>,
     cell: f32,
     carry: carry::Kept,
+    speech: Vec<Option<crate::mouth::Speech>>,
 }
 
 impl Rest {
@@ -3496,6 +3497,7 @@ impl Rest {
             gone: w.gone.clone(),
             cell: w.cell,
             carry: w.carry.clone(),
+            speech: w.things.iter().map(|t| t.rig.as_ref().map(|r| r.speech.clone())).collect(),
         }
     }
 
@@ -3510,6 +3512,7 @@ impl Rest {
         w.groups.extend(self.groups.iter().cloned());
         (w.keep, w.said, w.gone, w.cell) = (self.keep.clone(), self.said.clone(), self.gone.clone(), self.cell);
         w.carry = self.carry.clone();
+        w.things.iter_mut().zip(&self.speech).for_each(|(t, x)| if let (Some(r), Some(x)) = (&mut t.rig, x) { r.speech.clone_from(x) });
         w.ready();
         Some(w)
     }
@@ -8130,6 +8133,26 @@ mod tests {
         let again = lend(made, 77, &html, Path::new("."), 3.0, vec![]).again().unwrap();
         assert_eq!((sides(&again), again.things[1].remake.clone()), first);
         assert!(first.0[0] < 48 * 24 * 2 && first.1.is_some_and(|x| x.0 == "pill"));
+    }
+
+    #[test]
+    fn a_head_that_was_dropped_still_speaks_when_it_comes_back() {
+        let dir = std::env::temp_dir().join(format!("pf-speaks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut bin: Vec<u8> = [[-0.4f32, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.2, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.8, 0.0]].iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+        bin.extend([0u16, 1, 2].iter().flat_map(|v| v.to_le_bytes()));
+        std::fs::write(dir.join("m.bin"), bin).unwrap();
+        std::fs::write(dir.join("m.gltf"), r#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"weights":[0],"extras":{"targetNames":["jawOpen"]},"primitives":[{"attributes":{"POSITION":0},"indices":2,"targets":[{"POSITION":1}]}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[-1,-1,-1],"max":[1,1,1]},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[-1,-1,-1],"max":[1,1,1]},{"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},{"buffer":0,"byteOffset":72,"byteLength":6}],"buffers":[{"uri":"m.bin","byteLength":78}]}"#).unwrap();
+        let html = r#"<world camera="0 0.4 3" look="0 0.4 0"><model src="m.gltf" fit="none" says="voice"></model></world>"#;
+        let page = scraper::Html::parse_fragment(html);
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let mut made = read(e, &dir, 3.0, (320, 320, 30.0), &[]).unwrap();
+        made.speak(&[("Pa".into(), 0.5, 1.2)], "en").unwrap();
+        let look = |w: &World| [0.1, 0.7, 0.9].map(|t| w.frame(t, 90, 90));
+        let before = look(&made);
+        assert!(before[0] != before[2]);
+        assert!(look(&lend(made, 0x7370_6b, html, &dir, 3.0, vec![]).again().unwrap()) == before);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

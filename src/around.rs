@@ -544,7 +544,7 @@ impl Tag<'_> {
                 let ink = self.get("ink").map_or_else(|| inked(&under), |v| crate::style::color(v).map(|_| v.to_string()).map_err(|_| format!("ink=\"{v}\" is not a colour. Write ink=\"#ffffff\"")))?;
                 css += &format!("@keyframes pf-up{n} {{ from {{ transform: translateY(45%); opacity: 0 }} 35% {{ opacity: 1 }} to {{ transform: translateY(0%); opacity: 1 }} }} ");
                 for (i, (line, p)) in lines.iter().zip(&put.at).enumerate() {
-                    let count = if b == "number" { " count-from=\"0\" count-duration=\"1.1s\"" } else { "" };
+                    let count = if b == "number" && counts(&line.text) { " count-from=\"0\" count-duration=\"1.1s\"" } else { "" };
                     back += &format!("<h1{time}{count} style=\"position: absolute; left: {:.1}px; top: {:.1}px; width: {:.1}px; text-align: center; white-space: nowrap; font-size: {:.1}px; font-weight: 900; line-height: 1; letter-spacing: 0px; {}color: {ink}; animation: pf-up{n} 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) {:.2}s both\">{}</h1>", p.x, p.y, line.wide * put.size + 2.0, put.size, self.get("font").map_or(String::new(), |f| format!("font-family: '{}'; ", f.replace(['\'', '"', ';'], ""))), i as f64 * 0.08, line.text);
                 }
                 if let Some(l) = self.get("label") {
@@ -642,7 +642,7 @@ impl Tag<'_> {
 
     fn ways(&self, words: &str) -> Vec<Vec<Line>> {
         let mut ruler = crate::film::Ruler::new(self.dir);
-        let mut ways: Vec<Vec<Line>> = broken(words).into_iter().map(|lines| {
+        let mut ways: Vec<Vec<Line>> = broken(words).into_iter().filter(|lines| !torn(lines)).map(|lines| {
             lines.into_iter().filter_map(|t| Some(Line { ink: ruler.ink(&t, &self.font, "900", false, "")?, ends: t.char_indices().map(|(i, c)| ruler.wide(&t[..i + c.len_utf8()], 1.0, &self.font, "900", false, "")).collect(), wide: ruler.wide(&t, 1.0, &self.font, "900", false, ""), text: t })).collect()
         }).collect();
         ways.retain(|w: &Vec<Line>| !w.is_empty());
@@ -712,6 +712,14 @@ impl Tag<'_> {
     }
 }
 
+fn counts(line: &str) -> bool {
+    crate::figures::read(line, None).is_some_and(|f| !line[f.to..].contains(|c: char| c.is_ascii_digit()))
+}
+
+fn torn(lines: &[String]) -> bool {
+    lines.windows(2).any(|w| w[0].ends_with(|c: char| c.is_ascii_digit()) && w[1].starts_with(|c: char| c.is_ascii_digit()))
+}
+
 fn inked(under: &[String]) -> Result<String, String> {
     let light = under.iter().map(|c| crate::style::color(c).map(crate::marks::lum)).collect::<Result<Vec<f64>, String>>()?;
     let worst = |own: f64| light.iter().map(|l| (l.max(own) + 0.05) / (l.min(own) + 0.05)).fold(f64::MAX, f64::min);
@@ -777,6 +785,13 @@ mod tests {
     fn line(text: &str) -> Line {
         let wide = text.chars().count() as f64 * 0.66;
         Line { text: text.into(), ends: (1..=text.chars().count()).map(|c| c as f64 * 0.66).collect(), ink: Rect::new(0.02, 0.14, wide - 0.02, 0.86), wide }
+    }
+
+    #[test]
+    fn a_number_stays_in_one_line_and_only_a_line_with_one_number_counts_up() {
+        let whole = |v: &str| broken(v).into_iter().filter(|l| !torn(l)).collect::<Vec<_>>();
+        assert!(whole("12 000").iter().all(|l| l.len() == 1) && whole("3.5 km").iter().any(|l| l.len() == 2));
+        assert!(["3.5 km", "87%", "12 000", "$48,250"].iter().all(|v| counts(v)) && ["km", "24/7"].iter().all(|v| !counts(v)));
     }
 
     #[test]

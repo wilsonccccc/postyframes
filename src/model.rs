@@ -107,7 +107,7 @@ pub struct Rig {
     faces: Vec<(usize, usize, Face)>,
     head: Option<usize>,
     says: Option<Vec<(f64, f64)>>,
-    speech: Speech,
+    pub speech: Speech,
 }
 
 fn sample(c: &Chan, t: f32) -> Vec<f32> {

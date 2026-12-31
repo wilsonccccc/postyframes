@@ -204,7 +204,7 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
         let gone: Vec<(f64, f64)> = rests.out.iter().map(|r| (r.from, r.to)).collect();
         if long - gone.iter().map(|g| g.1 - g.0).sum::<f64>() > most {
             best = reel::choices(&known.words, &gone, &turns, &speakers, long, most);
-            let first = best.first().ok_or(format!("no part of {shown} up to {most:.0} s begins and ends with a whole sentence. Give more seconds, like --short {:.0}, or choose by its words: postyframes hear {shown}, then keep=\"first words .. last words\"", (most * 1.6).min(180.0)))?;
+            let first = best.first().ok_or(format!("no part of {shown} up to {most:.0} s begins and ends with a whole sentence. Give more seconds, like `--short {:.0}`, or choose by its words: postyframes hear {shown}, then keep=\"first words .. last words\"", (most * 1.6).min(180.0)))?;
             rests.out = reel::inside(first, rests.out);
             slips.retain(|s| s.1 > first.from && s.0 < first.to);
         }
@@ -308,7 +308,7 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
         }
         if title.is_none() {
             let told = reel::telling(&whole_words).iter().map(|s| format!("  \"{s}\"\n")).collect::<String>();
-            said += &format!("No title: no short sentence of the clip says what it is about, and a short needs one in its first 3 s. Say in 3 to 7 words what the viewer gets, delete {} and run the same line again with --title \"your words\": it is placed clear of the face where there is room. What the clip says most plainly:\n{told}", out.display());
+            said += &format!("No title: no short sentence of the clip says what it is about, and a short needs one in its first 3 s. Say in 3 to 7 words what the viewer gets, delete {} and run the same line again with `--title \"your words\"`: it is placed clear of the face where there is room. What the clip says most plainly:\n{told}", out.display());
         }
     } else if !rests.out.is_empty() {
         said += &format!("Taken out: {} pause{}, {gone:.1} s. To put one back, delete it from drop=\"…\" in the film:\n", rests.out.len(), if rests.out.len() == 1 { "" } else { "s" });
