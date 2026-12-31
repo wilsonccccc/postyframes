@@ -29,6 +29,7 @@ mod bounce;
 mod back;
 mod bare;
 mod beat;
+mod beside;
 mod brief;
 mod cams;
 mod who;
@@ -191,7 +192,7 @@ static SET: std::sync::OnceLock<(Vec<(String, String)>, usize)> = std::sync::Onc
 
 use film::{Film, Kind, Problem};
 use serde_json::json;
-use std::{path::{Path, PathBuf}, process::ExitCode, time::Instant};
+use std::{fmt::Write as _, path::{Path, PathBuf}, process::ExitCode, time::Instant};
 
 const BRIEFLY: &str = "postyframes <command> <film.html>
 
@@ -1791,13 +1792,9 @@ fn run() -> Result<bool, String> {
         if let Some((_, out)) = jobs.iter().find(|j| Path::new(&j.1).exists()) {
             return Err(format!("{out} is already there. Give another name with -o, or remove it first"));
         }
-        let told = asked::told(file, &text, &jobs)?;
-        print!("{told}");
-        let mut solid = false;
-        let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
-        for (pick, out) in jobs {
-            let Drafted { film, mut said, lively, more, wishes, told } = drafted(&text, pick, Path::new(&out))?;
-            solid |= film.contains("<world");
+        let one = |pick: Option<usize>, out: &str| -> Result<(String, bool), String> {
+            let Drafted { film, mut said, lively, more, wishes, told } = drafted(&text, pick, Path::new(out))?;
+            let solid = film.contains("<world");
             if solid {
                 let fetched = |n: &str| n.split("<thing name=\"").nth(1).and_then(|r| r.split('"').next()).is_some_and(|k| told.iter().any(|t| t.contains(&format!("name=\"{k}\""))));
                 for n in objects::named(&brief::section(&text, pick)?, &film).iter().rev().filter(|n| !fetched(n) && n.split('`').nth(1).is_none_or(|c| !said.contains(c))).cloned().collect::<Vec<_>>() {
@@ -1815,16 +1812,43 @@ fn run() -> Result<bool, String> {
                 String::new()
             };
             let open = asked::unsaid(&text, pick, &film)?;
-            film::room_for(Path::new(&out))?;
-            std::fs::write(&out, film).map_err(|e| format!("can't write {out}: {e}"))?;
-            past::start(Path::new(&out), Path::new(file));
-            print!("Wrote {out}. {said}{more}{lively}{offer}");
+            film::room_for(Path::new(out))?;
+            std::fs::write(out, film).map_err(|e| format!("can't write {out}: {e}"))?;
+            past::start(Path::new(out), Path::new(file));
+            let mut text_out = format!("Wrote {out}. {said}{more}{lively}{offer}");
             if !open.is_empty() {
                 let more = open.len().saturating_sub(12);
-                println!("  Numbers and addresses of the brief that are not on screen: {}{}. start places only words in quotation marks or after `Words:`, so add what the film should say.", open.iter().take(12).map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(", "), if more > 0 { format!(" and {more} more") } else { String::new() });
+                let _ = writeln!(text_out, "  Numbers and addresses of the brief that are not on screen: {}{}. start places only words in quotation marks or after `Words:`, so add what the film should say.", open.iter().take(12).map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(", "), if more > 0 { format!(" and {more} more") } else { String::new() });
             }
             if wishes > 0 {
-                println!("  {wishes} wish{} of the brief written into it as <note>: check repeats a note when an edit touches what it is about", if wishes == 1 { "" } else { "es" });
+                let _ = writeln!(text_out, "  {wishes} wish{} of the brief written into it as <note>: check repeats a note when an edit touches what it is about", if wishes == 1 { "" } else { "es" });
+            }
+            Ok((text_out, solid))
+        };
+        if let Some(note) = beside::asked() {
+            for (pick, out) in &jobs {
+                std::fs::write(&note, one(*pick, out)?.0).map_err(|e| e.to_string())?;
+            }
+            return Ok(true);
+        }
+        let told = asked::told(file, &text, &jobs)?;
+        print!("{told}");
+        let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
+        let cores = room::cores(std::thread::available_parallelism().map_or(1, |n| n.get()));
+        let lanes = if jobs.len() > 1 { beside::lanes(jobs.len(), cores, room::asked().or_else(room::free)) } else { 1 };
+        let mut solid = false;
+        if lanes > 1 {
+            beat::count("writing the drafts", 0, jobs.len());
+            let list: Vec<(usize, String)> = jobs.iter().map(|j| (j.0.unwrap_or(1), j.1.clone())).collect();
+            for (said, (_, out)) in beside::drafts(&list, lanes, cores).into_iter().zip(&jobs) {
+                print!("{}", said?);
+                solid |= std::fs::read_to_string(out).is_ok_and(|t| t.contains("<world"));
+            }
+        } else {
+            for (pick, out) in &jobs {
+                let (said, deep) = one(*pick, out)?;
+                print!("{said}");
+                solid |= deep;
             }
         }
         println!("{}", if solid { brief::NEXT_3D } else { brief::NEXT });

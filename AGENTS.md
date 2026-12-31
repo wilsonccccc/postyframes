@@ -104,6 +104,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/reach.rs`, `src/cloud.rs` | machines over SSH; films drawn on GitHub machines, with `.github/workflows/postyframes.yml` |
 | `src/mcp.rs`, `src/main.rs` | the MCP server and the commands |
 | `src/steps.rs` | the list of commands, the nearest one for a slip, and commands turned into MCP calls: a new command goes into `COMMANDS` and `call` |
+| `src/beside.rs` | makes the drafts of one brief side by side, as many as cores and memory allow |
 | `src/named.rs` | finds the thing a sentence of the brief is about |
 | `install.sh`, `install.ps1` | install the latest release |
 | `tools/licences.py`, `licenses/THIRD-PARTY.txt` | the licences of all Rust libraries in the program and in the browser engine. Run the script after every change of `Cargo.lock`; the tests on GitHub fail without it |

@@ -3201,6 +3201,26 @@ fn start_draws_the_object_the_brief_names() {
 }
 
 #[test]
+fn drafts_made_side_by_side_are_the_same_as_one_after_another() {
+    let brief = "# Brief\n\n## 1. Kettle Corner (cafe)\n- **Shape:** Tall (1080x1920). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Fresh pot\" / \"Kettle Corner\"\n- **Mood:** Warm\n\n## 2. Loaf Lane (bakery)\n- **Shape:** Square (1080x1080). **Length:** 7 seconds.\n- **On-screen words, in order:** \"Baked at 5\" / \"Loaf Lane\"\n- **Mood:** Calm\n\n## 3. Post Pigeon (parcels)\n- **Shape:** Wide (1920x1080). **Length:** 9 seconds.\n- **On-screen words, in order:** \"Sent today\" / \"Post Pigeon\"\n- **Mood:** Quick\n";
+    let made = |name: &str, cores: &str| {
+        let dir = temp(name);
+        std::fs::write(dir.join("brief.md"), brief).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["start", "brief.md"]).current_dir(&dir).env("PF_CORES", cores).env("PF_MEMORY", "8000").output().unwrap();
+        let said = String::from_utf8_lossy(&o.stdout).to_string();
+        assert!(o.status.success(), "{said} {}", String::from_utf8_lossy(&o.stderr));
+        let films: Vec<String> = (1..=3).map(|n| std::fs::read_to_string(dir.join(format!("film{n}.html"))).unwrap()).collect();
+        let again = Command::new(env!("CARGO_BIN_EXE_postyframes")).args(["start", "brief.md"]).current_dir(&dir).env("PF_CORES", cores).output().unwrap();
+        assert!(!again.status.success() && String::from_utf8_lossy(&again.stderr).contains("already there"));
+        (said, films)
+    };
+    let (alone, beside) = (made("draftsalone", "2"), made("draftsbeside", "9"));
+    assert_eq!(alone, beside);
+    let at = |n: usize| beside.0.find(&format!("Wrote film{n}.html")).unwrap_or_else(|| panic!("{}", beside.0));
+    assert!(at(1) < at(2) && at(2) < at(3), "{}", beside.0);
+}
+
+#[test]
 fn colour_changes_and_easings_are_taught() {
     let dir = temp("colourteach");
     let f = dir.join("a.html");
