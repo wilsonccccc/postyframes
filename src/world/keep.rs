@@ -72,7 +72,11 @@ pub struct Pulled {
     holds: bool,
 }
 
-type Cache = Mutex<HashMap<(u64, usize), std::sync::Arc<Vec<Tri>>>>;
+#[derive(Default)]
+struct Cache {
+    tris: Mutex<HashMap<(u64, usize), std::sync::Arc<Vec<Tri>>>>,
+    corners: Mutex<HashMap<u64, std::sync::Arc<Vec<[V3; 8]>>>>,
+}
 
 struct Grid {
     at: [f32; 2],
@@ -296,11 +300,24 @@ impl World {
             let more = mul(sub(hi, lo), 0.15);
             (lo, hi) = (sub(lo, more), add(hi, more));
         }
+        let own = Spin::new(turn);
+        let outer: Vec<([V3; 3], Spin)> = th.inside.iter().map(|g| (at[*g], Spin::new(at[*g][1]))).collect();
         std::array::from_fn(|k| {
             let v = [if k & 1 == 0 { lo[0] } else { hi[0] }, if k & 2 == 0 { lo[1] } else { hi[1] }, if k & 4 == 0 { lo[2] } else { hi[2] }];
-            let v = if th.emit.is_some() { v } else { add(turned([0, 1, 2].map(|c| v[c] * scale[c] * size[c]), turn), pos) };
-            self.outward(who, v, at)
+            let v = if th.emit.is_some() { v } else { add(own.turn([0, 1, 2].map(|c| v[c] * scale[c] * size[c])), pos) };
+            outer.iter().fold(v, |v, ([pos, _, sc], spin)| add(spin.turn([v[0] * sc[0], v[1] * sc[1], v[2] * sc[2]]), *pos))
         })
+    }
+
+    fn all_corners(&self, t: f64, cache: Option<&Cache>) -> Option<std::sync::Arc<Vec<[V3; 8]>>> {
+        let c = cache?;
+        if let Some(x) = c.corners.lock().ok()?.get(&t.to_bits()) {
+            return Some(x.clone());
+        }
+        let at = self.at_all(t);
+        let made = std::sync::Arc::new((0..self.things.len()).map(|k| self.corners(k, t, &at)).collect::<Vec<_>>());
+        c.corners.lock().ok()?.insert(t.to_bits(), made.clone());
+        Some(made)
     }
 
     pub(super) fn outward(&self, who: usize, v: V3, at: &[[V3; 3]]) -> V3 {
@@ -374,7 +391,7 @@ impl World {
         let stamp = (t * 1000.0).round() as u64;
         let mut out = vec![];
         let mut want = pick.to_vec();
-        if let Some(c) = cache.and_then(|c| c.lock().ok()) {
+        if let Some(c) = cache.and_then(|c| c.tris.lock().ok()) {
             for k in (0..pick.len()).filter(|k| pick[*k]) {
                 if let Some(x) = c.get(&(stamp, k)) {
                     out.push((k, x.clone()));
@@ -388,7 +405,7 @@ impl World {
                 made[l.who].push(Tri { p: l.p, mat: l.mat });
             }
             let made: Vec<_> = made.into_iter().enumerate().filter(|(k, _)| want[*k]).map(|(k, m)| (k, std::sync::Arc::new(m))).collect();
-            if let Some(mut c) = cache.and_then(|c| c.lock().ok()) {
+            if let Some(mut c) = cache.and_then(|c| c.tris.lock().ok()) {
                 made.iter().for_each(|(k, m)| { c.insert((stamp, *k), m.clone()); });
             }
             out.extend(made);
@@ -424,7 +441,8 @@ impl World {
 
     fn hits(&self, s: &Said, tw: &Twist, cache: Option<&Cache>, loose: bool) -> (Vec<Hit>, Grid, Vec<bool>) {
         let v = self.view_by(s.t, 1000, (1000.0 / self.wide).round() as usize, tw);
-        let at = self.at_all(s.t);
+        let known = self.all_corners(s.t, cache);
+        let at = if known.is_none() { self.at_all(s.t) } else { vec![] };
         let fades = self.fades_by(s.t, tw);
         let boxes: Vec<[f32; 4]> = s.boxes.iter().map(|b| [b[0] - s.size * 0.05 / self.wide, b[1] - s.size * 0.05, b[2] + s.size * 0.05 / self.wide, b[3] + s.size * 0.05]).collect();
         let zone = union(&boxes);
@@ -432,7 +450,7 @@ impl World {
         let mut pick = vec![false; self.things.len()];
         let mut calm = vec![false; self.things.len()];
         for (k, th) in self.things.iter().enumerate().filter(|(k, _)| fades[*k] > 0.12) {
-            let mut c = self.corners(k, s.t, &at);
+            let mut c = known.as_ref().map_or_else(|| self.corners(k, s.t, &at), |x| x[k]);
             if let Some((_, by)) = tw.shift.as_ref().filter(|x| x.0.contains(&k)) {
                 c = c.map(|p| add(p, *by));
             }
@@ -1125,4 +1143,33 @@ fn line_of(head: &str) -> Option<usize> {
     SOURCE.with_borrow(|s| {
         s.lines().enumerate().map(|(i, l)| (i + 1, parts.iter().filter(|p| l.contains(&format!("{p}\""))).map(|p| p.len().min(24) + 6).sum::<usize>())).filter(|x| x.1 >= 24).min_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0))).map(|x| x.0)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_corners_of_a_moment_are_worked_out_once_and_stay_exact() {
+        let page = scraper::Html::parse_fragment(r##"<world camera="0 2 8" look="0 1 0"><group pos="1 0 {t}" turn="10 {t*40} 5" scale="1.5"><group turn="0 20 0"><mesh shape="box" size="1 2 1" pos="0 {t} 0" turn="{t*30} 0 12"></mesh></group></group><mesh shape="sphere" size="1"></mesh></world>"##);
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        let cache = Cache::default();
+        for t in [0.3, 1.7] {
+            let at = w.at_all(t);
+            let known = w.all_corners(t, Some(&cache)).unwrap();
+            assert!(std::sync::Arc::ptr_eq(&known, &w.all_corners(t, Some(&cache)).unwrap()));
+            for (k, c) in known.iter().enumerate() {
+                let th = &w.things[k];
+                let of = |v: &[Num]| -> V3 { [0, 1, 2].map(|i| v[i].at(t)) };
+                let (pos, turn, scale, size) = (of(&th.pos), of(&th.turn), of(&th.scale), th.size.as_ref().map_or([1.0; 3], |s| of(s)));
+                let (lo, hi) = w.bulk[k];
+                for (i, p) in c.iter().enumerate() {
+                    let v = [0, 1, 2].map(|a| if i >> a & 1 == 0 { lo[a] } else { hi[a] });
+                    assert_eq!(*p, w.outward(k, add(turned([0, 1, 2].map(|a| v[a] * scale[a] * size[a]), turn), pos), &at));
+                }
+            }
+        }
+        assert!(w.all_corners(0.3, None).is_none());
+    }
 }

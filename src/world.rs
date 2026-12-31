@@ -1709,6 +1709,7 @@ type Slot<T> = std::sync::Arc<std::sync::OnceLock<std::sync::Arc<T>>>;
 type Kept<T> = std::sync::Mutex<Vec<(u64, u64, Slot<T>)>>;
 static NOOKS: Kept<Nook> = std::sync::Mutex::new(Vec::new());
 static MAPS: Kept<ShadowMap> = std::sync::Mutex::new(Vec::new());
+static SPANS: Kept<[V3; 2]> = std::sync::Mutex::new(Vec::new());
 
 struct Number(u64);
 
@@ -1716,11 +1717,27 @@ impl Drop for Number {
     fn drop(&mut self) {
         let maps = MAPS.lock().map(|mut l| l.extract_if(.., |x| x.1 == self.0).collect::<Vec<_>>());
         let nooks = NOOKS.lock().map(|mut l| l.extract_if(.., |x| x.1 == self.0).collect::<Vec<_>>());
-        drop((maps, nooks));
+        let spans = SPANS.lock().map(|mut l| l.extract_if(.., |x| x.1 == self.0).collect::<Vec<_>>());
+        drop((maps, nooks, spans));
     }
 }
 
 fn kept<T>(all: &Kept<T>, id: u64, key: impl std::hash::Hash, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
+    kept_of(all, 2, id, key, make)
+}
+
+fn span_of<'a>(id: u64, same: Option<u64>, all: impl Iterator<Item = Face<'a>>) -> [V3; 2] {
+    let make = || all.fold([[f32::MAX; 3], [f32::MIN; 3]], |[mut lo, mut hi], t| {
+        grow(&mut lo, &mut hi, &t.p);
+        [lo, hi]
+    });
+    match same {
+        Some(k) => *kept_of(&SPANS, 32, id, k, make),
+        None => make(),
+    }
+}
+
+fn kept_of<T>(all: &Kept<T>, most: usize, id: u64, key: impl std::hash::Hash, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
     use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
     let key = BuildHasherDefault::<DefaultHasher>::default().hash_one((id, key));
     let slot = all.lock().map_or_else(|_| Slot::default(), |mut l| {
@@ -1729,7 +1746,7 @@ fn kept<T>(all: &Kept<T>, id: u64, key: impl std::hash::Hash, make: impl FnOnce(
         }
         let new = Slot::default();
         l.push((key, id, new.clone()));
-        if l.len() > 2 {
+        if l.len() > most {
             l.remove(0);
         }
         new
@@ -1792,11 +1809,12 @@ fn grow(lo: &mut V3, hi: &mut V3, points: &[V3; 3]) {
 }
 
 impl Nook {
-    fn new<'a>(id: u64, still: impl Iterator<Item = (Face<'a>, f32)> + Clone, loose: impl Iterator<Item = (Face<'a>, f32)> + Clone, color: impl Fn(&Face) -> V3, cell: f32, focus: V3, floor: Option<f32>) -> Option<std::sync::Arc<Nook>> {
+    #[allow(clippy::too_many_arguments)]
+    fn new<'a>(id: u64, same: Option<u64>, still: impl Iterator<Item = (Face<'a>, f32)> + Clone, loose: impl Iterator<Item = (Face<'a>, f32)> + Clone, color: impl Fn(&Face) -> V3, cell: f32, focus: V3, floor: Option<f32>) -> Option<std::sync::Arc<Nook>> {
         let block = cell * 4.0;
         let most = [30i32, 18, 30];
-        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-        still.clone().chain(loose.clone()).for_each(|(t, _)| grow(&mut lo, &mut hi, &t.p));
+        let [mut lo, mut hi] = span_of(id, same, still.clone().map(|t| t.0));
+        loose.clone().for_each(|(t, _)| grow(&mut lo, &mut hi, &t.p));
         let at = [0, 1, 2].map(|i| (focus[i] / block).round() as i32);
         let from = [0, 1, 2].map(|i| ((lo[i] / block).floor().clamp(-1e6, 1e6) as i32 - 2).max(at[i] - most[i] / 2));
         let to = [0, 1, 2].map(|i| ((hi[i] / block).ceil().clamp(-1e6, 1e6) as i32 + 2).min(at[i] + most[i] / 2));
@@ -3101,6 +3119,10 @@ fn leaf(size: [f32; 3], bend: f32) -> Mesh {
 }
 
 fn cut(d: &str, size: [f32; 3], round: f32) -> Result<Mesh, String> {
+    once(|| format!("cut {:x?} {:x} {d}", size.map(f32::to_bits), round.to_bits()), || cut_out(d, size, round))
+}
+
+fn cut_out(d: &str, size: [f32; 3], round: f32) -> Result<Mesh, String> {
     use vello_cpu::kurbo::{Affine, BezPath, Shape};
     let path = BezPath::from_svg(d).map_err(|_| "d is an outline like in an SVG path, like d=\"M0 0 H60 L80 30 V60 H0 Z\"".to_string())?;
     let b = path.bounding_box();
@@ -3126,6 +3148,10 @@ fn cut(d: &str, size: [f32; 3], round: f32) -> Result<Mesh, String> {
 }
 
 fn pressed(d: &str, size: [f32; 3], deep: f32) -> Result<Mesh, String> {
+    once(|| format!("pressed {:x?} {:x} {d}", size.map(f32::to_bits), deep.to_bits()), || pressed_in(d, size, deep))
+}
+
+fn pressed_in(d: &str, size: [f32; 3], deep: f32) -> Result<Mesh, String> {
     use vello_cpu::kurbo::{Affine, BezPath, Shape};
     let help = || "d is the plate's outline first and then each shape pressed into it, like d=\"M0 0 H100 V70 H0 Z M50 20 L70 50 H30 Z\"".to_string();
     let path = BezPath::from_svg(d).map_err(|_| help())?;
@@ -3568,16 +3594,55 @@ fn edge(all: &[V3]) -> Vec<u32> {
 }
 
 fn known_edge(all: &[V3]) -> Vec<u32> {
-    if TRIED.with_borrow(|t| t.is_none()) {
+    let (tried, once) = (TRIED.with_borrow(|t| t.is_some()), ONCE.with_borrow(|o| o.is_some()));
+    if !tried && !once {
         return edge(all);
     }
     let bytes: Vec<u8> = all.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
     let key = crate::film::hash(&bytes);
-    TRIED.with_borrow(|t| t.as_ref().and_then(|t| t.edges.get(&key).cloned())).unwrap_or_else(|| {
+    let known = TRIED.with_borrow(|t| t.as_ref().and_then(|t| t.edges.get(&key).cloned()));
+    known.or_else(|| ONCE.with_borrow(|o| o.as_ref().and_then(|o| o.edges.get(&key).cloned()))).unwrap_or_else(|| {
         let made = edge(all);
         TRIED.with_borrow_mut(|t| if let Some(t) = t { t.edges.insert(key, made.clone()); });
+        ONCE.with_borrow_mut(|o| if let Some(o) = o { o.edges.insert(key, made.clone()); });
         made
     })
+}
+
+#[derive(Default)]
+struct Once {
+    cuts: std::collections::HashMap<String, Mesh>,
+    edges: std::collections::HashMap<u64, Vec<u32>>,
+}
+
+thread_local!(static ONCE: std::cell::RefCell<Option<Once>> = const { std::cell::RefCell::new(None) });
+
+struct Building;
+
+impl Building {
+    fn begin() -> Building {
+        ONCE.set(Some(Once::default()));
+        Building
+    }
+}
+
+impl Drop for Building {
+    fn drop(&mut self) {
+        ONCE.set(None);
+    }
+}
+
+fn once(key: impl FnOnce() -> String, make: impl FnOnce() -> Result<Mesh, String>) -> Result<Mesh, String> {
+    if ONCE.with_borrow(|o| o.is_none()) {
+        return make();
+    }
+    let key = key();
+    if let Some(m) = ONCE.with_borrow(|o| o.as_ref().and_then(|o| o.cuts.get(&key).cloned())) {
+        return Ok(m);
+    }
+    let made = make()?;
+    ONCE.with_borrow_mut(|o| if let Some(o) = o { o.cuts.insert(key, made.clone()); });
+    Ok(made)
 }
 
 struct Rest {
@@ -3732,6 +3797,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         Some(v) => return Err(format!("finish=\"{v}\" is filmed (metal and gloss as in a product photo) or plain")),
     };
     RAWS.with_borrow_mut(|r| r.clear());
+    let _building = Building::begin();
     let mut things = vec![];
     let mut owns: Vec<(usize, f32)> = vec![];
     let (mut groups, mut parts, mut rides) = (vec![], vec![], vec![]);
@@ -5395,6 +5461,11 @@ impl World {
             }));
         }
         let (firsts, lent) = (&firsts, &lent);
+        let same = |kind: u8, of: &dyn Fn(usize) -> bool| tris.shared.map(|_| {
+            use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+            let who: Vec<usize> = (0..self.things.len()).filter(|k| self.still[*k] && of(*k)).collect();
+            BuildHasherDefault::<DefaultHasher>::default().hash_one((kind, rough, who, air.sun.map(f32::to_bits)))
+        });
         let around = |still: bool| {
             tris.of(move |who| !rough && self.things[who].shadow && self.things[who].emit.is_none() && !self.things[who].ground && fades[who] > 0.02 && self.still[who] == still).filter_map(|t| {
                 let (k, _) = lent[firsts[t.who] + (t.mat as usize).min(self.things[t.who].mesh.mats.len() - 1)];
@@ -5405,7 +5476,7 @@ impl World {
         let shadow = match &under {
             Some(u) => u.shadow,
             None => {
-                shadow_own = if self.shadows && casters.clone().next().is_some() { Some(ShadowMap::new(self.id.0, half(true), half(false), air.sun, air.soft)) } else { None };
+                shadow_own = if self.shadows && casters.clone().next().is_some() { Some(ShadowMap::new(self.id.0, same(0, &casts), half(true), half(false), air.sun, air.soft)) } else { None };
                 &shadow_own
             }
         };
@@ -5413,6 +5484,7 @@ impl World {
         let nook = if let Some(u) = &under { u.nook } else {
             nook_own = Nook::new(
             self.id.0,
+            same(1, &|who| fades[who] > 0.02),
             around(true),
             around(false),
             |t| {
@@ -7583,10 +7655,9 @@ impl ShadowMap {
         }
     }
 
-    fn new<'a>(id: u64, still: impl Iterator<Item = Face<'a>> + Clone, loose: impl Iterator<Item = Face<'a>> + Clone, sun: V3, soft: f32) -> std::sync::Arc<Self> {
-        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    fn new<'a>(id: u64, same: Option<u64>, still: impl Iterator<Item = Face<'a>> + Clone, loose: impl Iterator<Item = Face<'a>> + Clone, sun: V3, soft: f32) -> std::sync::Arc<Self> {
+        let [mut lo, mut hi] = span_of(id, same, still.clone());
         let loose: Vec<[V3; 3]> = loose.map(|t| t.p).collect();
-        still.clone().for_each(|t| grow(&mut lo, &mut hi, &t.p));
         loose.iter().for_each(|p| grow(&mut lo, &mut hi, p));
         let centre = mul(add(lo, hi), 0.5);
         let reach = (dot(sub(hi, lo), sub(hi, lo)).sqrt() * 0.5).max(0.01);
@@ -8396,12 +8467,54 @@ mod tests {
     }
 
     #[test]
+    fn what_stands_still_is_measured_once_and_a_sketch_before_changes_nothing() {
+        let draw = |w: &World, t: f64, rough: bool| w.paint(t, 160, 100, rough, None, None);
+        let first = draw(&world(MIXED), 0.7, false);
+        let w = world(MIXED);
+        draw(&w, 0.2, true);
+        assert!(draw(&w, 0.7, false) == first);
+        assert!(SPANS.lock().unwrap().iter().any(|x| x.1 == w.id.0));
+        draw(&w, 1.4, false);
+        assert!(draw(&w, 0.7, false) == first);
+        let walked = std::cell::Cell::new(0);
+        let tris = w.set(0.7, false);
+        for _ in 0..3 {
+            let all = tris.of(|who| w.still[who]).inspect(|_| walked.set(walked.get() + 1));
+            assert_eq!(span_of(w.id.0, Some(77), all), span_of(w.id.0, None, tris.of(|who| w.still[who])));
+        }
+        assert_eq!(walked.get(), tris.of(|who| w.still[who]).count());
+    }
+
+    #[test]
+    fn one_outline_is_cut_once_while_a_world_is_built() {
+        let d = "M0 0 H60 L80 30 V60 H0 Z";
+        let alone = cut(d, [1.0, 2.0, 0.2], 0.05).unwrap();
+        let times = std::cell::Cell::new(0);
+        let make = || once(|| "one".into(), || {
+            times.set(times.get() + 1);
+            cut_out(d, [1.0, 2.0, 0.2], 0.05)
+        });
+        let building = Building::begin();
+        make().unwrap();
+        make().unwrap();
+        assert_eq!(times.get(), 1);
+        cut(d, [1.0, 2.0, 0.2], 0.05).unwrap();
+        let again = cut(d, [1.0, 2.0, 0.2], 0.05).unwrap();
+        assert!(again.pos == alone.pos && again.nor == alone.nor && again.tri == alone.tri);
+        assert!(cut(d, [1.0, 2.0, 0.3], 0.05).unwrap().pos != alone.pos);
+        assert!(known_edge(&alone.pos) == edge(&alone.pos) && known_edge(&alone.pos) == edge(&alone.pos));
+        drop(building);
+        make().unwrap();
+        assert_eq!(times.get(), 2);
+    }
+
+    #[test]
     fn a_cut_shadow_map_gives_the_same_light_as_a_whole_one() {
         let w = world(MIXED);
         let lits = w.set(0.7, false);
         let tris = lits.of(|who| who > 0);
         for sun in [[0.4f32, 0.8, 0.45], [-0.9, 0.2, 0.3]] {
-            let cut = ShadowMap::new(w.id.0, tris.clone().filter(|l| w.still[l.who]), tris.clone().filter(|l| !w.still[l.who]), norm(sun), 0.06);
+            let cut = ShadowMap::new(w.id.0, None, tris.clone().filter(|l| w.still[l.who]), tris.clone().filter(|l| !w.still[l.who]), norm(sun), 0.06);
             let size = cut.size;
             let mut whole = ShadowMap { depth: vec![f32::MAX; size * size], spans: vec![[u32::MAX, 0]; size], part: [0, size - 1, 0, size - 1], base: None, lines: vec![], fine: vec![], rough: vec![], ..(*cut).clone() };
             whole.cast(tris.clone().map(|l| l.p));
