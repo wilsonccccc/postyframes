@@ -21348,3 +21348,62 @@ fn subtitles_say_the_same_with_every_look_of_the_captions() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_thing_starts_to_glow_by_a_formula() {
+    let d = temp("glow-formula");
+    let f = d.join("f.html");
+    let picture = |way: &str, glow: &str, at: &str| {
+        std::fs::write(&f, format!(r##"<film width="480" height="480" fps="10"><scene duration="4s" style="padding:0px"><world camera="0 1.6 5" look="0 0.6 0" light="night" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30" color="#8a8a8a"/><mesh id="ring" shape="torus" size="1.6" pos="0 0.5 0" turn="90 0 0" color="#5a6066" metal="1" shine="0.5" {glow}/></world></scene></film>"##)).unwrap();
+        let png = d.join("p.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8().into_raw()
+    };
+    let red = |p: &[u8]| p.chunks(3).filter(|c| c[0] as i32 > c[2] as i32 + 90).count();
+    let glow = r##"glow="#ff4a10 {ramp(t, 1, 3)}""##;
+    assert_eq!(picture("processor", glow, "0.5"), picture("processor", "", "0.5"), "before it glows it looks like the thing without glow");
+    let (half, full) = (picture("processor", glow, "1.8"), picture("processor", glow, "3.5"));
+    assert!(red(&full) > 4000 && red(&full) > red(&half), "{} red at half, {} at full", red(&half), red(&full));
+    for way in ["chip", "shared"] {
+        let far: Vec<u8> = picture(way, glow, "3.5").iter().zip(&full).map(|(a, b)| a.abs_diff(*b)).collect();
+        let mean = far.iter().map(|v| *v as f64).sum::<f64>() / far.len() as f64;
+        assert!(mean < 0.3, "{way}: mean {mean}");
+    }
+    for bad in [r##"glow="nocolour {t}""##, r##"glow="{t +}""##] {
+        std::fs::write(&f, format!(r##"<film width="480" height="480" fps="10"><scene duration="2s"><world light="day"><mesh shape="box" size="1" {bad}/></world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains("glow"), "{bad}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_burner_is_a_ring_of_blue_jets_with_warm_tips() {
+    let d = temp("burner");
+    let f = d.join("f.html");
+    let picture = |way: &str, flame: &str, at: &str| {
+        std::fs::write(&f, format!(r##"<film width="480" height="480" fps="10"><scene duration="4s" style="padding:0px"><world camera="0 1 3" look="0 0.4 0" background="#101216" style="position:absolute; inset:0px"><mesh shape="cylinder" size="1.2 0.2 1.2" pos="0 0.1 0" color="#8f979c" metal="1"/>{flame}</world></scene></film>"##)).unwrap();
+        let png = d.join("p.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let burner = r##"<flame ring="0.45" pos="0 0.2 0" size="0.5"/>"##;
+    let p = picture("processor", burner, "1");
+    let of = |pick: &dyn Fn(i32, i32) -> bool| p.enumerate_pixels().filter(|(_, _, c)| pick(c[0] as i32, c[2] as i32)).map(|(x, y, _)| (x, y)).collect::<Vec<_>>();
+    let (blue, warm) = (of(&|r, b| b > r + 60), of(&|r, b| r > b + 90));
+    let mid = |v: &[(u32, u32)]| v.iter().map(|c| c.1 as f64).sum::<f64>() / v.len() as f64;
+    assert!(blue.len() > 800 && warm.len() > 1500, "{} blue, {} warm", blue.len(), warm.len());
+    assert!(mid(&warm) + 15.0 < mid(&blue), "warm at {}, blue at {}", mid(&warm), mid(&blue));
+    assert_ne!(p.as_raw(), picture("processor", burner, "1.3").as_raw(), "the jets move");
+    for way in ["chip", "shared"] {
+        let far: Vec<u8> = picture(way, burner, "1").iter().zip(p.iter()).map(|(a, b)| a.abs_diff(*b)).collect();
+        let mean = far.iter().map(|v| *v as f64).sum::<f64>() / far.len() as f64;
+        assert!(mean < 0.3, "{way}: mean {mean}");
+    }
+    std::fs::write(&f, r##"<film width="480" height="480" fps="10"><scene duration="2s"><world light="day"><flame ring="wide"/></world></scene></film>"##).unwrap();
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code != 0 && text.contains("ring=\"wide\""), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}

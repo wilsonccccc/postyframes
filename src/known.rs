@@ -33,7 +33,7 @@ const GROUP: [Row; 3] = [("float", Flag), ("shadow", Off), ("scenery", Flag)];
 const LIGHT: [Row; 8] = [("pos", Live), ("color", Colour), ("power", Live), ("reach", Live), ("to", Live), ("cone", Live), ("beam", Live), ("from", Time)];
 const MODEL: [Row; 6] = [("says", Free), ("does", Free), ("src", Free), ("fit", Free), ("play", Free), ("speed", Live)];
 const TEXT: [Row; 9] = [("round", Plain), ("split", Free), ("stagger", Plain), ("size", Plain), ("fit", Plain), ("depth", Plain), ("edge", Colour), ("font", Free), ("weight", Number)];
-const FLAME: [Row; 2] = [("size", Plain), ("power", Live)];
+const FLAME: [Row; 3] = [("size", Plain), ("power", Live), ("ring", Plain)];
 const PARTICLES: [Row; 8] = [("rate", Live), ("life", Plain), ("speed", Three), ("spread", Live), ("size", Live), ("grow", Plain), ("gravity", Plain), ("seed", Plain)];
 const STEAM: [Row; 9] = [("on", Free), ("at", Free), ("from", Time), ("to", Time), ("strength", Plain), ("size", Plain), ("wind", Plain), ("kind", Free), ("seed", Plain)];
 const SHOT: [Row; 14] = [("path", Free), ("drift", Number), ("on", Free), ("move", Free), ("by", Plain), ("over", Plain), ("at", Plain), ("time", Plain), ("angle", Live), ("height", Live), ("clear", Free), ("fill", Plain), ("push", Plain), ("still", Flag)];
@@ -237,7 +237,7 @@ fn wrong(tag: &str, name: &str, want: Want, v: &str) -> Option<String> {
         Time if live => Some(format!("{name}=\"{v}\": {name} takes a plain time, like {name}=\"2s\". To show it by a formula use opacity=\"{{t > 2 ? 1 : 0}}\"")),
         Moment if live => Some(format!("{name}=\"{v}\": {name} takes a plain time, like {name}=\"1.8s\"")),
         Time if !number(v.trim().trim_end_matches('s')) => Some(format!("{name}=\"{v}\" is not a time in seconds, like {name}=\"1.5s\"")),
-        Flag if live => Some(format!("{name}=\"{v}\": {name} takes no formula. It is on when it is written and off when it is left out")),
+        Flag if live && !(name == "glow" && ["mesh", "model", "text"].contains(&tag)) => Some(format!("{name}=\"{v}\": {name} takes no formula. It is on when it is written and off when it is left out")),
         Flag if ["false", "off", "no", "none", "0"].contains(&said.as_str()) => Some(format!("{name}=\"{v}\" still switches {name} on. Leave {name} out to switch it off")),
         Off if !["off", "on", "true", ""].contains(&said.as_str()) => Some(format!("{name}=\"{v}\": {name} takes only {name}=\"off\"{}", if live { ", not a formula" } else { "" })),
         Colour if live && crate::formula::tracked(v.trim()).is_some() => None,

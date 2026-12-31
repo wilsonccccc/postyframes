@@ -789,6 +789,7 @@ pub(super) fn twin(th: &Thing, mats: Vec<Mat>, shine: Option<f32>, surface: Opti
         wave: None,
         sea: None,
         flame: None,
+        jets: None,
         fade: th.fade.clone(),
         inside: th.inside.clone(),
         figure: None, rig: None,

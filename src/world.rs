@@ -2181,6 +2181,7 @@ struct Thing {
     wave: Option<(Num, f32, f32)>,
     sea: Option<Sea>,
     flame: Option<u32>,
+    jets: Option<u32>,
     fade: Num,
     inside: Vec<usize>,
     rig: Option<crate::model::Rig>,
@@ -2352,6 +2353,7 @@ pub struct World {
     window: Option<window::Window>,
     morphs: Vec<morph::Morph>,
     coats: Vec<morph::Coat>,
+    heats: Vec<fire::Heat>,
     presses: Vec<press::Press>,
     asked: Vec<pour::Asked>,
     pub notes: Vec<String>,
@@ -2377,6 +2379,7 @@ mod liquid;
 pub(crate) mod window;
 pub(crate) mod screen;
 pub mod morph;
+mod fire;
 mod fur;
 mod hair;
 
@@ -3741,6 +3744,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     let mut aims = vec![];
     let mut turns = vec![];
     let mut skins = vec![];
+    let mut heats = vec![];
     let mut presses = vec![];
     let mut pours = vec![];
     let mut steams = vec![];
@@ -3805,6 +3809,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let tag = c.value().name();
         let g = |k: &str| c.value().attr(k);
         let place = if matches!(g("shape"), Some("hand" | "sleeve")) { "<hand>".to_string() } else { format!("<{tag}>") };
+        let jet = g("ring").filter(|_| tag == "flame").map(|v| v.parse::<f32>().ok().filter(|r| (0.01..=20.0).contains(r)).ok_or(format!("{place} ring=\"{v}\" is how far the flames of a burner stand from its middle, in units, like ring=\"0.3\""))).transpose()?;
         let mut rig = None;
         let mut figure = None;
         let mut speed = Num::Still(1.0);
@@ -3879,7 +3884,10 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             }
             "flame" => {
                 let s = g("size").map(|v| v.parse::<f32>().map_err(|_| format!("{place} size=\"{v}\" is how tall the flame is, like size=\"0.4\""))).transpose()?.unwrap_or(0.4);
-                lathe("0 0, 0.13 0.1, 0.19 0.28, 0.15 0.52, 0.07 0.8, 0 1", 24, s)?
+                match jet {
+                    Some(r) => fire::jets(r, s, colour(g("color").unwrap_or("#ff7a2f")).map_err(|m| format!("{place} color: {m}"))?)?,
+                    None => lathe("0 0, 0.13 0.1, 0.19 0.28, 0.15 0.52, 0.07 0.8, 0 1", 24, s)?,
+                }
             }
             "particles" => shape("sphere", [1.0, 1.0, 1.0], 10, 0.3, 0.0, 360.0)?,
             "model" => {
@@ -4033,13 +4041,14 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         let num3 = |k: &str, d: &str, f: f32| nums(g(k).unwrap_or(d), 3, f).map_err(|m| format!("{place} {k}: {m}"));
         let one = |k: &str, d: f32| -> Result<f32, String> { g(k).map(|v| v.trim_end_matches('s').parse::<f32>().map_err(|_| format!("{place} {k}=\"{v}\" is a number"))).transpose().map(|x| x.unwrap_or(d)) };
-        if tag == "flame" {
+        if tag == "flame" && jet.is_none() {
             if g("color").is_none() {
                 mesh.mats[0].color = colour("#ff8a1f")?;
             }
             mesh.mats[0].glow = true;
         }
-        if g("glow").is_some() {
+        let heat = fire::heat(g("glow"), things.len()).map_err(|m| format!("{place} {m}"))?;
+        if g("glow").is_some() && heat.is_none() {
             mesh.mats.iter_mut().for_each(|m| m.glow = true);
         }
         if g("data-raw-plain").is_some() {
@@ -4105,25 +4114,26 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None
         };
         let endless = g("shape") == Some("plane") && !inside.iter().any(|k: &usize| groups[*k].scenery) && mesh.pos.iter().map(|p| p[0].abs().min(p[2].abs())).fold(f32::MAX, f32::min) >= 6.0;
-        let flame = (tag == "flame").then(|| things.len() as u32 + 1);
-        if flame.is_some() && g("light") != Some("off") {
+        let seed = (tag == "flame").then(|| things.len() as u32 + 1);
+        let (flame, jets) = if jet.is_some() { (None, seed) } else { (seed, None) };
+        if seed.is_some() && g("light") != Some("off") {
             let s: f32 = g("size").and_then(|v| v.parse().ok()).unwrap_or(0.4);
             let mut pos = num3("pos", "0 0 0", 0.0)?;
             pos[1] = match &pos[1] {
                 Num::Still(v) => Num::Still(v + s * 0.55),
                 live => live.clone(),
             };
-            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0), inside: inside.clone(), show: shown(c), flame, grow: num3("scale", "1", 1.0)?.remove(1), cone: None });
+            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None });
         }
         if tag == "mesh" && g("glow").is_some() && g("light") != Some("off") && g("air").is_none() && g("night").is_none() && lamps.len() < 8 {
             let size: Vec<f32> = g("size").unwrap_or("1").split_whitespace().filter_map(|v| v.parse().ok()).collect();
             let (thin, wide) = (size.iter().copied().fold(f32::MAX, f32::min), size.iter().copied().fold(0.0f32, f32::max));
             if (0.08..=1.2).contains(&thin) && wide <= 1.6 {
-                let power = match nums(g("opacity").unwrap_or("1"), 1, 1.0)?.remove(0) {
+                let power = match heat.as_ref().map_or_else(|| nums(g("opacity").unwrap_or("1"), 1, 1.0).map(|mut v| v.remove(0)), |h| Ok(h.much.clone()))? {
                     Num::Still(v) => Num::Still(v * 0.8),
                     live => live,
                 };
-                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None });
+                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None });
             }
         }
         let glass = match g("glass").map(str::trim) {
@@ -4213,7 +4223,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         if scenery && floor.is_none() {
             floor = inside.iter().find(|k| groups[**k].scenery).map(|k| groups[*k].pos[1].at(0.0));
         }
-        let outer = (rig.is_none() && weave.is_none() && wave.is_none() && sea.is_none() && sway.is_none() && flame.is_none() && emit.is_none() && mesh.pos.len() > 60).then(|| {
+        let outer = (rig.is_none() && weave.is_none() && wave.is_none() && sea.is_none() && sway.is_none() && flame.is_none() && jets.is_none() && emit.is_none() && mesh.pos.len() > 60).then(|| {
             let keep = known_edge(&mesh.pos);
             let pick = |k: &u32| mesh.pos[*k as usize];
             Mesh { pos: keep.iter().map(pick).collect(), nor: vec![[0.0, 1.0, 0.0]; keep.len()], uv: vec![], tri: (0..keep.len() as u32).map(|i| [i, i, i]).collect(), mats: mesh.mats.iter().take(1).cloned().collect(), tri_mat: vec![] }
@@ -4222,7 +4232,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let closed = tag == "mesh" && g("hair").is_none() && g("arc").is_none() && matches!(g("shape"), Some("box" | "sphere" | "cylinder" | "capsule" | "cone" | "torus" | "wedge" | "pyramid" | "body"));
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
-        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, palm, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
+        heats.extend(heat);
+        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, jets, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, palm, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
         shy.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).any(|x| x.value().attr("avoid").is_some()));
         pieces.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).find_map(|x| x.value().attr("data-piece")).map(str::to_string));
     }
@@ -4367,6 +4378,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         carry: Default::default(),
         morphs: vec![],
         coats: vec![],
+        heats: vec![],
         presses: vec![],
         asked: vec![],
         notes: vec![],
@@ -4384,6 +4396,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     }
     made.pressed(&presses, long)?;
     made.pours(&pours)?;
+    made.heated(heats);
     made.dressed(&skins)?;
     made.steams(steams)?;
     made.plainly()?;
@@ -4862,7 +4875,7 @@ impl World {
             && th.bend.as_ref().is_none_or(|b| one(&b.1))
             && th.sea.as_ref().is_none_or(|s| s.amp <= 0.0)
             && th.sway.as_ref().is_none_or(|s| matches!(s.0, Num::Still(v) if v <= 0.0))
-            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()))
+            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.jets.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()))
             && th.inside.iter().map(|g| &self.groups[*g]).all(|g| still(&g.pos) && still(&g.turn) && still(&g.scale) && !g.float)
     }
 
@@ -4877,6 +4890,7 @@ impl World {
         self.shyness(t, tw).into_iter().for_each(|(k, v)| out[k] *= v);
         self.gone.iter().chain(&tw.gone).for_each(|k| out[*k] = 0.0);
         self.veils(t, &mut out);
+        self.heats.iter().for_each(|h| out[h.me] = out[h.who] * h.much.at(t).clamp(0.0, 1.0) * 0.92);
         out
     }
 
@@ -4919,6 +4933,7 @@ impl World {
             Fixed { lits, parts, corners, fan, spans }
         });
         let all = self.laid(t, false, Some(fixed), &|who| fades[who] > 0.0 && self.things[who].fur.is_none());
+        let all = self.warm(t, false, None, fades, all);
         if furry { self.haired(t, all, fades) } else { all }
     }
 
@@ -4980,7 +4995,8 @@ impl World {
         if self.busy() {
             return self.worn(t, rough, pick, faded);
         }
-        self.laid(t, rough, None, &|who| (faded || fades[who] > 0.0) && pick.is_none_or(|p| p[who]))
+        let all = self.laid(t, rough, None, &|who| (faded || fades[who] > 0.0) && pick.is_none_or(|p| p[who]));
+        self.warm(t, rough, pick, &fades, all)
     }
 
     fn busy(&self) -> bool {
@@ -4996,6 +5012,7 @@ impl World {
         let mut loose = self.moved(t, self.bare(t, rough, own.as_deref().or(pick), faded));
         self.morphed(t, rough, pick, &mut loose);
         self.carried(t, &mut loose);
+        self.heats(t, &mut loose);
         self.coated(t, &mut loose);
         let mut at = 0;
         let runs = loose.chunk_by(|a, b| a.who == b.who).map(|r| { at += r.len(); Run::Loose(at - r.len()..at) }).collect();
@@ -5170,6 +5187,8 @@ impl World {
                     let gust = (tt * 1.5 + p[0] * 0.7 + p[2] * 0.4).sin() * 0.6 + (tt * 3.7 + p[0] * 2.9 - p[2] * 2.3).sin() * 0.25;
                     [p[0] + k * (0.25 + gust), p[1], p[2] + k * 0.4 * (tt * 2.1 + p[2] * 1.7 + p[0]).sin()]
                 }).collect(), m.nor.clone()))
+            } else if let Some(seed) = th.jets {
+                Some((fire::lick(m, seed, t as f32), m.nor.clone()))
             } else if let Some(seed) = th.flame {
                 let top = m.pos.iter().map(|p| p[1]).fold(0.0, f32::max).max(1e-4);
                 let (tt, s) = (t as f32, seed as f32 * 5.3);
@@ -8076,13 +8095,13 @@ pub fn schema() -> serde_json::Value {
         "set": "<set name=\"meadow\" colors seed without light wind/> List: postyframes sets",
         "thing": "<thing name=\"desk-lamp\" id=\"lamp\" pos turn scale colors=\"#main #second\"/> phone, laptop: screen=\"app.mp4\" (or .png; also screen-start -skip -loop -volume -glare -fit=contain) or a <skin> inside. Lists: postyframes things 3d [name]",
         "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "0.03", "flat": "sharp faces", "thin": "light passes", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
-        "mesh, model, text": {"color": "#a, or #a #b {ramp(t, 1, 2)}", "shine, metal, opacity": "0 to 1", "glass": "or glass=water", "glow": "bright; a small one lights nearby", "from, to": "seconds/words", "avoid": "words: keeps off", "id": "name"},
+        "mesh, model, text": {"color": "#a, or #a #b {ramp(t, 1, 2)}", "shine, metal, opacity": "0 to 1", "glass": "or glass=water", "glow": "bright, or {0 to 1}", "from, to": "seconds/words", "avoid": "words: keeps off", "id": "name"},
         "path": "on thing, group, mesh, model, text: path=\"0 0 0, 3 0 1 2s, #id\" time at loop ease, turn: faces its way (front +x), lean: into curves, ground: over hills. A point twice waits. {travelled}",
         "model": "<model src=\"x.glb\" play=\"Run, Walk 6s\" speed=\"1\"/> 1 unit large; fit=\"none\": own size. does=\"walk, look #a 2s, hold #a 3s\": steps under its path",
         "text": "<text size=\"1\" fit=\"6 widest\" depth=\"0.2\" edge=\"#side\" round font weight>Halo</text>",
         "group": "<group id pos turn scale opacity from to> moves as one; float: rides the sea; join=\"#cup\": continues from last scene",
         "light": "<light pos color power reach/>; to cone=\"50\" beam=\"0.3\": a spotlight",
-        "flame": "<flame pos size power light=\"off\"/>",
+        "flame": "<flame pos size power ring light=\"off\"/>",
         "steam": "<steam on=\"#cup\" from to kind=\"smoke\"/>",
         "particles": "<particles pos rate life speed spread size grow gravity color opacity shine glow seed from to/>",
         "falling": "lands=\"1.8s\" falls tips push hang made=\"wood\" soft bounce mass grip solid: guide falls",
