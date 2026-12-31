@@ -106,30 +106,53 @@ pub fn soften(out: &mut [u8], near: &[f32], w: usize, h: usize, f: &Focus) {
     boxes(&mut soft, sw, sh, r);
     let mut wide = soft.clone();
     boxes(&mut wide, sw, sh, r + r / 2);
+    let across: Vec<(usize, usize, f32)> = (0..w).map(|x| {
+        let gx = ((x as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, (sw as f32 - 1.001).max(0.0));
+        (gx as usize, (gx as usize + 1).min(sw - 1), gx.fract())
+    }).collect();
+    let spread = |from: &[[f32; 4]], to: &mut Vec<[f32; 4]>| {
+        to.clear();
+        to.extend(across.iter().map(|(i, i2, u)| {
+            let (a, b) = (&from[*i], &from[*i2]);
+            [0, 1, 2, 3].map(|n| a[n] * (1.0 - u) + b[n] * u)
+        }));
+    };
+    let mut held: [(usize, [Vec<[f32; 4]>; 2]); 2] = std::array::from_fn(|_| (usize::MAX, [vec![], vec![]]));
     for y in 0..h {
-        let gy = ((y as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, sh as f32 - 1.001);
+        let line = &near[y * w..(y + 1) * w];
+        if line.iter().all(|z| circle(*z) <= 0.02) {
+            continue;
+        }
+        let gy = ((y as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, (sh as f32 - 1.001).max(0.0));
         let (j, v) = (gy as usize, gy.fract());
-        for x in 0..w {
-            let k = circle(near[y * w + x]);
-            let o = (y * w + x) * 4;
-            if k <= 0.02 || out[o + 3] != 255 {
+        let j2 = (j + 1).min(sh - 1);
+        if held[0].0 != j {
+            held.swap(0, 1);
+        }
+        for (h, j) in held.iter_mut().zip([j, j2]) {
+            if h.0 != j {
+                h.0 = j;
+                spread(&soft[j * sw..(j + 1) * sw], &mut h.1[0]);
+                spread(&wide[j * sw..(j + 1) * sw], &mut h.1[1]);
+            }
+        }
+        let [(_, [soft_up, wide_up]), (_, [soft_low, wide_low])] = &held;
+        let ups = soft_up.iter().zip(wide_up).zip(soft_low.iter().zip(wide_low));
+        for ((z, p), ((a, b), (c, d))) in line.iter().zip(out[y * w * 4..(y + 1) * w * 4].as_chunks_mut::<4>().0).zip(ups) {
+            let k = circle(*z);
+            if k <= 0.02 || p[3] != 255 {
                 continue;
             }
-            let gx = ((x as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, sw as f32 - 1.001);
-            let (i, u) = (gx as usize, gx.fract());
-            let (i2, j2) = ((i + 1).min(sw - 1), (j + 1).min(sh - 1));
-            let pick = |from: &[[f32; 4]]| -> [f32; 4] {
-                let (a, b, c, d) = (&from[j * sw + i], &from[j * sw + i2], &from[j2 * sw + i], &from[j2 * sw + i2]);
-                [0, 1, 2, 3].map(|n| (a[n] * (1.0 - u) + b[n] * u) * (1.0 - v) + (c[n] * (1.0 - u) + d[n] * u) * v)
-            };
-            let (a, b) = (pick(&soft), pick(&wide));
             let far = ((k - 0.35) / 0.4).clamp(0.0, 1.0);
-            let mix = [0, 1, 2, 3].map(|n| a[n] + (b[n] - a[n]) * far);
+            let mix = [0, 1, 2, 3].map(|n| {
+                let (a, b) = (a[n] * (1.0 - v) + c[n] * v, b[n] * (1.0 - v) + d[n] * v);
+                a + (b - a) * far
+            });
             if mix[3] <= 1e-3 {
                 continue;
             }
             let share = (k / 0.3).min(1.0);
-            (0..3).for_each(|c| out[o + c] = (out[o + c] as f32 + (mix[c] / mix[3] - out[o + c] as f32) * share + 0.5) as u8);
+            (0..3).for_each(|c| p[c] = (p[c] as f32 + (mix[c] / mix[3] - p[c] as f32) * share + 0.5) as u8);
         }
     }
 }
@@ -149,5 +172,85 @@ mod tests {
         assert!(f.far * out[row + 40] > 0.9 && f.far * out[row + 159] > 0.9, "{} {}", out[row + 40], out[row + 159]);
         assert_eq!((out[row + 39], out[row + 100], out[row + 160]), (0.1, 0.1, 0.1));
         assert_eq!(rims(&deep, &vec![[0.0; 2]; w * h], w, &f), deep);
+    }
+
+    fn point_by_point(out: &mut [u8], near: &[f32], w: usize, h: usize, f: &Focus) {
+        const STEP: usize = 4;
+        let (sw, sh) = (w.div_ceil(STEP), h.div_ceil(STEP));
+        let circle = |z: f32| (1.0 - f.far * z).clamp(0.0, 1.0);
+        let mut small = vec![[0.0f32; 4]; sw * sh];
+        let mut any = false;
+        for y in 0..h {
+            for x in 0..w {
+                let k = circle(near[y * w + x]);
+                let p = &out[(y * w + x) * 4..(y * w + x) * 4 + 4];
+                if k > 0.02 && p[3] == 255 {
+                    any = true;
+                    let k = (k * 4.0).min(1.0);
+                    let s = &mut small[y / STEP * sw + x / STEP];
+                    (0..3).for_each(|c| s[c] += p[c] as f32 * k);
+                    s[3] += k;
+                }
+            }
+        }
+        if !any {
+            return;
+        }
+        let mut soft = small;
+        let r = (f.wide / STEP as f32 / 1.6).round().max(1.0) as usize;
+        boxes(&mut soft, sw, sh, r);
+        let mut wide = soft.clone();
+        boxes(&mut wide, sw, sh, r + r / 2);
+        for y in 0..h {
+            let gy = ((y as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, sh as f32 - 1.001);
+            let (j, v) = (gy as usize, gy.fract());
+            for x in 0..w {
+                let k = circle(near[y * w + x]);
+                let o = (y * w + x) * 4;
+                if k <= 0.02 || out[o + 3] != 255 {
+                    continue;
+                }
+                let gx = ((x as f32 + 0.5) / STEP as f32 - 0.5).clamp(0.0, sw as f32 - 1.001);
+                let (i, u) = (gx as usize, gx.fract());
+                let (i2, j2) = ((i + 1).min(sw - 1), (j + 1).min(sh - 1));
+                let pick = |from: &[[f32; 4]]| -> [f32; 4] {
+                    let (a, b, c, d) = (&from[j * sw + i], &from[j * sw + i2], &from[j2 * sw + i], &from[j2 * sw + i2]);
+                    [0, 1, 2, 3].map(|n| (a[n] * (1.0 - u) + b[n] * u) * (1.0 - v) + (c[n] * (1.0 - u) + d[n] * u) * v)
+                };
+                let (a, b) = (pick(&soft), pick(&wide));
+                let far = ((k - 0.35) / 0.4).clamp(0.0, 1.0);
+                let mix = [0, 1, 2, 3].map(|n| a[n] + (b[n] - a[n]) * far);
+                if mix[3] <= 1e-3 {
+                    continue;
+                }
+                let share = (k / 0.3).min(1.0);
+                (0..3).for_each(|c| out[o + c] = (out[o + c] as f32 + (mix[c] / mix[3] - out[o + c] as f32) * share + 0.5) as u8);
+            }
+        }
+    }
+
+    #[test]
+    fn the_blur_behind_a_thing_is_the_same_bit_for_bit_as_point_by_point() {
+        let mut seed = 5u32;
+        let mut dice = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed >> 8
+        };
+        for (w, h, wide) in [(5, 6, 3.0), (9, 7, 4.0), (161, 90, 12.0), (200, 117, 30.0), (64, 5, 7.0)] {
+            for kind in 0..3 {
+                let f = Focus { far: 2.2, wide };
+                let near: Vec<f32> = (0..w * h).map(|i| match kind {
+                    0 => dice() as f32 / 16777216.0,
+                    1 => if i / w < h / 2 { 0.05 } else { 0.9 },
+                    _ => (i % w) as f32 / w as f32 * 0.5,
+                }).collect();
+                let start: Vec<u8> = (0..w * h * 4).map(|i| if i % 4 == 3 { if dice() % 9 == 0 { 120 } else { 255 } } else { dice() as u8 }).collect();
+                let (mut fast, mut slow) = (start.clone(), start);
+                soften(&mut fast, &near, w, h, &f);
+                point_by_point(&mut slow, &near, w, h, &f);
+                assert!(fast == slow, "{w}x{h} kind {kind}");
+            }
+        }
+        soften(&mut [9, 9, 9, 255], &[0.0], 1, 1, &Focus { far: 2.2, wide: 3.0 });
     }
 }
