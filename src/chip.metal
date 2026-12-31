@@ -147,6 +147,12 @@ static float3 hide(float3 q) {
     return float3(q.x * 0.8f + q.z * 0.6f, q.y * 0.8f - q.x * 0.36f + q.z * 0.48f, q.z * 0.64f - q.y * 0.6f - q.x * 0.48f) * 76.0f;
 }
 
+constant float2 SMEAR[7] = {{-0.45f, 0.054f}, {-0.3f, 0.123f}, {-0.15f, 0.203f}, {0.0f, 0.24f}, {0.15f, 0.203f}, {0.3f, 0.123f}, {0.45f, 0.054f}};
+
+static uint scratched(uint along, float3 n) {
+    return abs(n[along]) > 0.995f ? (along + 1) % 3 : along;
+}
+
 static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
     float3 q = p / th.grain;
     float b = blur / th.grain;
@@ -220,6 +226,11 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         case 13: {
             float r = length(q.xz);
             return float3(0.97f + hair(float3(r * 110.0f, q.y * 110.0f, 0.5f), b, 110.0f) * 0.16f + hair(float3(r * 26.0f, q.y * 26.0f, 7.5f), b, 26.0f) * 0.08f);
+        }
+        case 14: {
+            uint i = scratched(th.along, n);
+            float x = q[i], y = q[(i + 1) % 3], z = q[(i + 2) % 3];
+            return float3(0.96f + hair(float3(x * 1.1f, y * 150.0f, z * 150.0f), b, 150.0f) * 0.2f + hair(float3(x * 0.8f, y * 70.0f, z * 70.0f), b, 70.0f) * 0.12f);
         }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
@@ -812,9 +823,11 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             base += (float3(0.9f, 0.93f, 0.97f) - base) * c;
         }
         n = unit(n - (t1 * s1 + t2 * s2));
-        if (th.skin == 11) {
+        bool filmed = s.flags & FILMED;
+        if (th.skin == 11 || (filmed && (th.skin == 8 || th.skin == 10))) {
             float r = 1.0f - min(abs(dot(n, view)), 1.0f);
-            base = clamp(base * (0.5f + 1.9f * r * r) + 0.05f * r * r, 0.0f, 1.0f);
+            float3 kind = !filmed ? float3(0.5f, 1.9f, 0.05f) : th.skin == 11 ? float3(0.36f, 3.1f, 0.1f) : float3(0.9f, 0.7f, 0.05f);
+            base = clamp(base * (kind.x + kind.y * r * r) + kind.z * r * r, 0.0f, 1.0f);
         }
         if (th.skin == 13) {
             float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
@@ -824,7 +837,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             base /= max(max(base.x, max(base.y, base.z)), 1.0f);
         }
         if (th.flags & WOOD) {
-            uint i = th.skin == 0 ? th.along : 2;
+            uint i = th.skin == 0 ? th.along : th.skin == 14 ? scratched(th.along, rn) : 2;
             across = cross(n, t1 * o1[i] + t2 * o2[i]);
         }
     }
@@ -905,7 +918,15 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     amb *= (0.1f + 0.9f * pool) * (1.0f - 0.65f * s.dim * (1.0f - lit) * smooth(0.0f, 0.4f, abs(dot(n, sun))));
     float3 col, bounce = n * (2.0f * dot(n, view)) - view;
     if (metal > 0.0f || shine > 0.55f) {
-        float3 env = studio(s, bounce, shine);
+        float3 env = 0.0f;
+        if ((th.flags & SKIN) && th.skin == 14) {
+            for (uint i = 0; i < 7; i++) {
+                float3 m = unit(n + across * SMEAR[i].x);
+                env += studio(s, m * (2.0f * dot(m, view)) - view, shine) * SMEAR[i].y;
+            }
+        } else {
+            env = studio(s, bounce, shine);
+        }
         if (bounce.y < 0.15f && (s.flags & FLOOR)) {
             float c = smooth(0.06f + 0.2f * (1.0f - shine), -0.05f - 0.2f * (1.0f - shine), bounce.y);
             float far = min(max(wp.y - s.floor, 0.0f) / max(-bounce.y, 0.02f) / s.bands, 6.0f);

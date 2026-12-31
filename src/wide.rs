@@ -403,6 +403,11 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
             let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
             [0.97 + hair([r * 110.0, q[1] * 110.0, all(s, 0.5)], 110.0) * 0.16 + hair([r * 26.0, q[1] * 26.0, all(s, 7.5)], 26.0) * 0.08; 3]
         }
+        Skin::Satin => {
+            let end = n[sf.long].abs().simd_gt(0.995);
+            let (l, a, c) = (end.select(a, l), end.select(c, a), end.select(l, c));
+            [0.96 + hair([l * 1.1, a * 150.0, c * 150.0], 150.0) * 0.2 + hair([l * 0.8, a * 70.0, c * 70.0], 70.0) * 0.12; 3]
+        }
     }
 }
 
@@ -459,7 +464,7 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
             let [edge, _, id] = plank(s, q, b);
             edge * 0.008 - pore(s, [q[2] * 0.9 + id * 17.0, q[0], id], b, &mut held[1]) * 0.0005
         }
-        Skin::Marble | Skin::Turned => all(s, 0.0),
+        Skin::Marble | Skin::Turned | Skin::Satin => all(s, 0.0),
         Skin::Stone => cloud(s, times(q, [24.0; 3]), 2, b * 24.0, held) * 0.004,
         Skin::Brushed => hair([l * 1.4, a * 90.0, c * 90.0], 90.0, 0.0012),
         Skin::Crust => cloud(s, times(q, [3.0; 3]), 3, b * 3.0, held) * 0.03 + cloud(s, times(q, [19.0; 3]), 2, b * 19.0, &mut held[3..]) * 0.014,
@@ -893,6 +898,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
     let smooth_n = n;
     let mut n = n;
     let mut across = None;
+    let mut satin = false;
     if let Some(sf) = &th.surface {
         let rest = [corner(#[inline(always)] |l| &l.rest, 0), corner(#[inline(always)] |l| &l.rest, 1), corner(#[inline(always)] |l| &l.rest, 2)];
         let q = blend(&rest);
@@ -922,10 +928,18 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
             let (s1, s2) = (slope(o1), slope(o2));
             let bent = norm(s, sub(n, add(mul(t1, s1), mul(t2, s2))));
             n = bent;
-            across = sf.along().map(|i| cross(n, add(mul(t1, o1[i]), mul(t2, o2[i]))));
-            if sf.skin == Skin::Velvet {
+            satin = sf.skin == Skin::Satin;
+            across = sf.along().map(|i| {
+                let (mut a, mut b) = (o1[i], o2[i]);
+                if satin {
+                    let end = rn[i].abs().simd_gt(0.995);
+                    (a, b) = (end.select(o1[(i + 1) % 3], a), end.select(o2[(i + 1) % 3], b));
+                }
+                cross(n, add(mul(t1, a), mul(t2, b)))
+            });
+            if let Some([low, more, light]) = super::sheen(sf.skin, d.job.rig.filmed) {
                 let r = 1.0 - dot(n, toward).abs().min(1.0);
-                base = three!(c, hold(base[c] * (0.5 + 1.9 * r * r) + 0.05 * r * r, 0.0, 1.0));
+                base = three!(c, hold(base[c] * (low + more * r * r) + light * r * r, 0.0, 1.0));
             }
             if sf.skin == Skin::Turned {
                 let g = [q[2], all(s, 0.0), -q[0]];
@@ -1022,7 +1036,14 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
     let amb = mul(amb, calm);
     let mut col = if metal > 0.0 || shine > 0.55 {
         let bounce = sub(mul(n, 2.0 * dot(n, toward)), toward);
-        let mut env = s.vectorize(#[inline(always)] || studio(s, d, rig, bounce, shine));
+        let mut env = match across.filter(|_| satin) {
+            Some(c) => super::SMEAR.iter().fold(put(s, [0.0; 3]), |sum, (by, k)| {
+                let n = norm(s, add(n, mul(c, all(s, *by))));
+                let r = sub(mul(n, 2.0 * dot(n, toward)), toward);
+                add(sum, mul(s.vectorize(#[inline(always)] || studio(s, d, rig, r, shine)), all(s, *k)))
+            }),
+            None => s.vectorize(#[inline(always)] || studio(s, d, rig, bounce, shine)),
+        };
         if let (Some(f), Some(c)) = (floor, soil) {
             let low = bounce[1].simd_lt(0.15);
             if low.any_true() {

@@ -16555,6 +16555,28 @@ fn a_brief_that_lists_3d_among_what_it_does_not_want_gets_a_flat_draft() {
 }
 
 #[test]
+fn brushed_metal_has_scratches_along_the_face_when_filmed() {
+    let d = temp("brushed");
+    let rough = |finish: &str, turn: &str| {
+        let (f, png) = (d.join("b.html"), d.join("b.png"));
+        std::fs::write(&f, format!(r##"<film width="600" height="600" fps="10"><scene duration="1s" style="padding:0px"><world light="studio" {finish} background="#808080" camera="0 0 6" look="0 0 0" fov="16" style="position:absolute; inset:0px"><mesh shape="box" size="1.4 1.4 1.4" turn="{turn}" color="#b9bcc0" metal="1" shine="0.6" surface="brushed"/></world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_luma8();
+        let at = |x: u32, y: u32| p.get_pixel(x, y)[0] as f64;
+        let step = |dx: u32, dy: u32| (200..400).step_by(2).flat_map(|x| (200..400).step_by(2).map(move |y| (x, y))).map(|(x, y)| (at(x + dx, y + dy) - at(x, y)).abs()).sum::<f64>() / 10_000.0;
+        (step(3, 0), step(0, 3))
+    };
+    for turn in ["0 0 0", "0 180 0"] {
+        let (along, across) = rough("finish=\"filmed\"", turn);
+        assert!(across > 0.8 && across > 3.0 * along, "turn {turn}: {along:.2} along, {across:.2} across");
+    }
+    let (along, across) = rough("", "0 0 0");
+    assert!(across < 2.0 * along, "a film that does not ask keeps its look: {along:.2} {across:.2}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn metal_and_gloss_look_like_a_product_photo() {
     let d = temp("filmed");
     let shot = |name: &str, light: &str, mesh: &str| {

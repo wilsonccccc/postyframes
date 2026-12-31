@@ -213,6 +213,9 @@ fn fan(groove: vec3f, n: vec3f, view: vec3f, light: vec3f) -> f32 {
 fn hide(q: vec3f) -> vec3f {
     return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
 }
+fn scratched(along: u32, n: vec3f) -> u32 {
+    return select(along, (along + 1u) % 3u, abs(n[along]) > 0.995);
+}
 fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
     let grain = things[who].grain;
     let along = things[who].along;
@@ -295,6 +298,13 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
         case 13u: {
             let r = length(q.xz);
             return vec3f(0.97 + hair(vec3f(r * 110.0, q.y * 110.0, 0.5), b, 110.0) * 0.16 + hair(vec3f(r * 26.0, q.y * 26.0, 7.5), b, 26.0) * 0.08);
+        }
+        case 14u: {
+            let i = scratched(along, n);
+            let x = q[i];
+            let y = q[(i + 1u) % 3u];
+            let z = q[(i + 2u) % 3u];
+            return vec3f(0.96 + hair(vec3f(x * 1.1, y * 150.0, z * 150.0), b, 150.0) * 0.2 + hair(vec3f(x * 0.8, y * 70.0, z * 70.0), b, 70.0) * 0.12);
         }
         default: {
             let big = cloud(q * 2.2, 5, b * 2.2);
@@ -1074,9 +1084,12 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             base += (vec3f(0.9, 0.93, 0.97) - base) * c;
         }
         n = unit(n - (t1 * s1 + t2 * s2));
-        if (things[who].skin == 11u) {
+        let filmed = has(s.flags, FILMED);
+        if (things[who].skin == 11u || (filmed && (things[who].skin == 8u || things[who].skin == 10u))) {
             let r = 1.0 - min(abs(dot(n, view)), 1.0);
-            base = clamp(base * (0.5 + 1.9 * r * r) + 0.05 * r * r, vec3f(0.0), vec3f(1.0));
+            var kind = vec3f(0.5, 1.9, 0.05);
+            if (filmed) { kind = select(vec3f(0.9, 0.7, 0.05), vec3f(0.36, 3.1, 0.1), things[who].skin == 11u); }
+            base = clamp(base * (kind.x + kind.y * r * r) + kind.z * r * r, vec3f(0.0), vec3f(1.0));
         }
         if (things[who].skin == 13u) {
             let o = vec3f(q.z, 0.0, -q.x);
@@ -1088,7 +1101,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             base /= max(max(base.x, max(base.y, base.z)), 1.0);
         }
         if (has(bits, WOOD)) {
-            let i = select(2u, things[who].along, things[who].skin == 0u);
+            let i = select(select(2u, things[who].along, things[who].skin == 0u), scratched(things[who].along, rn), things[who].skin == 14u);
             across = cross(n, t1 * o1[i] + t2 * o2[i]);
         }
     }
@@ -1190,7 +1203,16 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     var col = vec3f(0.0);
     let bounce = n * (2.0 * dot(n, view)) - view;
     if (metal > 0.0 || shine > 0.55) {
-        var env = studio(bounce, shine);
+        var env = vec3f(0.0);
+        if (has(bits, SKIN) && things[who].skin == 14u) {
+            for (var i = -3; i <= 3; i++) {
+                let far = f32(abs(i));
+                let m = unit(n + across * (f32(i) * 0.15));
+                env += studio(m * (2.0 * dot(m, view)) - view, shine) * select(select(select(0.054, 0.123, far < 2.5), 0.203, far < 1.5), 0.24, far < 0.5);
+            }
+        } else {
+            env = studio(bounce, shine);
+        }
         if (bounce.y < 0.15 && has(s.flags, FLOOR)) {
             let c = ease(0.06 + 0.2 * (1.0 - shine), -0.05 - 0.2 * (1.0 - shine), bounce.y);
             let far = min(max(wp.y - s.ground_y, 0.0) / max(-bounce.y, 0.02) / s.bands, 6.0);
