@@ -96,6 +96,7 @@ mod over;
 mod physics;
 mod matter;
 mod past;
+mod flats;
 mod flicker;
 mod flow;
 mod grounds;
@@ -1415,7 +1416,7 @@ fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<D
     let mut done = vec![];
     let film = loft::raise(film, &plot.deeds, &mut done, out);
     let film = plot::settle(film, &plot, out);
-    let (film, laid) = grounds::lay(film, out);
+    let (film, laid) = grounds::lay(film, out, sets::stands(&brief::labelled(&part, "seen")));
     let (film, wishes) = wish::first(&film, &asked::around(text, pick)?, &part);
     let film = loft::seen_at_rest(clear::broad(alive::swings(&film, out), out), out, |f, p| clear::mend(f, p, stage::opened()));
     let (film, lively) = alive::start(&film, out);
@@ -1485,7 +1486,13 @@ fn run() -> Result<bool, String> {
             for s in sets::all() {
                 println!("{} (light=\"{}\"): {}", s.name, s.light, s.note.split_once(". ").map_or(s.note, |n| n.0));
             }
+            println!("For a flat drawing, in an <svg>: `postyframes sets flat`");
             println!("`postyframes sets meadow` shows one with its colours, joints, free space and camera; words like coffee or summer also work.");
+            return Ok(true);
+        }
+        if asked[0].eq_ignore_ascii_case("flat") {
+            println!("Ready places for a drawing. One line inside an <svg> fills its viewBox, tall, square or wide: <svg viewBox=\"0 0 1080 1920\"><set name=\"street\" colors=\"#0e1530 #ffb347 #d6353b #5b7fb8\"/> your drawing </svg>. The first colour is the ground behind your words, the second is the light. clear is the upper part that stays calm for words, floor is where things stand, both as a part of the height. pan=\"{{60*t}}\" moves near things more than far ones, seed=\"2\" lays it out differently.");
+            println!("{}", flats::ALL.iter().map(sets::flat_about).collect::<Vec<_>>().join("\n"));
             return Ok(true);
         }
         let exact = sets::all().into_iter().find(|s| asked.len() == 1 && s.name == asked[0].to_lowercase());

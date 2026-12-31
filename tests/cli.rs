@@ -17202,6 +17202,13 @@ fn a_brief_that_lists_3d_among_what_it_does_not_want_gets_a_flat_draft() {
     brief("Everything is drawn in 3D, with no photos or logos.");
     let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
     assert!(code == 0 && std::fs::read_to_string(&f).unwrap().contains("<world"), "{said}");
+    let one = |n: u32, name: &str| format!("## {n}. {name}\n- **Shape:** Tall (1080x1920). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Pack\" / \"{name}\"\n- **Colours:** tan (#C9975B), teal (#2AA7A0), navy (#1B2A41)\n- **What is seen and moves:** A cardboard box stands on the floor.\n\n");
+    std::fs::write(&b, format!("# Two films\n\nFilm 1 is a flat motion graphic (2D). Film 2 is a real 3D scene.\n\n{}{}", one(1, "Boxwell"), one(2, "Crately"))).unwrap();
+    for (n, deep) in [("1", false), ("2", true)] {
+        std::fs::remove_file(&f).unwrap();
+        let (code, said) = run(&["start", b.to_str().unwrap(), "--film", n, "-o", f.to_str().unwrap()]);
+        assert!(code == 0 && std::fs::read_to_string(&f).unwrap().contains("<world") == deep, "film {n}: {said}");
+    }
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -21594,5 +21601,56 @@ fn a_drawn_thing_follows_a_drawn_line_halts_at_its_stops_and_turns_with_the_slop
     near(bus("1.1"), [200.0, 50.0, 20.0, 20.0]);
     near(bus("1.9"), [200.0, 50.0, 20.0, 20.0]);
     near(bus("3.5"), [350.0, 50.0, 20.0, 20.0]);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_ready_place_fills_a_drawing_of_any_shape() {
+    let d = temp("flat-places");
+    let (f, png) = (d.join("f.html"), d.join("f.png"));
+    let film = |w: u32, h: u32, set: &str| std::fs::write(&f, format!(r##"<film width="{w}" height="{h}" fps="30"><scene duration="2s" style="padding:0"><svg viewBox="0 0 {w} {h}" style="position:absolute; left:0; top:0; width:{w}px; height:{h}px">{set}</svg></scene></film>"##)).unwrap();
+    let look = |at: &str| {
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{said}");
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let (code, list) = run(&["sets", "flat"]);
+    let names: Vec<&str> = list.lines().filter_map(|l| l.strip_prefix("<set name=\"")?.split('"').next()).collect();
+    assert!(code == 0 && names.len() == 9, "{list}");
+    for name in &names {
+        for (w, h) in [(270, 480), (480, 270)] {
+            film(w, h, &format!(r##"<set name="{name}" colors="#0e1530 #ffb347 #d6353b #5b7fb8"/>"##));
+            let p = look("1");
+            for (x, y) in [(1, h - 2), (w - 2, h - 2), (1, h / 2), (w - 2, h / 2)] {
+                assert_ne!(p.get_pixel(x, y).0, [255, 255, 255], "{name} leaves {x} {y} empty");
+            }
+            let tones: std::collections::HashSet<[u8; 3]> = (h * 2 / 5..h).step_by(5).flat_map(|y| (0..w).step_by(5).map(move |x| (x, y))).map(|(x, y)| p.get_pixel(x, y).0.map(|c| c / 16)).collect();
+            assert!(tones.len() > 7, "{name} has only {} tones", tones.len());
+        }
+    }
+    film(480, 270, r##"<set name="street" colors="#0e1530 #ffb347 #d6353b" lights="{ramp(t, 0.5, 1.5)}"/>"##);
+    let warm = |p: &image::RgbImage| p.pixels().filter(|c| c[0] > 220 && c[1] > 150 && c[2] < 200).count();
+    let (before, after) = (warm(&look("0.2")), warm(&look("1.8")));
+    assert!(after > before + 300, "{before} {after}");
+    film(480, 270, r##"<set name="street" colors="#0e1530 #ffb347 #d6353b" pan="{40*t}"/>"##);
+    assert_ne!(look("0.2"), look("1.8"));
+    for (set, says) in [(r##"<set name="meadow"/>"##, "It is a 3D place"), (r##"<set name="street" clear="0.8"/>"##, "nothing fits between"), (r##"<set name="street" colour="#fff"/>"##, "colour"), (r##"<set name="street" colors="blue"/>"##, "is not a colour like")] {
+        film(480, 270, set);
+        let (code, said) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && said.contains(says), "{set}: {said}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_flat_draft_plays_in_a_place_named_by_its_brief() {
+    let d = temp("placed");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    std::fs::write(&b, "# Night Bus\n- **Shape:** Wide (1920x1080). **Length:** 10 seconds.\n- **On-screen words, in order:** \"The last train left\" / \"The bus did not\" / \"Night Bus\"\n- **Colours:** Midnight (#0E1530), amber (#FFB347), red (#D6353B), mist (#DCE3F0)\n- **What is seen and moves:** A clock turns to 00:20. A route line draws itself across a city map, a bus follows it and the windows of the houses light up.\n").unwrap();
+    let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
+    let film = std::fs::read_to_string(&f).unwrap();
+    assert!(code == 0 && film.matches("<set name=\"street\"").count() == 2 && !film.contains("id=\"grounds\"") && said.contains("It plays in a place"), "{said}\n{film}");
+    let (code, said) = run(&["check", f.to_str().unwrap()]);
+    assert_eq!(code, 0, "{said}");
     let _ = std::fs::remove_dir_all(d);
 }

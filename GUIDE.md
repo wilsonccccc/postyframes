@@ -358,6 +358,7 @@ Inside `<svg>`, any number of a shape, its `transform`, `opacity` and `stroke-wi
 - `<curve>` draws a line through x and y while `u` runs (`close` makes it a shape). `thick="{10 + 80*sin(3.14*u)}"` gives it a changing thickness, filled with `fill`: a crescent, a flame, a leaf. `morph` changes a path into the next one, several split by `|`: `each` is how long one change takes, `hold="0.8s"` how long every shape rests before the next (clay, a bowl, a vase). Give each the same number of separate outlines. Use it when one thing becomes another, never a cross-fade.
 - **A drawing becomes another** (two calendars become one, a slot grows into a card): groups in the same `<svg>`, `becomes` on the new one: `<g id="month" becomes="#week-a #week-b" at="2s" time="1s">…</g>`. The new comes at `at`, the old go: write no opacity. Backgrounds slide into one, then each shape flows into the nearest of its kind. Give each group a background (a card, a page). `#card` may later come out of `#slot #month`: the small one inside grows over the big one.
 - **Shadow and glow** follow the outline, also while it turns or `becomes` another part. `shadow` alone fits itself to the size, one number is its softness; `glow="60"` shines in the part's own colours. Give the shadow to the whole `<g>`, the glow only to what shines (the windows, not the house).
+- **A ready place:** `<set name="street" colors="#0e1530 #ffb347 #d6353b" clear="0.32" floor="0.86" lights="{ramp(t, 1, 4)}"/>` fills the `viewBox` of its `<svg>`. Colours: the ground behind your words, the light, two more. `clear` stays calm for words, things stand at `floor`, `pan="{60*t}"` travels.
 - `ramp(t, 1, 3)` goes softly from 0 to 1 between second 1 and 3, `line` evenly, `hit` with a bounce. Also `mix(a, b, p)`, `clamp(x, low, high)`, `min`, `max`, `abs`, `sin`, `cos`, `sqrt`, `floor`, `round`, `random(i)`, `noise(t)` (wanders smoothly between -1 and 1; `noise(t, i)` differs for each i), `+ - * / % ^`, `< > == != && || !` (or the words `and`, `or`, `not`), `a ? b : c`.
 
 ## Causes and promises
@@ -1064,7 +1065,7 @@ Before you write, answer in one line each: what is the one object of this film, 
 - Show how it works, not only that it is there: things fall, fill, turn, sort, open, connect. The drawing does what the words say, at that moment.
 - An `<icon>` is for side marks.
 - Something always moves, at least slowly. One movement leads. `camera="1.07"` on a scene is the cheapest way: the whole picture pushes in slowly while it holds.
-- **A place, not a thing on an empty page.** Draw where it lives, edge to edge in two or three quiet tones: a wall of books (`<repeat>` fills a shelf), a street at night. The main thing is larger and brighter in front, the area behind words calm. Let the ground change with the story. Films judged empty or plain score lowest.
+- **A place, not a thing on an empty page.** Show where it lives, edge to edge: `<set name="street"/>` in an `<svg>` draws a street (more: `postyframes sets flat`), or draw your own in two or three quiet tones. The main thing is larger and brighter in front, the area behind words calm. Let the ground change with the story. Films judged empty or plain score lowest.
 - **Light has a source**: a window glows, a card throws a shadow. Rings, rays or dots without a reason look cheap.
 
 **Words, numbers, time**

@@ -221,6 +221,52 @@ fn made(attrs: &str, world: &str) -> Result<String, String> {
     Ok(format!("<group scenery=\"\"{kept}>{body}</group>"))
 }
 
+fn flat(attrs: &str, svg: &str, at: usize) -> Result<String, String> {
+    let name = value(attrs, "name").unwrap_or("").trim();
+    let names = || crate::flats::ALL.iter().map(|a| a.0).collect::<Vec<_>>().join(", ");
+    if !crate::flats::ALL.iter().any(|a| a.0 == name) {
+        let deep = if all().iter().any(|s| s.name == name) { " It is a 3D place, for inside a <world>." } else { "" };
+        return Err(format!("\"{name}\" is not a ready place for a drawing.{deep} In an <svg> use one of: {}. `postyframes sets flat` tells what each shows", names()));
+    }
+    let known = ["name", "id", "colors", "seed", "clear", "floor", "pan", "lights", "opacity"];
+    let wrong = crate::known::ready("set", name, &known, &[], attrs);
+    if !wrong.is_empty() {
+        return Err(wrong.join(". "));
+    }
+    let head = &svg[..crate::parts::tag_end(svg).unwrap_or(svg.len())];
+    let area: Vec<f64> = value(head, "viewBox").or(value(head, "viewbox")).unwrap_or("").split([' ', ',']).filter(|v| !v.is_empty()).filter_map(|v| v.parse().ok()).collect();
+    let &[x, y, w, h] = &area[..] else {
+        return Err(format!("<set name=\"{name}\"> fills its drawing, so the <svg> needs a viewBox in plain numbers, like <svg viewBox=\"0 0 1080 1920\">. A camera belongs on a <g> around the set, or use pan=\"{{40*t}}\""));
+    };
+    if w < 1.0 || h < 1.0 {
+        return Err(format!("<set name=\"{name}\"> has no room in viewBox=\"{x} {y} {w} {h}\""));
+    }
+    let part = |key: &str| value(attrs, key).map(|v| v.trim().parse::<f64>().ok().filter(|v| (0.0..=0.95).contains(v)).ok_or(format!("<set name=\"{name}\"> {key}=\"{v}\" is a part of the height from 0 to 0.95, like {key}=\"0.4\""))).transpose();
+    let (clear, floor) = (part("clear")?.unwrap_or(0.32), part("floor")?);
+    let ground = floor.unwrap_or(crate::flats::ALL.iter().find(|a| a.0 == name).map_or(0.8, |a| a.3));
+    if ground < clear + 0.15 && name != "map" {
+        return Err(format!("<set name=\"{name}\"> has its floor at {ground} of the height and keeps the upper {clear} clear for words: nothing fits between. Make clear smaller or floor larger, 0.15 apart at least"));
+    }
+    let seed = value(attrs, "seed").unwrap_or("1").trim();
+    let seed: u32 = seed.parse().map_err(|_| format!("<set> seed=\"{seed}\" is a whole number, like seed=\"3\": another number lays the place out differently"))?;
+    let formula = |key: &str, usual: &'static str| value(attrs, key).map_or(usual.to_string(), |v| v.trim().trim_start_matches('{').trim_end_matches('}').to_string());
+    let (pan, lights) = (formula("pan", "0"), formula("lights", "1"));
+    let colors = value(attrs, "colors").unwrap_or("").split_whitespace().collect();
+    let body = crate::flats::draw(name, &crate::flats::Place { area: [x, y, w, h], colors, seed, clear, floor, pan: &pan, lights: &lights, key: format!("place{at}") }).map_err(|m| format!("<set name=\"{name}\"> {m}"))?;
+    let kept: String = ["id", "opacity"].iter().filter_map(|k| value(attrs, k).map(|v| format!(" {k}=\"{v}\""))).collect();
+    Ok(format!("<g data-place=\"{name}\"{kept}><g transform=\"translate({x} {y})\">{body}</g></g>"))
+}
+
+pub fn flat_about((name, _, note, floor): &(&str, &str, &str, f64)) -> String {
+    format!("<set name=\"{name}\" colors=\"#ground #light #second #third\" clear=\"0.32\" floor=\"{floor}\"/>\n  {note}")
+}
+
+pub fn stands(text: &str) -> Option<&'static str> {
+    let asked = words(text);
+    let at = |w: &str| asked.iter().filter(|x| *x == w || x.strip_suffix('s') == Some(w)).count();
+    crate::flats::ALL.iter().filter(|a| !["map", "wall"].contains(&a.0)).map(|a| (at(a.0) * 2 + a.1.split(' ').map(at).sum::<usize>(), a.0)).filter(|f| f.0 > 0).rev().max_by_key(|f| f.0).map(|f| f.1)
+}
+
 pub fn expand(src: &str, bad: &mut Vec<(String, String)>) -> String {
     let mut out = String::with_capacity(src.len() + 1024);
     let mut rest = src;
@@ -232,8 +278,15 @@ pub fn expand(src: &str, bad: &mut Vec<(String, String)>) -> String {
         rest = rest.trim_start().strip_prefix("</set>").unwrap_or(rest);
         let open = out.rfind("<world").filter(|w| !out[*w..].contains("</world"));
         let Some(open) = open else {
+            if let Some(svg) = out.rfind("<svg").filter(|w| !out[*w..].contains("</svg")).filter(|_| value(&attrs, "name").is_some()) {
+                match flat(&attrs, &out[svg..], out.len()) {
+                    Ok(x) => out += &x,
+                    Err(m) => bad.push(("<set>".to_string(), m)),
+                }
+                continue;
+            }
             if value(&attrs, "attributename").or(value(&attrs, "attributeName")).is_none() {
-                bad.push(("<set>".to_string(), "<set> is a ready place for inside a <world>: <world light=\"day\"><set name=\"meadow\"/> … </world>".to_string()));
+                bad.push(("<set>".to_string(), "<set> is a ready place for inside a <world>: <world light=\"day\"><set name=\"meadow\"/> … </world>, or for a drawing: <svg viewBox=\"0 0 1080 1920\"><set name=\"street\"/></svg>".to_string()));
             }
             continue;
         };

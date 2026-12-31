@@ -897,7 +897,37 @@ pub fn one(text: &str, n: Option<usize>) -> Result<Asked, String> {
 pub fn around(text: &str, n: Option<usize>) -> Result<String, String> {
     let w = split(text);
     let i = pick(&w, n)?;
-    Ok(format!("{}\n{}", w.common, ask(&lent(&w, i), &w.parts[i], "").text))
+    Ok(format!("{}\n{}", spoken_to(&w.common, i + 1), ask(&lent(&w, i), &w.parts[i], "").text))
+}
+
+fn films_named(sentence: &str) -> Vec<usize> {
+    let low = sentence.to_lowercase().replace(['–', '—', '-'], " to ").replace([',', '&'], " and ");
+    let mut words = low.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).skip_while(|w| !["film", "films", "video", "videos"].contains(w)).skip(1).peekable();
+    let (mut out, mut range): (Vec<usize>, bool) = (vec![], false);
+    while let Some(w) = words.next() {
+        match w.parse::<usize>() {
+            Ok(n) if n > 0 && n < 100 => {
+                let from = out.last().map_or(n, |l| if range { l + 1 } else { n });
+                out.extend(from..=n);
+                range = false;
+            }
+            _ if out.is_empty() => return vec![],
+            _ if ["to", "through"].contains(&w) => range = true,
+            _ if w == "and" => {}
+            _ => break,
+        }
+        if words.peek().is_some_and(|w| ["seconds", "s", "x", "%"].contains(w)) {
+            return vec![];
+        }
+    }
+    out
+}
+
+fn spoken_to(common: &str, film: usize) -> String {
+    common.split_inclusive(['.', '!', '?', ';', '\n']).filter(|s| {
+        let named = films_named(s);
+        named.is_empty() || named.contains(&film)
+    }).collect()
 }
 
 pub fn apart(text: &str, n: Option<usize>, skip: &[&str]) -> Result<Vec<String>, String> {
@@ -1015,4 +1045,15 @@ mod tests {
         assert_eq!(super::apps("A vertical film for Instagram Stories.\n", None), ["stories"]);
         assert!(super::apps("A vertical video about how people met on Instagram.\n", None).is_empty());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_rule_for_some_films_is_not_read_for_the_others() {
+    for (text, films) in [("Films 1 to 3 are flat", vec![1, 2, 3]), ("For films 2, 4 and 5 use 3D", vec![2, 4, 5]), ("Films 4-6 are real 3D scenes", vec![4, 5, 6]), ("Film 2 is 3D", vec![2]), ("Films of 10 seconds", vec![]), ("Make six short films", vec![]), ("Every film 10 seconds long", vec![])] {
+        assert_eq!(films_named(text), films, "{text}");
+    }
+    let rule = "All films are silent. Films 1 to 3 are flat (2D). Films 4 to 6 are real 3D scenes.\n";
+    assert_eq!(spoken_to(rule, 2), "All films are silent. Films 1 to 3 are flat (2D).\n");
+    assert_eq!(spoken_to(rule, 5), "All films are silent. Films 4 to 6 are real 3D scenes.\n");
 }
