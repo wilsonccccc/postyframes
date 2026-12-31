@@ -513,7 +513,8 @@ fn slub(x: f32, y: f32, k: f32, far: f32) -> f32 {
 
 fn cracks(q: V3) -> f32 {
     let h = hide(q);
-    let p = [h[0] * 0.8, h[1] * 1.35, h[2] * 1.35];
+    let calm = noise(h.map(|v| v * 0.11 + 3.7));
+    let p = [h[0] * 0.66 + calm * 1.2, h[1] * 1.1 - calm * 2.0, h[2] * 1.1 + calm * 2.0];
     let b = p.map(|v| v.floor());
     let f = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
     let (mut one, mut two) = (9.0f32, 9.0f32);
@@ -525,7 +526,7 @@ fn cracks(q: V3) -> f32 {
         two = two.min(e.max(one));
         one = one.min(e);
     }
-    smooth(0.02, 0.24, two.sqrt() - one.sqrt())
+    1.0 - (1.0 - smooth(-0.04, 0.4, two.sqrt() - one.sqrt())) * (0.68 + 0.32 * smooth(-0.5, 0.4, calm))
 }
 
 fn crease(q: V3, k: f32, held: &mut Option<Cube>) -> f32 {
@@ -836,8 +837,8 @@ impl Surface {
             Skin::Velvet => 0.0,
             Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
             Skin::Worn => {
-                let k = fine(76.0);
-                let fold = if k > 0.0 { cracks(q) * k * 0.0032 } else { 0.0 };
+                let k = fine(140.0);
+                let fold = if k > 0.0 { cracks(q) * k * 0.0042 } else { 0.0 };
                 fold + crease(q, fine(18.0), &mut held[0]) * 0.009
             }
             Skin::Timber => noise_in([l * 2.4, a * 130.0, c * 130.0], &mut held[0]) * fine(130.0) * 0.0004 - pore([l, a, c], b, &mut held[1]) * 0.0005,
@@ -4073,7 +4074,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Some(Skin::Rubber) => 0.16,
                 Some(Skin::Flesh) => 0.3,
                 Some(Skin::Leather) => 0.5,
-                Some(Skin::Worn) => 0.7,
+                Some(Skin::Worn) => 0.58,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
                 None if g("hair").is_some() => 0.16,

@@ -240,7 +240,9 @@ fn crease(q: vec3f, b: f32) -> f32 {
 }
 
 fn cracks(q: vec3f) -> f32 {
-    let p = hide(q) * vec3f(0.8, 1.35, 1.35);
+    let h = hide(q);
+    let calm = noise(h * 0.11 + 3.7);
+    let p = h * vec3f(0.66, 1.1, 1.1) + calm * vec3f(1.2, -2.0, 2.0);
     let b = floor(p);
     let f = p - b;
     let i = vec3i(b);
@@ -254,7 +256,7 @@ fn cracks(q: vec3f) -> f32 {
         two = min(two, max(e, one));
         one = min(one, e);
     }
-    return ease(0.02, 0.24, sqrt(two) - sqrt(one));
+    return 1.0 - (1.0 - ease(-0.04, 0.4, sqrt(two) - sqrt(one))) * (0.68 + 0.32 * ease(-0.5, 0.4, calm));
 }
 
 fn scratched(along: u32, n: vec3f) -> u32 {
@@ -424,9 +426,9 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
         }
         case 7u: { return hair(vec3f(q.x * 38.0, q.y * 8.0, q.z * 38.0), b, 38.0) * 0.012; }
         case 20u: {
-            let k = fine(b, 76.0);
+            let k = fine(b, 140.0);
             var fold = 0.0;
-            if (k > 0.0) { fold = cracks(q) * k * 0.0032; }
+            if (k > 0.0) { fold = cracks(q) * k * 0.0042; }
             return fold + crease(q, b) * 0.009;
         }
         case 19u: {

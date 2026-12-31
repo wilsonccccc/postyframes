@@ -7992,17 +7992,17 @@ fn filmed_leather_cloth_and_round_metal_look_worked_and_plain_ones_stay() {
 }
 
 #[test]
-fn filmed_leather_has_dark_lines_between_its_grains() {
+fn filmed_leather_has_no_lone_bright_specks_where_it_turns_away() {
     let d = temp("grains");
     let (f, png) = (d.join("hide.html"), d.join("hide.png"));
-    std::fs::write(&f, r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world fov="26" camera="0 0.5 2.4" look="0 0.5 0" light="product" finish="filmed" style="position:absolute; inset:0px"><mesh shape="box" size="1.6 1.6 0.6" pos="0 0.5 0" color="#9a5a34" surface="leather"/></world></scene></film>"##).unwrap();
+    std::fs::write(&f, r##"<film width="700" height="700" fps="10"><scene duration="1s"><world light="product" finish="filmed" shadows fov="26" camera="0.4 2.2 3.4" look="0 0.5 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#e4e7ec"/><mesh shape="box" size="1.6 1 1.2" pos="0 0.5 0" round="0.16" color="#9a5a34" surface="leather"/></world></scene></film>"##).unwrap();
     let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
     assert_eq!(code, 0, "{text}");
     let img = image::open(&png).unwrap().to_luma8();
-    let mut tones: Vec<u8> = (100..300).flat_map(|y| (100..300).map(move |x| (x, y))).map(|(x, y)| img.get_pixel(x, y)[0]).collect();
-    tones.sort_unstable();
-    let dark = tones[tones.len() / 50] as f64 / tones[tones.len() / 2] as f64;
-    assert!(dark < 0.62, "the darkest fiftieth against the middle: {dark}");
+    assert_eq!(img.width(), 700);
+    let at = |x: u32, y: u32| img.get_pixel(x, y)[0] as i32;
+    let lone = (561..689).flat_map(|x| (331..559).map(move |y| (x, y))).filter(|&(x, y)| at(x, y) - at(x - 1, y).max(at(x + 1, y)).max(at(x, y - 1)).max(at(x, y + 1)) > 14).count();
+    assert!(lone < 220, "{lone}");
     let _ = std::fs::remove_dir_all(d);
 }
 

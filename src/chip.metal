@@ -171,7 +171,9 @@ static float crease(float3 q, float b) {
 }
 
 static float cracks(float3 q) {
-    float3 p = hide(q) * float3(0.8f, 1.35f, 1.35f);
+    float3 h = hide(q);
+    float calm = noise(h * 0.11f + 3.7f);
+    float3 p = h * float3(0.66f, 1.1f, 1.1f) + calm * float3(1.2f, -2.0f, 2.0f);
     float3 b = floor(p), f = p - b;
     int3 i = int3(b);
     float one = 9.0f, two = 9.0f;
@@ -182,7 +184,7 @@ static float cracks(float3 q) {
         two = min(two, max(e, one));
         one = min(one, e);
     }
-    return smooth(0.02f, 0.24f, sqrt(two) - sqrt(one));
+    return 1.0f - (1.0f - smooth(-0.04f, 0.4f, sqrt(two) - sqrt(one))) * (0.68f + 0.32f * smooth(-0.5f, 0.4f, calm));
 }
 
 static uint scratched(uint along, float3 n) {
@@ -331,8 +333,8 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 7: return hair(float3(q.x * 38.0f, q.y * 8.0f, q.z * 38.0f), b, 38.0f) * 0.012f;
         case 20: {
-            float k = fine(b, 76.0f);
-            return (k > 0.0f ? cracks(q) * k * 0.0032f : 0.0f) + crease(q, b) * 0.009f;
+            float k = fine(b, 140.0f);
+            return (k > 0.0f ? cracks(q) * k * 0.0042f : 0.0f) + crease(q, b) * 0.009f;
         }
         case 19: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);

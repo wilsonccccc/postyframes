@@ -477,7 +477,8 @@ fn grain<S: Simd>(s: S, q: V<S>, k: F<S>) -> F<S> {
 #[inline(always)]
 fn cracks<S: Simd>(s: S, q: V<S>) -> F<S> {
     let h = hide(q);
-    let p = [h[0] * 0.8, h[1] * 1.35, h[2] * 1.35];
+    let calm = noise(s, [h[0] * 0.11 + 3.7, h[1] * 0.11 + 3.7, h[2] * 0.11 + 3.7], &mut None);
+    let p = [h[0] * 0.66 + calm * 1.2, h[1] * 1.1 - calm * 2.0, h[2] * 1.1 + calm * 2.0];
     let b = [p[0].floor(), p[1].floor(), p[2].floor()];
     let f = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
     let key = tie(#[inline(always)] |v: F<S>, k: u32| {
@@ -500,7 +501,7 @@ fn cracks<S: Simd>(s: S, q: V<S>) -> F<S> {
             }
         }
     }
-    ramp(s, 0.02, 0.24, two.sqrt() - one.sqrt())
+    1.0 - (1.0 - ramp(s, -0.04, 0.4, two.sqrt() - one.sqrt())) * (ramp(s, -0.5, 0.4, calm) * 0.32 + 0.68)
 }
 
 #[inline(always)]
@@ -569,8 +570,8 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Knit => stitch(q, n) * fine(36.0) * 0.012,
         Skin::Velvet => hair(times(q, [70.0; 3]), 70.0, 0.0006),
         Skin::Worn => {
-            let k = fine(76.0);
-            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { cracks(s, q) * k * 0.0032 };
+            let k = fine(140.0);
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { cracks(s, q) * k * 0.0042 };
             fold + crease(s, q, fine(18.0), &mut held[0]) * 0.009
         }
         Skin::Leather => {
