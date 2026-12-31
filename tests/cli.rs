@@ -17378,6 +17378,24 @@ fn a_card_inside_a_drawing_turns_over_in_real_depth() {
     film("", "<g transform=\"scale({abs(cos(3.14159*ramp(t, 1, 2)))} 1)\"><rect x=\"-200\" y=\"-200\" width=\"400\" height=\"400\" fill=\"#cc2020\"/></g>");
     let (_, text) = run(&["check", p]);
     assert!(text.contains("warning squash") && text.contains("flip="), "{text}");
+    let moved = |frames: &str, more: &str| {
+        std::fs::write(p, format!("<film width=\"600\" height=\"600\"><style>@keyframes turn {{ {frames} }} .c {{ position: absolute; left: 150px; top: 150px; width: 300px; height: 300px; background: #cc2020; animation: turn 1s 1s both; {more} }}</style><scene duration=\"3s\"><div class=\"c\"></div></scene></film>")).unwrap();
+        run(&["check", p]).1
+    };
+    for frames in ["0% { transform: scaleX(1) } 50% { transform: scaleX(0) } 100% { transform: scaleX(1) }", "from { transform: scaleX(1) } to { transform: scaleX(-1) }", "0% { scale: 1 1 } 50% { scale: 0.05 1 } 100% { scale: 1 1 }"] {
+        let text = moved(frames, "");
+        assert!(text.contains("warning squash") && text.contains("preserve-3d"), "{frames}: {text}");
+    }
+    for (frames, more) in [
+        ("0% { transform: scaleX(1) } 50% { transform: scaleX(0) } 100% { transform: scaleX(1) }", "transform-origin: left"),
+        ("0% { transform: scaleY(1) } 50% { transform: scaleY(0.05) } 100% { transform: scaleY(1) }", ""),
+        ("0% { transform: scale(1) } 50% { transform: scale(0) } 100% { transform: scale(1) }", ""),
+        ("from { transform: scaleX(0) } to { transform: scaleX(1) }", ""),
+        ("0% { transform: scaleX(1) } 50% { transform: scaleX(0.7) } 100% { transform: scaleX(1) }", ""),
+    ] {
+        let text = moved(frames, more);
+        assert!(!text.contains("squash"), "{frames}: {text}");
+    }
     let _ = std::fs::remove_dir_all(d);
 }
 

@@ -63,6 +63,19 @@ pub struct Move {
 
 pub const WITHIN: usize = usize::MAX;
 
+fn flattened(frames: &[Frame]) -> bool {
+    let wide: Vec<f64> = frames
+        .iter()
+        .filter_map(|f| {
+            let all = || f.tf.iter().flatten().chain(f.own.iter().flatten());
+            let (x, y) = all().fold((1.0, 1.0), |(x, y), t| if let Tf::Scale(a, b) = t { (x * a, y * b) } else { (x, y) });
+            (all().next().is_some() && y.abs() > 0.5 && !all().any(|t| matches!(t, Tf::Tilt(..)))).then_some(x)
+        })
+        .collect();
+    let open = |v: &[f64]| v.iter().any(|x| x.abs() > 0.6);
+    (0..wide.len()).any(|i| wide[i].abs() < 0.12 && open(&wide[..i]) && open(&wide[i + 1..])) || wide.windows(2).any(|w| w[0] * w[1] < 0.0 && w[0].abs().min(w[1].abs()) > 0.6)
+}
+
 fn tints(moves: &[Move], from: usize) -> Vec<(usize, Move)> {
     let only = |m: &Move| (from, Move { anim: m.anim.clone(), frames: Arc::new(Frames(m.frames.0.iter().map(|f| Frame { at: f.at, color: f.color, ..Default::default() }).collect())) });
     moves.iter().filter(|m| m.frames.0.iter().any(|f| f.color.is_some())).map(only).collect()
@@ -1525,6 +1538,14 @@ impl Loader<'_> {
                 }
                 frames.push(f);
             }
+            if s.origin.0 == style::Len::Pct(0.5) && a.dur <= 3.0 && flattened(&frames) {
+                let how = if boxed {
+                    "In real depth: perspective: 1200px on the parent, transform-style: preserve-3d on the card, backface-visibility: hidden on its two faces, rotateY(180deg) on the back, and @keyframes from rotateY(0deg) to rotateY(180deg) on the card"
+                } else {
+                    "In real depth: <g flip=\"{180*ramp(t, 1, 1.6)}\">, with <g side=\"front\"> and <g side=\"back\"> inside"
+                };
+                self.problems.push(Problem { error: false, code: "squash", text: format!("the movement \"{}\" squeezes it to a line and opens it again, which looks like paper and not like a card that turns. {how}", a.name), place: place.to_string(), time: None });
+            }
             let hidden = frames.first().is_some_and(|f| f.opacity == Some(0.0) || f.draw == Some(0.0));
             out.push(Move { anim: Anim { before: a.before || hidden && !a.reverse, ..a.clone() }, frames: Arc::new(Frames(frames)) });
         }
@@ -2533,7 +2554,7 @@ impl Loader<'_> {
                 None
             });
             let flip = own.get("flip").cloned();
-            if let Some(v) = own.get("transform").filter(|v| v.contains("scale(") && v.replace(' ', "").contains("abs(cos(")) {
+            if let Some(v) = own.get("transform").filter(|v| v.contains("scale(") && { let v = v.replace(' ', ""); v.contains("abs(cos(") || v.contains("scale({cos(") }) {
                 self.problems.push(Problem { error: false, code: "squash", text: format!("transform=\"{v}\" only squeezes it flat, which looks like paper and not like a card that turns. In real depth: <g flip=\"{{180*ramp(t, 1, 1.6)}}\">, with <g side=\"front\"> and <g side=\"back\"> inside"), place: name.clone(), time: None });
             }
             let side = own.get("side").map(|v| v == "back");

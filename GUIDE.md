@@ -172,7 +172,7 @@ Fix every error. Think about a warning. The check also reads the words inside an
 
 `<film loop="0.4s">` is for films that run in a circle: in the last 0.4 s the film goes back to its first picture: words and shapes of the close go, the ground changes, those of the opening come, and the last frame is the first. A picture or world that fills the frame counts as ground. The length stays the same.
 
-- A card that turns over, as on the web: `perspective: 1200px` on the parent, `transform-style: preserve-3d` on the card, `backface-visibility: hidden` on both faces, `rotateY(180deg)` on the back; `@keyframes` turn the card.
+- A card that turns over, as on the web: `perspective: 1200px` on the parent, `transform-style: preserve-3d` on the card, `backface-visibility: hidden` on both faces, `rotateY(180deg)` on the back; `@keyframes` turn the card. Never fake it with `scaleX(0)`: `check` names that (`squash`).
 - A card, tag or sign inside an `<svg>` turns over in real depth with `flip`, in degrees: `<g flip="{180*ramp(t, 1, 1.6)}"><g side="front">…</g><g side="back">…</g></g>`. The back is written the way it is read. What has no `side` is on both. `flip="0 40"` leans it back.
 - Motion blur is automatic. `shutter` on the film, a scene or an element sets it: `shutter="0"` keeps a moving headline sharp, `"0.5"` is like a film camera, `"1"` is the strongest, 0.3 is usual. What is inside follows, unless it says otherwise. `check` names words that blur too much.
 
