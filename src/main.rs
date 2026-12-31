@@ -1436,7 +1436,7 @@ fn run() -> Result<bool, String> {
         return Ok(true);
     }
     let asks = |w: &str| matches!(w, "help" | "--help" | "-h");
-    if command.is_empty() || std::env::args().nth(1).is_some_and(|a| asks(&a)) || std::env::args().skip(1).any(|a| matches!(a.as_str(), "--help" | "-h")) {
+    if command.is_empty() || std::env::args().nth(1).is_some_and(|a| asks(&a)) || steps::asks_help(&std::env::args().skip(1).collect::<Vec<_>>()) {
         let topic = std::env::args().skip(1).find(|a| !asks(a)).unwrap_or_default();
         match help_for(&topic) {
             _ if topic == "all" => println!("{HELP}"),
