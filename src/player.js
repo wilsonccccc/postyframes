@@ -325,6 +325,9 @@ class Player extends (globalThis.HTMLElement || Object) {
   #busy = null;
   #asking = 0;
   #held = false;
+  #heard = -1;
+  #moved = 0;
+  #alone = false;
   #wanted = {};
   #q;
 
@@ -403,16 +406,37 @@ class Player extends (globalThis.HTMLElement || Object) {
     if (!this.#paused) return;
     if (this.#at >= this.duration - 1.5 / this.#info.fps) this.#at = 0;
     this.#paused = this.#ended = false;
-    if (this.#tune) {
-      this.#tune.currentTime = this.#at;
-      await this.#tune.play().catch(() => { this.muted = true; return this.#tune.play().catch(() => {}); });
-    }
-    if (this.#paused) return;
+    if (this.#tune) this.#tune.currentTime = this.#at;
+    this.#sing(() => { this.muted = true; this.#sing(); });
     this.#last = performance.now();
     this.#state();
     this.#say("play");
     cancelAnimationFrame(this.#run);
     this.#run = requestAnimationFrame((now) => this.#tick(now));
+  }
+
+  #sing(no = () => {}) {
+    this.#moved = performance.now();
+    this.#heard = -1;
+    this.#alone = false;
+    const tune = this.#tune;
+    if (tune) tune.play().catch(() => { if (!this.#paused && this.#tune === tune) no(); });
+  }
+
+  #time(now) {
+    const tune = this.#tune;
+    if (!tune || tune.paused || tune.ended) return null;
+    const t = tune.currentTime;
+    if (t !== this.#heard) {
+      this.#heard = t;
+      this.#moved = now;
+      if (!this.#alone) return t;
+      this.#alone = false;
+      if (Math.abs(t - this.#at) > 0.2) tune.currentTime = this.#heard = this.#at;
+      return this.#at;
+    }
+    if (now - this.#moved > 1500) this.#alone = true;
+    return this.#alone ? null : t;
   }
 
   pause() {
@@ -584,19 +608,19 @@ class Player extends (globalThis.HTMLElement || Object) {
       this.#last = now;
       if (!this.#busy) {
         this.#held = false;
-        if (tune && this.#at < tune.duration) { tune.currentTime = this.#at; tune.play().catch(() => {}); }
+        if (tune && this.#at < tune.duration) { tune.currentTime = this.#at; this.#sing(); }
         this.#say("playing");
       }
       this.#run = requestAnimationFrame((n) => this.#tick(n));
       return;
     }
-    const live = tune && !tune.paused && !tune.ended;
-    this.#at = live ? tune.currentTime : this.#at + Math.min((now - this.#last) / 1000, 0.25);
+    const heard = this.#time(now), live = heard !== null;
+    this.#at = live ? heard : this.#at + Math.min((now - this.#last) / 1000, 0.25);
     this.#last = now;
     if (tune) tune.loop = !!back && this.loop;
     if (this.#at >= duration) {
       if (this.loop && back && live) this.#at = duration - 1 / fps;
-      else if (this.loop) { this.#at = tune ? 0 : this.#at % duration; if (tune) { tune.currentTime = 0; tune.play().catch(() => {}); } }
+      else if (this.loop) { this.#at = tune ? 0 : this.#at % duration; if (tune) { tune.currentTime = 0; this.#sing(); } }
       else {
         this.#at = duration - 1 / fps;
         this.#draw();

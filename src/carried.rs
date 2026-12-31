@@ -195,6 +195,9 @@ fn encoded(size: (usize, usize), fps: f64, frames: usize, look: &str, picture: &
 pub fn pack(known: &BTreeMap<String, Value>, to: &Path) -> Result<BTreeMap<String, Value>, String> {
     let mut out = BTreeMap::new();
     let failed = |e: std::io::Error| format!("can't write the clips of the page: {e}");
+    if to.join("1.h264").exists() && !to.join("known.json").exists() {
+        return Err(format!("{} already holds clips that postyframes did not write, and the page would write over them. Give -o another folder", to.display()));
+    }
     std::fs::create_dir_all(to).map_err(failed)?;
     for v in known.iter().filter(|k| k.0.starts_with("clip|") && !k.1.is_null()).map(|k| k.1) {
         let tag = v["tag"].as_str().unwrap_or("").to_string();

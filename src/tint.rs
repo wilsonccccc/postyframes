@@ -1,5 +1,3 @@
-use fearless_simd::{Level, Simd, dispatch, i32x4, prelude::*, u8x16};
-
 pub struct Planes<'a> {
     pub size: (usize, usize),
     pub light: (&'a [u8], usize),
@@ -18,32 +16,21 @@ struct Lines {
     far: Vec<i32>,
 }
 
-#[inline(always)]
-fn line<S: Simd>(s: S, from: (&[u8], usize), y: usize, step: usize, none: u8, out: &mut [i32]) {
+fn line(from: (&[u8], usize), y: usize, step: usize, none: u8, out: &mut [i32]) {
     let row = from.0.get(y * from.1..).unwrap_or_default();
-    let has = row.len().div_ceil(step).min(out.len());
-    let (out, rest) = out.split_at_mut(has);
+    let (out, rest) = out.split_at_mut(row.len().div_ceil(step).min(out.len()));
     rest.fill(none as i32);
     if step == 1 {
-        let (many, tail) = out.as_chunks_mut::<16>();
-        for (o, p) in many.iter_mut().zip(row.as_chunks::<16>().0) {
-            let (a, b) = u8x16::simd_from(s, *p).widen();
-            let ((a, b), (c, d)) = (a.widen(), b.widen());
-            for (o, v) in o.as_chunks_mut::<4>().0.iter_mut().zip([a, b, c, d]) {
-                v.bitcast::<i32x4<S>>().store_slice(o);
-            }
-        }
-        tail.iter_mut().zip(&row[many.len() * 16..]).for_each(|(o, v)| *o = *v as i32);
+        out.iter_mut().zip(row).for_each(|(o, v)| *o = *v as i32);
     } else {
         out.iter_mut().zip(row.chunks(step)).for_each(|(o, v)| *o = v[0] as i32);
     }
 }
 
-#[inline(always)]
-fn spread<S: Simd>(s: S, from: (&[u8], usize), step: usize, y: usize, h: usize, near: &mut [i32], far: &mut [i32], out: &mut [i32]) {
+fn spread(from: (&[u8], usize), step: usize, y: usize, h: usize, near: &mut [i32], far: &mut [i32], out: &mut [i32]) {
     let beyond = if y % 2 == 1 { (y / 2 + 1).min(h - 1) } else { (y / 2).saturating_sub(1) };
-    line(s, from, y / 2, step, 128, near);
-    line(s, from, beyond, step, 128, far);
+    line(from, y / 2, step, 128, near);
+    line(from, beyond, step, 128, far);
     near.iter_mut().zip(far.iter()).for_each(|(n, f)| *n = *n * 3 + *f);
     let last = near.len() - 1;
     for ((pair, own), next) in out.as_chunks_mut::<2>().0.iter_mut().zip(near.iter()).zip(near[1..].iter().chain([&near[last]])) {
@@ -70,40 +57,27 @@ fn own(full: bool, out: &mut [i32]) {
     }
 }
 
-#[inline(always)]
-fn one<S: Simd>(v: i32x4<S>) -> i32x4<S> {
-    ((v + 128) >> 8).max(0).min(255)
-}
-
-#[inline(always)]
-fn all<S: Simd>(s: S, p: &Planes, veil: Option<&Planes>, w: usize, out: &mut [u8]) {
+pub fn tint(p: &Planes, veil: Option<&Planes>, w: usize, out: &mut [u8]) {
     let (new, ch) = (|n: usize| vec![0i32; n], p.size.1.div_ceil(2).max(1));
     let half = w.div_ceil(2);
     let mut l = Lines { light: new(w), blue: new(w), red: new(w), veil: vec![255; w], near: new(half), far: new(half) };
     for (y, row) in out.chunks_exact_mut(w * 4).enumerate() {
-        line(s, p.light, y, 1, 16, &mut l.light);
+        line(p.light, y, 1, 16, &mut l.light);
         level(p.full, &mut l.light);
-        spread(s, p.blue, p.step, y, ch, &mut l.near, &mut l.far, &mut l.blue);
-        spread(s, p.red, p.step, y, ch, &mut l.near, &mut l.far, &mut l.red);
+        spread(p.blue, p.step, y, ch, &mut l.near, &mut l.far, &mut l.blue);
+        spread(p.red, p.step, y, ch, &mut l.near, &mut l.far, &mut l.red);
         own(p.full, &mut l.blue);
         own(p.full, &mut l.red);
         if let Some(q) = veil {
-            line(s, q.light, y, 1, 16, &mut l.veil);
+            line(q.light, y, 1, 16, &mut l.veil);
             level(q.full, &mut l.veil);
             l.veil.iter_mut().for_each(|a| *a = ((*a + 128) >> 8).clamp(0, 255));
         }
-        for (i, o) in row.chunks_mut(16).enumerate() {
-            let four = |v: &[i32]| i32x4::simd_from(s, v[i * 4..].first_chunk::<4>().copied().unwrap_or_else(|| std::array::from_fn(|k| v.get(i * 4 + k).copied().unwrap_or(0))));
-            let (light, u, v, a) = (four(&l.light), four(&l.blue), four(&l.red), four(&l.veil));
-            let (r, g, b) = (one(light + v * 459).min(a), one(light - u * 55 - v * 136).min(a), one(light + u * 541).min(a));
-            let px: [i32; 4] = (r | g << 8 | b << 16 | a << 24).into();
-            o.as_chunks_mut::<4>().0.iter_mut().zip(px).for_each(|(o, v)| *o = v.to_le_bytes());
+        for ((((o, l), u), v), a) in row.as_chunks_mut::<4>().0.iter_mut().zip(&l.light).zip(&l.blue).zip(&l.red).zip(&l.veil) {
+            let one = |c: i32| ((c + 128) >> 8).clamp(0, 255).min(*a) as u8;
+            *o = [one(l + v * 459), one(l - u * 55 - v * 136), one(l + u * 541), *a as u8];
         }
     }
-}
-
-pub fn tint(p: &Planes, veil: Option<&Planes>, w: usize, out: &mut [u8]) {
-    dispatch!(Level::new(), s => all(s, p, veil, w, out));
 }
 
 #[cfg(test)]

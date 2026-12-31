@@ -2026,11 +2026,12 @@ fn a_page_plays_the_clips_of_a_film_with_the_pictures_of_the_render() {
     assert!(about["files"] == serde_json::json!(["clips/known.json"]) && about["clips"].as_object().unwrap().len() == 4 && !to.join("c.mp4").exists() && !to.join("p.webm").exists(), "{about}");
     assert_eq!(about["clips"].as_object().unwrap().values().filter(|c| !c["veil"].is_null()).count(), 1);
     assert!(!std::fs::read_to_string(to.join("clips/known.json")).unwrap().contains(d.file_name().unwrap().to_str().unwrap()), "a page tells where the film lay on this computer");
-    std::fs::write(to.join("try.mjs"), r##"
+    std::fs::write(to.join("fake.mjs"), r##"
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 const streams = [];
-const about = JSON.parse(fs.readFileSync("film.json"));
+export const count = { made: 0, lost: 0 };
+export const about = JSON.parse(fs.readFileSync("film.json"));
 for (const c of Object.values(about.clips)) for (const s of [c.look, c.veil]) if (s) {
   const head = Buffer.from(s.head, "base64"), sps = head.readUInt16BE(6), start = Buffer.from([0, 0, 0, 1]);
   const parts = [start, head.subarray(8, 8 + sps), start, head.subarray(11 + sps, 11 + sps + head.readUInt16BE(9 + sps))], data = fs.readFileSync(s.file);
@@ -2039,24 +2040,27 @@ for (const c of Object.values(about.clips)) for (const s of [c.look, c.veil]) if
   for (const n of s.sizes) starts.push(starts.at(-1) + n);
   streams.push({ data, starts, raw: spawnSync("ffmpeg", ["-v", "error", "-f", "h264", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "pipe:1"], { input: Buffer.concat(parts), maxBuffer: 1 << 30 }).stdout });
 }
-let made = 0, lost = 0;
 globalThis.EncodedVideoChunk = class { constructor(o) { Object.assign(this, o); } };
 globalThis.VideoDecoder = class {
   state = "unconfigured";
-  constructor(o) { this.to = o; made++; }
+  constructor(o) { this.to = o; count.made++; }
   configure(c) { this.c = c; this.state = "configured"; this.fresh = true; }
   decode(k) {
     if (this.fresh && k.type !== "key") throw new Error("a key frame comes first");
     const n = k.timestamp / 1000;
     if (k.type === "key") this.raw = streams.find((s) => s.data.subarray(s.starts[n], s.starts[n + 1]).equals(k.data)).raw;
     this.fresh = false;
-    if (made === 2 && k.timestamp === 4000 && !lost) { lost++; this.state = "closed"; queueMicrotask(() => this.to.error(new Error("taken away"))); return; }
+    if (count.made === 2 && k.timestamp === 4000 && !count.lost) { count.lost++; this.state = "closed"; queueMicrotask(() => this.to.error(new Error("taken away"))); return; }
     const [w, h] = [this.c.codedWidth, this.c.codedHeight], size = w * h * 3 / 2, at = k.timestamp / 1000 * size, raw = this.raw;
     setTimeout(() => this.state === "configured" && this.to.output({ timestamp: k.timestamp, format: "I420", codedWidth: w, codedHeight: h, allocationSize: () => size, copyTo: async (b) => { b.set(raw.subarray(at, at + size)); return [{ offset: 0, stride: w }, { offset: w * h, stride: w / 2 }, { offset: w * h * 5 / 4, stride: w / 2 }]; }, close() {} }), 1);
   }
   async flush() { this.fresh = true; }
   close() { this.state = "closed"; }
 };
+"##).unwrap();
+    std::fs::write(to.join("try.mjs"), r##"
+import fs from "node:fs";
+import { about, count } from "./fake.mjs";
 const { Engine } = await import("./postyframes.js");
 const get = async (f) => fs.readFileSync(f);
 const e = await Engine.open({ engine: fs.readFileSync("postyframes.wasm"), film: fs.readFileSync("film.html", "utf8"), files: { "clips/known.json": fs.readFileSync("clips/known.json") }, facts: about.facts ? fs.readFileSync("sound.json") : null, clips: about.clips, load: get });
@@ -2064,7 +2068,7 @@ for (const t of [0.1, 1.2, 0.5, 1.6, 2.2]) { await e.ready(t); fs.writeFileSync(
 e.change({ name: "Bo" });
 await e.ready(0.5);
 fs.writeFileSync("bo.rgba", e.frame(0.5));
-console.log(JSON.stringify({ made, lost }));
+console.log(JSON.stringify(count));
 process.exit(0);
 "##).unwrap();
     let ran = Command::new("node").arg("try.mjs").current_dir(&to).output().unwrap();
@@ -2080,6 +2084,70 @@ process.exit(0);
         assert!(want.iter().zip(&other).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / want.len() as f64 > off * 2.0, "{t} looks like any other picture");
     }
     assert!(std::fs::read(to.join("bo.rgba")).unwrap() != std::fs::read(to.join("0.5.rgba")).unwrap());
+    std::fs::write(to.join("phone.mjs"), r##"
+import fs from "node:fs";
+import "./fake.mjs";
+let drawn = 0;
+globalThis.HTMLElement = class extends EventTarget {
+  all = {}; style = { setProperty() {} }; isConnected = true;
+  attachShadow() {
+    const part = () => Object.assign(new EventTarget(), { style: { setProperty() {} }, setAttribute() {}, classList: { toggle() {} }, getContext: () => ({ putImageData() { drawn++; } }) }), parts = {};
+    return { getElementById: (id) => (parts[id] ||= part()) };
+  }
+  getAttribute(n) { return this.all[n] ?? null; }
+  hasAttribute(n) { return n in this.all; }
+  setAttribute(n, v) { this.all[n] = v; }
+  removeAttribute(n) { delete this.all[n]; }
+};
+globalThis.customElements = { get: () => null, define() {} };
+globalThis.document = { baseURI: new URL("./", import.meta.url).href };
+globalThis.ImageData = class {};
+globalThis.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16);
+globalThis.cancelAnimationFrame = clearTimeout;
+globalThis.fetch = async (u) => new Response(fs.readFileSync(new URL(u)), { headers: { "content-type": String(u).endsWith("wasm") ? "application/wasm" : "text/plain" } });
+let kind;
+globalThis.Audio = class {
+  paused = true; ended = false; muted = false; duration = 9; from = 0; base = 0; joined = null;
+  get currentTime() { const t = performance.now(); return this.paused || t < this.from ? this.base : this.base + (t - this.from) / 1000; }
+  set currentTime(v) { if (kind === "late" && performance.now() > this.from && !this.paused && this.joined === null) this.joined = v; this.base = v; if (!this.paused) this.from = Math.max(this.from, performance.now()); }
+  play() {
+    if (kind === "forbidden" && !this.muted) return Promise.reject(new Error("a tap is needed"));
+    this.paused = false;
+    this.from = performance.now() + (kind === "late" ? 1900 : 0);
+    globalThis.tune = this;
+    return kind === "forbidden" ? Promise.resolve() : new Promise(() => {});
+  }
+  pause() { this.base = this.currentTime; this.paused = true; }
+};
+const { default: Player } = await import("./postyframes.js"), told = {};
+for (kind of ["unsaid", "late", "forbidden"]) {
+  const f = new Player();
+  f.setAttribute("src", ".");
+  f.connectedCallback();
+  await f.ready;
+  await f.picture(0);
+  drawn = 0;
+  const from = performance.now();
+  const ended = new Promise((g) => f.addEventListener("ended", () => g(true)));
+  f.play().catch(() => {});
+  const end = await Promise.race([ended, new Promise((g) => setTimeout(g, 9000, false))]);
+  told[kind] = { end, drawn, took: performance.now() - from, muted: f.muted, joined: tune.joined };
+}
+console.log(JSON.stringify(told));
+process.exit(0);
+"##).unwrap();
+    let ran = Command::new("node").arg("phone.mjs").current_dir(&to).output().unwrap();
+    let told = String::from_utf8_lossy(&ran.stdout).to_string();
+    let v: serde_json::Value = serde_json::from_str(told.lines().last().unwrap_or("")).unwrap_or_else(|_| panic!("{told}{}", String::from_utf8_lossy(&ran.stderr)));
+    for kind in ["unsaid", "late", "forbidden"] {
+        assert!(v[kind]["end"] == true && v[kind]["drawn"].as_i64().unwrap() > 9 && v[kind]["muted"] == (kind == "forbidden"), "{kind}: {v}");
+    }
+    assert!(v["late"]["joined"].as_f64().is_some_and(|t| t > 0.2), "a sound that comes late does not join the picture: {v}");
+    let own = d.join("own");
+    std::fs::create_dir_all(own.join("clips")).unwrap();
+    std::fs::write(own.join("clips/1.h264"), "mine").unwrap();
+    let (code, text) = run(&["embed", d.join("f.html").to_str().unwrap(), "--live", "-o", own.to_str().unwrap()]);
+    assert!(code != 0 && text.contains("did not write") && std::fs::read(own.join("clips/1.h264")).unwrap() == b"mine", "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
 
