@@ -506,8 +506,12 @@ fn cracks<S: Simd>(s: S, q: V<S>) -> F<S> {
 
 #[inline(always)]
 fn crease<S: Simd>(s: S, q: V<S>, k: F<S>, held: &mut Option<Cube<S>>) -> F<S> {
+    if k.simd_le(0.0).all_true() {
+        return all(s, 0.0);
+    }
     let h = hide(q);
-    if k.simd_le(0.0).all_true() { all(s, 0.0) } else { noise(s, [h[0] * 0.05, h[1] * 0.24, h[2] * 0.24], held) * k }
+    let bend = noise(s, [h[0] * 0.028 + 9.3, h[1] * 0.028 + 9.3, h[2] * 0.028 + 9.3], &mut None) * 13.0;
+    noise(s, [h[0] * 0.05, (h[1] + bend) * 0.24, (h[2] - bend) * 0.24], held) * k
 }
 
 #[inline(always)]

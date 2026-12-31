@@ -530,8 +530,12 @@ fn cracks(q: V3) -> f32 {
 }
 
 fn crease(q: V3, k: f32, held: &mut Option<Cube>) -> f32 {
+    if k <= 0.0 {
+        return 0.0;
+    }
     let h = hide(q);
-    if k > 0.0 { noise_in([h[0] * 0.05, h[1] * 0.24, h[2] * 0.24], held) * k } else { 0.0 }
+    let bend = noise(h.map(|v| v * 0.028 + 9.3)) * 13.0;
+    noise_in([h[0] * 0.05, (h[1] + bend) * 0.24, (h[2] - bend) * 0.24], held) * k
 }
 
 fn stitch(q: V3, n: V3) -> f32 {

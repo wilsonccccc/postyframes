@@ -167,7 +167,10 @@ static float grain(float3 q, float b) {
 
 static float crease(float3 q, float b) {
     float k = fine(b, 18.0f);
-    return k > 0.0f ? noise(hide(q) * float3(0.05f, 0.24f, 0.24f)) * k : 0.0f;
+    if (k <= 0.0f) return 0.0f;
+    float3 h = hide(q);
+    float bend = noise(h * 0.028f + 9.3f) * 13.0f;
+    return noise((h + float3(0.0f, bend, -bend)) * float3(0.05f, 0.24f, 0.24f)) * k;
 }
 
 static float cracks(float3 q) {

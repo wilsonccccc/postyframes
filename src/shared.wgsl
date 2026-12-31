@@ -236,7 +236,9 @@ fn pores(q: vec3f, b: f32) -> f32 {
 fn crease(q: vec3f, b: f32) -> f32 {
     let k = fine(b, 18.0);
     if (k <= 0.0) { return 0.0; }
-    return noise(hide(q) * vec3f(0.05, 0.24, 0.24)) * k;
+    let h = hide(q);
+    let bend = noise(h * 0.028 + 9.3) * 13.0;
+    return noise((h + vec3f(0.0, bend, -bend)) * vec3f(0.05, 0.24, 0.24)) * k;
 }
 
 fn cracks(q: vec3f) -> f32 {
