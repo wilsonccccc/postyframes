@@ -51,6 +51,7 @@ fn drawn(s: &Shape2, m: &Affine) -> Rect {
     let r = match s {
         Shape2::Path(p) | Shape2::Even(p) | Shape2::Image(_, _, p, _) | Shape2::Clip(_, _, _, p, _) => p.bounding_box(),
         Shape2::Shadow(r, _, b, _) => r.abs().inflate(*b as f64 * 2.6 + 1.0, *b as f64 * 2.6 + 1.0),
+        Shape2::Cast(c) => c.area,
         Shape2::Line(p, w, _) => p.bounding_box().inflate(w * 2.5, w * 2.5),
         Shape2::Pen(p, s) => p.bounding_box().inflate(s.width * s.miter_limit.max(2.0), s.width * s.miter_limit.max(2.0)),
         Shape2::Glyphs(g) => {
@@ -381,7 +382,7 @@ pub fn steady(ops: &[Op], next: &[Op], w: u16, h: u16) -> Option<(usize, u64)> {
                 * match o {
                     Op::Blur(..) | Op::Glow(..) | Op::Tilt(_) => 6.0,
                     Op::Look(..) => 12.0,
-                    Op::Draw(Shape2::Shadow(..) | Shape2::Image(..) | Shape2::Clip(..), ..) => 2.0,
+                    Op::Draw(Shape2::Shadow(..) | Shape2::Cast(_) | Shape2::Image(..) | Shape2::Clip(..), ..) => 2.0,
                     Op::Draw(_, crate::draw::Paint::Shade(..) | crate::draw::Paint::Tiles(_), ..) => 2.0,
                     _ => 0.0,
                 }

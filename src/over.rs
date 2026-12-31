@@ -39,6 +39,7 @@ pub fn bounds(s: &Shape2, m: &Affine) -> Rect {
     let r = match s {
         Shape2::Path(p) | Shape2::Even(p) | Shape2::Image(_, _, p, _) | Shape2::Clip(_, _, _, p, _) => p.bounding_box(),
         Shape2::Shadow(r, _, b, _) => r.abs().inflate(*b as f64 * 1.5, *b as f64 * 1.5),
+        Shape2::Cast(c) => c.area,
         Shape2::Line(p, w, _) => p.bounding_box().inflate(*w, *w),
         Shape2::Pen(p, s) => p.bounding_box().inflate(s.width, s.width),
         Shape2::Glyphs(g) => g.ink,
@@ -112,6 +113,7 @@ pub fn holds(op: &Op, p: Point) -> bool {
         Shape2::Path(p) | Shape2::Image(_, _, p, _) | Shape2::Clip(_, _, _, p, _) => p.bounding_box().contains(q) && p.contains(q),
         Shape2::Even(p) => p.bounding_box().contains(q) && p.winding(q) % 2 != 0,
         Shape2::Shadow(r, _, _, _) => r.contains(q),
+        Shape2::Cast(_) => false,
         Shape2::Line(p, w, _) => line(p, &Stroke::new(*w)),
         Shape2::Pen(p, s) => line(p, s),
         Shape2::Glyphs(g) => g.ink.contains(q),

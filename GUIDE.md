@@ -60,7 +60,7 @@ This part is enough for a good flat film. `postyframes guide part 2` has scenes,
 </film>
 ```
 
-Notice: one price is far larger than the rest, the ground is plain, the bowl is drawn for this film and fills while the words arrive, everything that matters is there at 0 s (the first frame is the cover), and the close is `<ending>` with the film's own drawing: large, the name edge to edge.
+Notice: one price is far larger than the rest, the bowl is drawn for this film and fills while the words arrive, everything that matters is there at 0 s (the first frame is the cover), and the close is `<ending>` with the film's own drawing: large, the name edge to edge.
 
 ## The way to work
 
@@ -91,6 +91,7 @@ One film, many versions: write `{{name}}` or `{{city | Lahore}}` (with a fallbac
 - **What the brief names.** `motion="fall"`, `settle`, `unfold`, `crumble`, `stamp`, `gather`, `scatter`, `hinge left 110`, `roll 760px 92px` on any element or part of a drawing, with `at`. `becomes`: `<path d="…" morph="…" at="1s"/>`. Along a way: `path="#you #shop" at="1.4s" time="1s"`. Counting: `<h1 count-from="0" count-duration="2s">57 °C</h1>`.
 - **The next picture.** `<scene enter="push up">`, `wipe`, `open #button 0.5s`, `grow #id`, `zoom`, `cut`. The same `join="jar"` on a thing in two scenes carries it over. `camera="1.07"` on a scene pushes in slowly; `<camera to="#plan" at="1s"/>` inside it travels, `<camera shake="20" at="5s" time="0.4s"/>` is a hit.
 - **Drawings.** Inside `<svg viewBox="0 0 1080 1080">`: your own shapes, and ready ones, `<thing id="pot" name="pot" x="540" y="700" size="600" colors="#e4572e #f5b841 #fff4e0 #2a1c14"/>` (`postyframes things dog` finds one, `postyframes things` lists all). `<icon name="mic" style="width: 60fu"/>` stands outside an `<svg>`.
+- **Light in a drawing.** On any part of an `<svg>`: `shadow="0 12 30 #0006"` (right, down, soft) lifts a card off the ground, `glow="{90*ramp(t, 2, 2.4)} #ffb347"` switches a window on.
 - **One value drives all.** In an `<svg>` any number may be a formula: `<let p="ramp(t, 1, 3)"/>`, then `y="{600 - 300*p}"`, `rotate({90*p})`, `<text …>{round(100*p)}%</text>`. `t` is the second of the scene, `ramp` goes softly from 0 to 1. `<repeat n="5" as="i">` copies what is inside.
 
 ## Parts
@@ -190,7 +191,7 @@ Two small differences from a browser: the outer corners of a solid `border` are 
 
 `duration` is required. `enter` is how the scene arrives: `cut` (default), `fade`, `push up`, `wipe`, `open #button`, `through #door`, `sheet`, `punch 0.35s` and 34 more, told by what they are good for in `postyframes guide changes`. Two scenes overlap during the change, so the film gets that much shorter. A scene is a centred column with a gap and side padding. Blocks include `div`, `p`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `address`, `h1`–`h6`, lists, `figure`, `blockquote`, `pre`, `button` and `hr`. Animation times start at the beginning of the scene. For a grid, `grid-template-areas: 'a a' 'b c'` and `grid-area: a` name the cells.
 
-**Ready-made scenes.** `postyframes scene` lists 65 by kind: titles, name bars over a clip, callouts, charts that move, app screens, changes from one scene to the next, scenes that act out a verb, scenes for shops and offers, endings. **When a line says that somebody does something, show it being done:** `postyframes scene verb` lists pack, load, drive, unpack, deliver, clean, open, pour, book, bake, light and save. Several in a row read as one story with `enter="push left 0.45s"`. For an offer, `postyframes scene shop` has a price that falls, a day torn from a calendar, a stamp card, a bag with one price and customer voices (only quotes, names and scores that are real); `title-three` tells three reasons and changes the drawing with each. Check the meaning first: "Let it pour" over an umbrella is rain, not coffee. `postyframes scene transition` finds by kind or word, `postyframes scene data-race` prints the code to paste, `postyframes scene all title` prints a kind as one film: look at its `sheet` to choose. Name bars and `callout-ring` go inside a scene, all others are scenes. They fit tall, square and wide, and take `--accent` from the film. Change the words, the colours and one idea in the picture, so that it is your film.
+**Ready-made scenes.** `postyframes scene` lists 65 by kind: titles, name bars over a clip, callouts, charts that move, app screens, changes from one scene to the next, scenes that act out a verb, scenes for shops and offers, endings. **When a line says that somebody does something, show it being done:** `postyframes scene verb` lists pack, load, drive, unpack, deliver, clean, open, pour, book, bake, light and save. Several in a row read as one story with `enter="push left 0.45s"`. For an offer, `postyframes scene shop` has a price that falls, a day torn from a calendar, a stamp card, a bag with one price and customer voices (only quotes, names and scores that are real); `title-three` tells three reasons and changes the drawing with each. `postyframes scene transition` finds by kind or word, `postyframes scene data-race` prints the code to paste, `postyframes scene all title` prints a kind as one film: look at its `sheet` to choose. Name bars and `callout-ring` go inside a scene, all others are scenes. They fit tall, square and wide, and take `--accent` from the film. Change the words, the colours and one idea in the picture, so that it is your film.
 
 `<film for="tiktok reels shorts">` (also `stories`) says where a tall film goes. `check` then names each word and logo under their buttons, and how far to move it; `facts` lists them for every tall film, `look` the first three. Outline for words on footage: `-webkit-text-stroke: 8px #000; paint-order: stroke fill`.
 
@@ -220,7 +221,7 @@ Two small differences from a browser: the outer corners of a solid `border` are 
 
 - `#a becomes #b`: one box turns into another (place, size, corners, colour), its old content goes, the new comes. With the same words in both, the letters travel. `#a becomes the next scene`, as the last line: the next scene grows out of it. For a single change without a story: `<div id="receipt" becomes="#pay" at="2.4s" time="0.6s">`.
 - `add #x #y` and `remove #x`: an added element takes no room before. The times inside it (`at`, delays, parts) count from the moment it is added.
-- `click #x`: a pointer goes there like a hand (farther or smaller takes longer) and the thing gives way. `tap #x` is a finger. `type #x` types the words of that element with a caret.
+- `click #x`: a pointer goes there and the thing gives way. `tap #x` is a finger. `type #x` types the words of that element with a caret.
 - `mark #x done` puts the class `done` on it, `unmark` takes it off: colour, size, padding and place move to the new style, words glide to their new lines. `move #x first` (`last`, `before #y`, `after #y`) reorders a list.
 - `count #total` counts up to its number. `read #x` holds as long as its words take to read, `wait 0.5s` holds.
 - `look #x` moves the camera there, `look all` back. For a film on one large canvas put `<board id="a">…</board><board id="b">…</board>` in the scene: each is a full picture beside the last, and `look #b` travels to it.
@@ -273,12 +274,12 @@ Each new one has its own time when you give none, 0.35 s for `punch` to 1.1 s fo
 
 - `<film feel="calm">` sets how the whole film moves: one of `calm`, `premium`, `snappy`, `playful`, `urgent`. It chooses the easing for every movement that names none, and under `calm` and `premium` a `spring`, `bounce`, `elastic` or `overshoot` comes to rest without the wobble. Take it from the mood of the brief.
 - Built in: `fade`, `rise`, `drop`, `pop`, `from-left`, `from-right`, `grow` (scaleY), `stretch` (scaleX), `zoom` (slow), `reveal` (from behind a line), `focus`, `wipe`, `wipe-up`, `open` (a growing circle), `draw` (svg lines), `float`, `pulse`, `leave`, `slam` (lands large and hard), `shake`, `wobble` (rocks and settles), `swing`, `spin`, `drift` (wanders slowly), `type`. Easings: `soft`, `snap`, `spring`, `bounce`, `elastic`, `overshoot`, `anticipate` and the CSS ones, also `steps(4)` (jumps, like a clock hand).
-- For life while a scene holds, loop a slow one: `animation: drift 4s infinite`, `swing 2s infinite alternate`, `spin 6s infinite`. A typed line: `<h1 split="letters" stagger="0.05s" style="animation: type 0.01s">`.
+- A typed line: `<h1 split="letters" stagger="0.05s" style="animation: type 0.01s">`.
 - Your own `@keyframes` may change `width` and `height` too: `@keyframes fill { from { width: 0% } to { width: 70% } }` fills a bar, and what stands beside it moves along. Start and end in the same unit; not in a scene with a `<story>`.
 - Several on one element add up: `pop 0.5s, zoom 4s linear`. Enter and exit: `rise 0.6s, leave 0.4s 2.5s`.
-- `at="1.2s"` starts an element at that time, with `rise` when it has no animation. Your own `@keyframes` work, and win over a ready movement of the same name, but they hide nothing before `at` unless their first frame is out of sight: write `animation: fade 0.2s both, fly 1s both`. Add `both` when there is a delay.
+- Your own `@keyframes` win over a ready movement of the same name. Add `both` when there is a delay.
 - **Time by cause.** Write what follows what, sound too, and the engine works out the seconds: `at="#lid lands"`, `at="#steam ends + 0.3s"`, `at="#ball meets #cup"`. Change the first and the rest follows. More: `postyframes guide causes`.
-- `until="2.4s"`: it is gone at that time. So one line with `until="2.4s"` and the next with `at="2.4s"` change places cleanly.
+- One line with `until="2.4s"` and the next with `at="2.4s"` change places cleanly.
 - `split="words"` or `"letters"` plays it on each in turn, `stagger="0.08s"` sets the gap. `count-from="0" count-duration="1.5s"` counts up to the number in the text when the element enters. Its unit stands in the same element, not in a `<span>`. `count-ease="linear"` counts evenly.
 - **Along a way.** `path` moves an element's middle along a line, `at` when, `time` how long (1s): `<div class="coin" path="#you #shop" at="1.4s"/>` flies in an arc from one to the other. Stops are `#id`, `here` (its own place), `50%,30%` or `540px,900px`; three or more make a curve. `arc="0.5"` bends more, `"0"` not at all, negative the other way. Or follow a line you drew, `<path id="route">` in an `<svg>`: with `path="#route"` a van drives along the road while it draws itself (`animation: draw`, same time), and `<camera follow="#van"/>` stays on it. Or a line in film px: `path="M 100 700 C 300 300 800 1100 980 600"`. `turn` points it along the way; also `loop` and `ease`. It halts at `stops="30% 65%"` for `rest="0.4s"`. Inside a drawing too: `<g path="#route" turn stops="#stop-1 #stop-2" tip="50% 100%" at="2s" time="6s">` drives along the `<path id="route">` beside it, its wheels (`tip`) on the line. `at="#bus passes"` lights a window as it goes by. A pointer needs `tip`: its upper left end, not its middle, lands on `#id` where a hand presses (`tip="50% 0%"` is another point of its box); `<icon name="mouse-pointer-2" path="80%,90% #buy"/>` does so by itself. Use `position: absolute`.
 - A card, phone or picture can tilt in depth: `transform: rotateY(-25deg) rotateX(10deg)`, also in `@keyframes`, up to 80deg.
@@ -306,7 +307,7 @@ A time at the end sets the length: `motion="fall 1.2s"`. `motion` takes the plac
 - Words in a drawing: `<text x="50" y="20" text-anchor="middle" font-size="9">8 am</text>`. Its x, y and words take formulas: `<text ...>{round(100*p)}%</text>`, `${n:,}` for 12,400 and `{n:,.2}` for 12.50. So a number and its bar follow the same value.
 - Liquid that rises or falls inside any shape, with a moving surface: `<path d="..." fill="#fff" level="0% 70%" liquid="#6b3a1e" at="0.5s" level-time="3s"/>`.
 - A Lottie file plays with `<lottie src="party.json" loop/>`: `postyframes guide js` says what it can hold.
-- `<img src="photo.jpg">` and `<video src="clip.mp4">` (`skip`, `start`, `speed`, `loop`, `until`) are local files. A video is silent until you add `volume="1"`. Keep words off faces: `check` warns, naming a free place. Phone photos stand upright. `object-fit: cover` fills the box and cuts the rest away; `object-position: right` or `30% 50%` chooses which part stays. `object-fit: fill` stretches it. A GIF plays and repeats by itself, with its clear parts kept clear: `<img src="sticker.gif">` (it takes `start` and `speed` too). A `.webm` keeps its clear background too: put it after the words to have them behind it. A logo can stay an SVG, sharp at every size: `<img src="logo.svg" style="width: 480px">`. `currentColor` in it takes the colour of the words around. `check` names what in it can't be drawn (soft masks, patterns, its own animation) and where it looks different. To move or colour parts, paste the shapes as inline `<svg>`.
+- `<img src="photo.jpg">` and `<video src="clip.mp4">` (`skip`, `start`, `speed`, `loop`, `until`) are local files. A video is silent until you add `volume="1"`. Keep words off faces: `check` warns, naming a free place. `object-fit: cover` fills the box and cuts the rest away; `object-position: right` or `30% 50%` chooses which part stays. `object-fit: fill` stretches it. A GIF plays and repeats by itself, with its clear parts kept clear: `<img src="sticker.gif">` (it takes `start` and `speed` too). A `.webm` keeps its clear background too: put it after the words to have them behind it. A logo can stay an SVG, sharp at every size: `<img src="logo.svg" style="width: 480px">`. `currentColor` in it takes the colour of the words around. `check` names what in it can't be drawn (soft masks, patterns, its own animation) and where it looks different. To move or colour parts, paste the shapes as inline `<svg>`.
 - To point at something, never place a ring or an arrow by numbers. Name what it belongs to and it stays on the ink in every frame: `<mark on="'10 minutes'" look="ring"/>`, `on="#list row 2" look="box"`, `on="#lamp" look="arrow" label="dimmer"`. All looks and targets: `postyframes guide marks`.
 
 ## Marks: point at a word, a row or a thing
@@ -356,6 +357,7 @@ Inside `<svg>`, any number of a shape, its `transform`, `opacity` and `stroke-wi
 - **Hands.** `<hand does="tap #buy at 1.2s, leave at 2s" size="500"/>` over the scene: the fingertip touches `#buy` then. Also `swipe`, `thumb`, and `hold`, a phone with your shapes on it: `postyframes things hand`.
 - `<curve>` draws a line through x and y while `u` runs (`close` makes it a shape). `thick="{10 + 80*sin(3.14*u)}"` gives it a changing thickness, filled with `fill`: a crescent, a flame, a leaf. `morph` changes a path into the next one, several split by `|`: `each` is how long one change takes, `hold="0.8s"` how long every shape rests before the next (clay, a bowl, a vase). Give each the same number of separate outlines. Use it when one thing becomes another, never a cross-fade.
 - **A drawing becomes another** (two calendars become one, a slot grows into a card): groups in the same `<svg>`, `becomes` on the new one: `<g id="month" becomes="#week-a #week-b" at="2s" time="1s">…</g>`. The new comes at `at`, the old go: write no opacity. Backgrounds slide into one, then each shape flows into the nearest of its kind. Give each group a background (a card, a page). `#card` may later come out of `#slot #month`: the small one inside grows over the big one.
+- **Shadow and glow** follow the outline, also while it turns or `becomes` another part. `shadow` alone fits itself to the size, one number is its softness; `glow="60"` shines in the part's own colours. Give the shadow to the whole `<g>`, the glow only to what shines (the windows, not the house).
 - `ramp(t, 1, 3)` goes softly from 0 to 1 between second 1 and 3, `line` evenly, `hit` with a bounce. Also `mix(a, b, p)`, `clamp(x, low, high)`, `min`, `max`, `abs`, `sin`, `cos`, `sqrt`, `floor`, `round`, `random(i)`, `noise(t)` (wanders smoothly between -1 and 1; `noise(t, i)` differs for each i), `+ - * / % ^`, `< > == != && || !` (or the words `and`, `or`, `not`), `a ? b : c`.
 
 ## Causes and promises
@@ -1037,16 +1039,15 @@ Fonts inside: Inter (default), Bricolage Grotesque, Instrument Serif, JetBrains 
 Before you write, answer in one line each: what is the one object of this film, what does each fact look like, and what is the last picture?
 
 **Pictures, one after another**
-- Give every idea its own full picture: one line of words and one drawing that shows it. 2 to 4 seconds each, then the next. Do not pile up facts until the frame is full.
+- Give every idea its own full picture: one line of words and one drawing that shows it. 2 to 4 seconds each, then the next. Do not pile up facts.
 - A short film has three to five pictures. They differ clearly: white, then a full ground in the accent, then white again; a drawing, then one giant number, then a drawing.
-- Join them. Carry the object over (`join`), let a circle open out of the thing the eye is on (`enter="open #button 0.5s"`), push on like a feed (`enter="push up"`), or wipe. Change the kind of change within a film. Never fade one slide into the next.
+- Join them. Carry the object over (`join`), let a circle open out of the thing the eye is on (`enter="open #button 0.5s"`), push on like a feed (`enter="push up"`), or wipe. Never fade one slide into the next.
 - A how-to, or a thing that changes, keeps one object through all pictures, with `join`. Between two pictures something about it has changed.
 - Frame 0 is already a picture: the main object is there at 0 s, large and sharp, without an entrance. Words come in the order and at the moments the brief gives: never pull a later word to the start to fill the first frame.
 - One stage, when the eye must travel: steps in a row, a route, a chart that turns into something else are ONE scene. Everything stays where it is, and one thing after another lights up, moves (`path`), changes shape, while `<camera>` goes from one to the next. Start a new scene only when the whole picture has to change. Swapping panels where a ring should travel reads as slides.
 - No moment shows only a drawing with no words for longer than a second.
 - What the brief says moves, moves that way: slams use `slam` and `<camera shake>`, numbers count up, lines draw themselves (`draw`), a thing that becomes another morphs.
 - A word is never broken over two lines. A giant word that does not fit gets a smaller size or `fit="1"`, or is turned a quarter to run along the long side.
-- A label that is replaced is pushed off by the next one (`enter="push"`, or the two move together). It does not fade out.
 - The close is the largest picture of the film. Use `<ending name="Brand" line="What to do." font="film"> the film's main drawing </ending>` in a scene of its own (2 s or more): it sets the drawing large, the name edge to edge and the line under it, in any frame shape, and keeps it gently moving. `style="font-size: 216px"` on it sets the name, and the drawing takes what is left. Build your own close only when the brief describes one.
 
 **Size and place**
@@ -1059,12 +1060,12 @@ Before you write, answer in one line each: what is the one object of this film, 
 - The numbered steps of a "how it works" are main lines, not captions: 88 px or more, right next to what they explain.
 
 **Drawings**
-- Draw the thing itself, in the way a poster would: flat, large, 10 to 60 shapes, two or three tones of each colour, with the small parts that make it real (a seam, a handle, a screw). Draw things as they are in life: the inside is inside, what lies behind is hidden, hands of a clock show the time you name.
-- Show how it works, not only that it is there: things fall, fill, turn, sort, open, connect. The drawing does what the words say, at that moment. If it stands still while the words change, it is only decoration.
-- An `<icon>` is for side marks. Each picture must show its own line.
+- Draw the thing itself, large, 10 to 60 shapes, two or three tones of each colour, with the small parts that make it real (a seam, a handle, a screw). As in life: the inside is inside, what lies behind is hidden, hands of a clock show the time you name.
+- Show how it works, not only that it is there: things fall, fill, turn, sort, open, connect. The drawing does what the words say, at that moment.
+- An `<icon>` is for side marks.
 - Something always moves, at least slowly. One movement leads. `camera="1.07"` on a scene is the cheapest way: the whole picture pushes in slowly while it holds.
-- When one picture holds several things (steps, cards, a map), lay them all out large and let the `<camera>` go from one to the next as the words name them. That is one scene, not four.
-- The ground is plain: one colour. No glow, rings, rays or dots behind a drawing, they make it look cheap.
+- **A place, not a thing on an empty page.** Draw where it lives, edge to edge in two or three quiet tones: a wall of books (`<repeat>` fills a shelf), a street at night. The main thing is larger and brighter in front, the area behind words calm. Let the ground change with the story. Films judged empty or plain score lowest.
+- **Light has a source**: a window glows, a card throws a shadow. Rings, rays or dots without a reason look cheap.
 
 **Words, numbers, time**
 - Lines are short, like a person speaks. Words that arrive one by one (`split="words"`, stagger 0.12 s to 0.2 s) feel spoken.
@@ -1075,7 +1076,7 @@ Before you write, answer in one line each: what is the one object of this film, 
 **The close**
 - It has a picture to itself for 2 s or more: the name very large, one line under it, maybe the mark or the object, in the middle with a lot of air. Everything else is gone. `ending` does this in one line.
 
-Mark purely visual things with `decorative`, so `check` ignores them. Two films must not look alike: change the palette, the typeface, the layout and the order.
+Mark purely visual things with `decorative`, so `check` ignores them. Two films must not look alike.
 
 ## Several machines
 

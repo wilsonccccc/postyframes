@@ -2632,7 +2632,7 @@ impl Loader<'_> {
             if leans(&style.tf) || moves.iter().any(|m| m.frames.0.iter().any(|f| f.tf.as_ref().is_some_and(|t| leans(t)))) {
                 self.fail("svg", &name, "rotateX and rotateY work on the whole <svg>. To turn a part inside it in depth write flip on it, in degrees: <g flip=\"{180*ramp(t, 1, 1.6)}\">, with <g side=\"back\"> inside for what is on its back");
             }
-            let live = Live::read(&own, &["transform", "opacity", "flip"], &self.names).unwrap_or_else(|m| {
+            let live = Live::read(&own, &["transform", "opacity", "flip", "shadow", "glow"], &self.names).unwrap_or_else(|m| {
                 self.fail("formula", &name, m);
                 None
             });
@@ -2663,6 +2663,13 @@ impl Loader<'_> {
             let spot = first_look.as_ref().and_then(|a| a.get("transform")).or(own.get("transform"));
             if let Some(Err(m)) = first_look.as_ref().and_then(|a| a.get("flip")).or(flip.as_ref()).map(|v| vector::flip(v)) {
                 self.fail("svg", &name, m);
+            }
+            let casts = ["shadow", "glow"].map(|k| own.get(k).cloned());
+            for (k, v) in ["shadow", "glow"].iter().zip(&casts) {
+                let v = first_look.as_ref().and_then(|a| a.get(*k)).or(v.as_ref());
+                if let Some(Err(m)) = v.map(|v| crate::cast::read(v, *k == "glow", Rect::ZERO)) {
+                    self.fail("svg", &name, m);
+                }
             }
             let at = spot.map_or(Ok(Affine::IDENTITY), |v| vector::transform(v)).unwrap_or_else(|m| {
                 self.fail("svg", &name, m);
@@ -2700,7 +2707,7 @@ impl Loader<'_> {
                 Some(all)
             });
             let ride = own.get("path").filter(|_| tag != "textpath");
-            if ride.is_some() || flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
+            if ride.is_some() || casts.iter().any(Option::is_some) || flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
                 group = Some(out.groups.len());
                 self.wish(e, self.nodes.len(), group, &name);
                 chain.push(out.groups.len());
@@ -2722,7 +2729,7 @@ impl Loader<'_> {
                         _ => self.fail("path", &name, "tip is the point of it that stays on the line, across and down in its box: tip=\"50% 100%\" for wheels on a road"),
                     }
                 }
-                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, fold, side, mist: None });
+                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, fold, side, mist: None, cast: casts });
             }
         }
         if tag == "use" {
@@ -2894,7 +2901,7 @@ impl Loader<'_> {
         }
         let mut own = Style::root(self.w);
         own.color = style.color;
-        let group = |name: &str, place: Affine, live: Option<Live>, clip: Option<vello_cpu::kurbo::BezPath>| Group { style: own.clone(), moves: vec![], place, area: Rect::ZERO, live, name: name.into(), clip, cuts: vec![], on: None, twin: None, looks: vec![], join: None, flip: None, fold: None, side: None, mist: None };
+        let group = |name: &str, place: Affine, live: Option<Live>, clip: Option<vello_cpu::kurbo::BezPath>| Group { style: own.clone(), moves: vec![], place, area: Rect::ZERO, live, name: name.into(), clip, cuts: vec![], on: None, twin: None, looks: vec![], join: None, flip: None, fold: None, side: None, mist: None, cast: [None, None] };
         let live = Live::read(&Attrs::from([("transform".to_string(), h.moves())]), &["transform"], &self.names).unwrap_or_else(|m| {
             self.fail("formula", place, m);
             None

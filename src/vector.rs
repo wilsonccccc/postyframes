@@ -30,6 +30,7 @@ pub struct Group {
     pub twin: Option<usize>,
     pub looks: Vec<(f64, Style)>,
     pub mist: Option<crate::mist::Mist>,
+    pub cast: [Option<String>; 2],
     pub join: Option<String>,
     pub flip: Option<String>,
     pub fold: Option<Fold>,
@@ -171,6 +172,14 @@ impl Bend {
 }
 
 impl Group {
+    pub fn casts(&self, now: &Now) -> [Option<crate::cast::Cast>; 2] {
+        let live = self.live.as_ref().map(|l| l.at(now));
+        [0, 1].map(|k| {
+            let v = live.as_ref().and_then(|a| a.get(["shadow", "glow"][k])).or(self.cast[k].as_ref())?;
+            crate::cast::read(v, k == 1, self.area).ok().flatten()
+        })
+    }
+
     pub fn here(&self, t: f64) -> bool {
         self.on.is_none_or(|(a, b)| t >= a - 1e-6 && t < b - 1e-6)
     }

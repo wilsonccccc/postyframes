@@ -21452,6 +21452,50 @@ fn drawings_become_one_and_are_exactly_the_old_before_and_the_new_after() {
 }
 
 #[test]
+fn a_part_of_a_drawing_throws_a_shadow_and_glows() {
+    let d = temp("cast");
+    let f = d.join("f.html");
+    let write = |inner: &str| std::fs::write(&f, format!(r##"<film width="600" height="400" fps="30" style="background:#808080"><scene duration="3s" style="padding:0px"><svg viewBox="0 0 600 400" style="position:absolute; left:0px; top:0px; width:600px; height:400px">{inner}</svg></scene></film>"##)).unwrap();
+    let picture = |inner: &str, at: &str| {
+        write(inner);
+        let png = d.join("p.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let card = |more: &str| format!(r##"<g id="c" {more}><rect x="200" y="100" width="200" height="150" fill="#ffffff"/><rect x="220" y="120" width="50" height="50" fill="#0000ff"/></g>"##);
+    let (bare, dark) = (picture(&card(""), "1"), picture(&card(r##"shadow="0 20 30 #000""##), "1"));
+    let at = |p: &image::RgbImage, x: u32, y: u32| p.get_pixel(x, y).0.map(i32::from);
+    assert_eq!((at(&dark, 300, 200), at(&dark, 240, 140)), (at(&bare, 300, 200), at(&bare, 240, 140)), "the card itself stays");
+    assert!(at(&dark, 300, 258)[0] < 40 && at(&dark, 300, 92)[0] > 118 && at(&dark, 300, 380) == [128, 128, 128], "it falls down: {:?} {:?}", at(&dark, 300, 258), at(&dark, 300, 92));
+    let turned = picture(&card(r##"shadow="0 20 30 #000" transform="rotate(180 300 175)""##), "1");
+    assert!(at(&turned, 300, 258)[0] < 40 && at(&turned, 300, 92)[0] > 118, "down stays down on a turned card");
+    let lamp = card(r##"glow="{80*ramp(t, 1, 1.5)} #ff0000""##);
+    assert!(picture(&lamp, "0.5") == bare, "a lamp that is off changes nothing");
+    let lit = picture(&lamp, "2");
+    assert!([(190, 175), (410, 175), (300, 90), (300, 260)].iter().all(|(x, y)| at(&lit, *x, *y)[0] > 160 && at(&lit, *x, *y)[1] < 110), "it shines to all sides");
+    let own = picture(r##"<rect glow="60" x="200" y="100" width="200" height="150" fill="#0000ff"/>"##, "1");
+    assert!(at(&own, 300, 260)[2] > 170 && at(&own, 300, 260)[0] < 100, "{:?}", at(&own, 300, 260));
+    let flow = r##"<g id="a" shadow="0 20 30 #000"><rect x="40" y="120" width="120" height="120" fill="#ffffff"/></g><g id="b" shadow="0 20 30 #000" becomes="#a" at="1s" time="1s"><rect x="300" y="60" width="240" height="240" fill="#ffffff"/></g>"##;
+    for t in ["0.9", "1.1", "1.4", "1.7", "2.1"] {
+        let p = picture(flow, t);
+        let white: Vec<(u32, u32)> = p.enumerate_pixels().filter(|(_, _, c)| c.0[0] > 250).map(|(x, y, _)| (x, y)).collect();
+        let (low, mid) = (white.iter().map(|q| q.1).max().unwrap(), white.iter().map(|q| q.0 as u64).sum::<u64>() / white.len() as u64);
+        assert!(at(&p, mid as u32, low + 8)[0] < 60, "the shadow stays with it at {t}: {:?}", at(&p, mid as u32, low + 8));
+    }
+    for (bad, says) in [("shadow=\"1 2\"", "one number"), ("glow=\"1 2 3\"", "how far the light reaches"), ("glow=\"40 warmish\"", "glow="), ("shadow=\"-4\"", "below 0")] {
+        write(&card(bad));
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(says), "{bad}: {text}");
+    }
+    write(&card(r##"style="filter: drop-shadow(0 8px 20px #000)""##));
+    assert!(run(&["check", f.to_str().unwrap()]).1.contains("Write shadow="));
+    std::fs::write(&f, r##"<film width="600" height="400"><scene duration="2s"><p shadow="20">Words</p></scene></film>"##).unwrap();
+    assert!(run(&["check", f.to_str().unwrap()]).1.contains("box-shadow"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_part_folds_round_its_edge_with_a_shadow_and_lies_flat_after() {
     let d = temp("fold");
     let f = d.join("f.html");

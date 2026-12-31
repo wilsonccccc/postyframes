@@ -31,6 +31,7 @@ pub enum Shape2 {
     Path(BezPath),
     Even(BezPath),
     Shadow(Rect, f32, f32, bool),
+    Cast(Arc<crate::cast::Soft>),
     Line(BezPath, f64, bool),
     Pen(BezPath, Stroke),
     Glyphs(Glyphs),
@@ -755,6 +756,10 @@ impl Op {
                             calm.hash(h);
                         }
                     }
+                    Shape2::Cast(c) => {
+                        f(&[18.0, 0.0]);
+                        c.key.hash(h);
+                    }
                     Shape2::Line(p, w, soft) => {
                         way(p, &mut f);
                         f(&[6.0, *w]);
@@ -856,6 +861,10 @@ fn in_sight(ops: &[Op], (w, h): (u16, u16)) -> Vec<&Op> {
     out
 }
 
+pub fn small(ops: &[Op], w: u16, h: u16) -> Vec<u8> {
+    Canvas::sized(w, h).draw(ops, true).to_vec()
+}
+
 static FLATS: Mutex<VecDeque<Flat>> = Mutex::new(VecDeque::new());
 
 pub fn flats() -> usize {
@@ -925,6 +934,21 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    fn cast(&mut self, start: usize, home: Affine, casts: [Option<crate::cast::Cast>; 2]) {
+        let made: Vec<Op> = casts.iter().flatten().filter_map(|c| c.under(&self.shot.ops[start..], home)).collect();
+        let n = made.len();
+        self.shot.ops.splice(start..start, made);
+        for p in self.shot.pieces.iter_mut().rev().take_while(|p| n > 0 && p.0 >= start) {
+            (p.0, p.1) = (p.0 + n, p.1 + n);
+        }
+    }
+
+    fn land(&mut self, d: &crate::vector::Drawing, f: &crate::flow::Flow, caught: Vec<crate::flow::Caught>, place: Affine, now: &Now) {
+        let start = self.shot.ops.len();
+        self.shot.ops.extend(f.mixed(caught, self.t));
+        self.cast(start, place, f.casts(d, now, self.t));
+    }
+
     fn node(&mut self, i: usize, up: Affine, seen: f64) {
         let Some(open) = self.scene.nodes[i].shutter else { return self.shown(i, up, seen) };
         let asked = std::mem::replace(&mut self.asked, true);
@@ -1154,13 +1178,14 @@ impl Walk<'_> {
                 let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64, Option<(f64, f64)>)> = Default::default();
                 let (mut open, mut wraps): (&[usize], usize) = (&[], 0);
                 let mut dropped: Vec<usize> = vec![];
+                let mut casts: Vec<(usize, usize, Affine, [Option<crate::cast::Cast>; 2])> = vec![];
                 let mut flows: Vec<(&crate::flow::Flow, Vec<crate::flow::Caught>)> = d.flows.iter().filter(|f| f.on(self.t)).map(|f| (f, vec![])).collect();
                 flows.sort_by_key(|f| std::cmp::Reverse(f.0.end()));
                 for i in d.now(self.t) {
                     while flows.last().is_some_and(|f| f.0.end() <= i) {
                         (0..wraps).for_each(|_| self.shot.ops.push(Op::Pop));
                         (open, wraps) = (&[], 0);
-                        flows.pop().into_iter().for_each(|(f, caught)| self.shot.ops.extend(f.mixed(caught, self.t)));
+                        flows.pop().into_iter().for_each(|(f, caught)| self.land(d, f, caught, place, &now_at));
                     }
                     if d.flows.iter().any(|f| f.hides(i, self.t)) {
                         continue;
@@ -1169,6 +1194,9 @@ impl Walk<'_> {
                     let x = &d.pieces[i];
                     if x.groups.iter().any(|g| !d.groups[*g].here(self.t)) {
                         continue;
+                    }
+                    while casts.last().is_some_and(|c| !x.groups.contains(&c.0)) {
+                        casts.pop().into_iter().for_each(|c| self.cast(c.1, c.2, c.3));
                     }
                     for &g in &x.groups {
                         poses.entry(g).or_insert_with(|| {
@@ -1206,6 +1234,9 @@ impl Walk<'_> {
                     for &g in &x.groups {
                         let (pose, at, shown, turned) = &poses[&g];
                         place = place * *at * pose.at;
+                        if d.groups[g].cast.iter().any(Option::is_some) && !casts.iter().any(|c| c.0 == g) && flowing.is_none_or(|k| flows[k].0.around(d, g)) {
+                            casts.push((g, self.shot.ops.len(), lens.map_or(place, |l| l.0), d.groups[g].casts(&now_at)));
+                        }
                         if let (Some(back), None, true) = (d.groups[g].side, lens, x.groups.iter().any(|g| d.groups[*g].fold.is_some())) {
                             seen *= if back { 0.0 } else { 1.0 };
                         }
@@ -1336,7 +1367,8 @@ impl Walk<'_> {
                     self.shot.pieces.push((start, self.shot.ops.len(), i));
                 }
                 (0..wraps).for_each(|_| self.shot.ops.push(Op::Pop));
-                flows.into_iter().rev().for_each(|(f, caught)| self.shot.ops.extend(f.mixed(caught, self.t)));
+                flows.into_iter().rev().for_each(|(f, caught)| self.land(d, f, caught, place, &now_at));
+                casts.into_iter().rev().for_each(|c| self.cast(c.1, c.2, c.3));
                 if d.photo {
                     self.shot.ops.push(Op::Pop);
                 }
@@ -2569,6 +2601,20 @@ impl Canvas {
                             self.cx.set_paint(Image { image: ImageSource::Pixmap(map), sampler: ImageSampler { quality: ImageQuality::Low, ..Default::default() } });
                             self.cx.set_paint_transform(Affine::translate(at.to_vec2()));
                             self.cx.fill_path(&area.to_path(0.1));
+                            self.cx.reset_paint_transform();
+                        }
+                        Shape2::Cast(c) => {
+                            let Paint::Solid(ink) = p else { continue };
+                            let on = lead * *t;
+                            let (map, at, quality) = c.lies(&on, *ink).map_or_else(|| {
+                                let (map, at) = c.map(*ink, crate::cast::size(&on));
+                                (map, on * at, ImageQuality::Medium)
+                            }, |(map, at)| (map, at, ImageQuality::Low));
+                            let area = Rect::new(0.0, 0.0, map.width() as f64, map.height() as f64).to_path(0.1);
+                            self.cx.set_transform(at);
+                            self.cx.set_paint(Image { image: ImageSource::Pixmap(map), sampler: ImageSampler { quality, alpha: *a, ..Default::default() } });
+                            self.cx.set_paint_transform(Affine::IDENTITY);
+                            self.cx.fill_path(&area);
                             self.cx.reset_paint_transform();
                         }
                         Shape2::Line(p, w, soft) => {

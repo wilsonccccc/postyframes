@@ -34,6 +34,23 @@ impl Flow {
         self.to.contains(&i) && t <= self.at + REST || t >= self.at + self.time - REST && self.from.iter().any(|r| r.contains(&i))
     }
 
+    pub fn around(&self, d: &crate::vector::Drawing, g: usize) -> bool {
+        let has = |i: usize| d.pieces.get(i).is_some_and(|p| p.groups.contains(&g));
+        has(self.to.start) && self.from.iter().all(|r| has(r.start))
+    }
+
+    pub fn casts(&self, d: &crate::vector::Drawing, now: &crate::formula::Now, t: f64) -> [Option<crate::cast::Cast>; 2] {
+        let of = |r: &Range<usize>| {
+            let chain = &d.pieces.get(r.start)?.groups;
+            let k = chain.iter().position(|g| d.groups[*g].cast.iter().any(Option::is_some) && !self.around(d, *g))?;
+            let by = crate::cast::size(&chain[..=k].iter().fold(Affine::IDENTITY, |m, g| m * d.groups[*g].place));
+            Some(d.groups[chain[k]].casts(now).map(|c| c.map(|c| crate::cast::Cast { off: c.off * by, soft: c.soft * by, ..c })))
+        };
+        let (from, to) = (self.from.iter().find_map(of).unwrap_or([None, None]), of(&self.to).unwrap_or([None, None]));
+        let p = step((t - self.at) / self.time);
+        [0, 1].map(|k| crate::cast::between(from[k], to[k], p))
+    }
+
     pub fn end(&self) -> usize {
         self.from.iter().map(|r| r.end).chain([self.to.end]).max().unwrap_or(0)
     }

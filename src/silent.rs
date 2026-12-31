@@ -9,6 +9,7 @@ const EVERY: &str = "id class style title lang role tabindex translate spellchec
 const HTML: &str = "over at dir until sound depth decorative join path time ease arc turn tip loop stops rest motion split stagger fit count-from count-duration count-delay count-ease mirror becomes tips falls lands push hang solid bounce mass grip made soft moves goal volume over-music shutter";
 const PLAIN: &str = "alt loading decoding fetchpriority crossorigin referrerpolicy srcset sizes href target rel download type start value reversed cite datetime for name";
 pub const FLAT: &str = "at until join sound motion decorative tips falls lands push hang solid bounce mass grip made soft moves goal volume over-music stagger morph each hold level liquid level-time flip fold side becomes time path turn tip stops rest ease loop";
+const LIT: &str = "shadow glow";
 const SVG: &str = "accumulate additive alignment-baseline amplitude attributename attributetype azimuth basefrequency baseline-shift baseprofile begin bias by calcmode clip clip-path clip-rule clippathunits color color-interpolation color-interpolation-filters color-rendering cursor cx cy d diffuseconstant direction display divisor dominant-baseline dur dx dy edgemode elevation end enable-background exponent fill fill-opacity fill-rule filter filterunits flood-color flood-opacity font font-family font-feature-settings font-size font-size-adjust font-stretch font-style font-variant font-variant-numeric font-weight fr from fx fy glyph-orientation-vertical gradienttransform gradientunits height href image-rendering in in2 intercept isolation k1 k2 k3 k4 kernelmatrix kerning keypoints keysplines keytimes lengthadjust letter-spacing lighting-color limitingconeangle marker marker-end marker-mid marker-start markerheight markerunits markerwidth mask mask-type maskcontentunits maskunits max media method min mix-blend-mode mode numoctaves offset opacity operator order orient origin overflow paint-order path pathlength patterncontentunits patterntransform patternunits pointer-events points pointsatx pointsaty pointsatz preservealpha preserveaspectratio primitiveunits r radius refx refy repeatcount repeatdur result rotate rx ry scale seed shape-rendering side slope spacing specularconstant specularexponent spreadmethod startoffset stddeviation stitchtiles stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width surfacescale systemlanguage tablevalues targetx targety text-anchor text-decoration text-rendering textlength to transform transform-box transform-origin type unicode-bidi values vector-effect version viewbox visibility white-space width word-spacing writing-mode x x1 x2 xchannelselector y y1 y2 ychannelselector z zoomandpan";
 const SHAPES: [(&str, &str); 7] = [("circle", "cx cy r"), ("ellipse", "cx cy rx ry"), ("rect", "x y width height rx ry"), ("line", "x1 y1 x2 y2"), ("path", "d"), ("polyline", "points"), ("polygon", "points")];
 const SIZES: &str = "cx cy r rx ry x y width height x1 y1 x2 y2 d points";
@@ -92,7 +93,9 @@ const MEANT: [(&str, &str); 26] = [
     ("autofit", "fit"),
 ];
 
-const WISHES: [(&str, &str); 13] = [
+const WISHES: [(&str, &str); 15] = [
+    ("shadow", "it works only on a part inside an <svg>. Write style=\"box-shadow: 0 12px 40px #0005\" for a box"),
+    ("glow", "it works only on a part inside an <svg>. Write style=\"filter: glow(0.5 30px)\" here"),
     ("matte", "a film does not cut anything out itself. For a person in a clip: `postyframes cutout clip.mp4 -o person.webm`, then use that clip. For a picture: use one that is already cut out"),
     ("cutout", "a film does not cut anything out itself. For a person in a clip: `postyframes cutout clip.mp4 -o person.webm`, then use that clip. For a picture: use one that is already cut out"),
     ("chroma-key", "PostyFrames has no green screen. Use a clip that is already cut out"),
@@ -126,8 +129,8 @@ fn table(tag: &str, flat: bool) -> Vec<&'static str> {
         t if part(t) && STILL.contains(&t) => vec!["decorative motion becomes"],
         t if part(t) => vec!["at decorative motion becomes"],
         "svg" | "icon" => vec![HTML, SVG],
-        "thing" => vec![FLAT],
-        _ if flat => vec![FLAT, SVG],
+        "thing" => vec![FLAT, LIT],
+        _ if flat => vec![FLAT, SVG, LIT],
         _ => vec![HTML],
     };
     lists.into_iter().chain(own(tag)).flat_map(|l| l.split(' ')).filter(|k| !k.is_empty()).collect()
@@ -338,7 +341,7 @@ pub fn read(src: &str, path: &Path) -> Vec<Problem> {
         let moves = decls.iter().any(|d| d.name.starts_with("animation"));
         for d in decls {
             if flat && d.name == "filter" && files[t.file].1[d.value.clone()].trim() != "none" {
-                tell(format!("filter in the style of a <{name}> inside <svg> does nothing. Put it on the whole <svg>, or give this part an <svg> of its own"));
+                tell(format!("filter in the style of a <{name}> inside <svg> does nothing. {}", if files[t.file].1[d.value.clone()].contains("shadow") || files[t.file].1[d.value.clone()].contains("glow") { "Write shadow=\"0 12 30 #0006\" or glow=\"40 #ffb347\" on it" } else { "Put it on the whole <svg>, or give this part an <svg> of its own" }));
             }
             if let Some(m) = idle(&d.name, &files[t.file].1[d.value.clone()]).filter(|_| (name != "pre" || d.name != "white-space") && (d.name != "filter" || !moves)) {
                 tell(m);
