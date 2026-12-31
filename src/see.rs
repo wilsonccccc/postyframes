@@ -581,7 +581,11 @@ fn beats(film: &Film, all: &[Tick]) -> String {
         let list: Vec<String> = times.iter().take(24).map(|t| format!("{t:.2}")).collect();
         out += &format!("  \"{}\"  {:.1} beats a minute, one every {:.3} s, steady within {:.0} ms. In the film at {}{}\n", s.src, p.tempo(), p.period, (p.loose * 1000.0).max(5.0), list.join(" "), if times.len() > 24 { format!(" … {} beats, the last at {:.2} s", times.len(), times[times.len() - 1]) } else { String::new() });
         let near = |t: f64| times.iter().enumerate().min_by(|a, b| (a.1 - t).abs().total_cmp(&(b.1 - t).abs())).filter(|b| (b.1 - t).abs() <= p.period * 0.51).map(|(i, b)| format!("{t:.2} s, {:+.0} ms from beat {}", (t - b) * 1000.0, i + 1));
-        let cuts: Vec<String> = film.scenes.iter().skip(1).filter_map(|x| near(x.start).map(|n| format!("{} {n}", x.id))).take(16).collect();
+        let cuts: Vec<String> = film.scenes.iter().skip(1).filter_map(|x| {
+            let far = |t: f64| times.iter().map(|b| (b - t).abs()).fold(f64::MAX, f64::min);
+            let there = x.start + x.over;
+            if x.over > 0.0 && far(there) + 0.005 < far(x.start) { near(there).map(|n| format!("{} fully there at {n}", x.id)) } else { near(x.start).map(|n| format!("{} {n}", x.id)) }
+        }).take(16).collect();
         if !cuts.is_empty() {
             out += &format!("    cuts: {}\n", cuts.join("; "));
         }

@@ -23,7 +23,7 @@ mod tests {
 
     fn words() -> BTreeMap<String, Vec<String>> {
         let mut all = crate::silent::format();
-        for tag in ["world", "moves", "mood", "group", "thing", "light", "shot", "morph", "coat", "press", "skin", "steam", "mesh", "model", "text", "flame", "particles"] {
+        for tag in ["world", "moves", "mood", "group", "thing", "light", "shot", "morph", "coat", "press", "pour", "skin", "steam", "mesh", "model", "text", "flame", "particles"] {
             all.insert(format!("3d {tag}"), crate::known::names(tag).into_iter().map(String::from).collect());
         }
         let list = |v: &[&str]| v.iter().map(|w| w.to_string()).collect::<Vec<_>>();

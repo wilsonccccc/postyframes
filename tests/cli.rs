@@ -13097,6 +13097,57 @@ fn time_goes_by_the_beat_of_the_music() {
 }
 
 #[test]
+fn a_film_follows_its_music_by_itself() {
+    let d = temp("onbeat");
+    let ff = |filter: &str, out: &str| assert!(Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", filter]).arg(d.join(out)).status().unwrap().success());
+    ff("aevalsrc='(0.08+0.72*gte(t,16.1))*sin(2*PI*1000*t)*exp(-60*mod(t+0.4,0.5))*gte(t,0.1)':s=48000:d=40", "build.wav");
+    ff("aevalsrc='0.8*sin(2*PI*1000*t)*exp(-60*mod(t+0.4,0.5))*gte(t,0.1)':s=48000:d=30", "even.wav");
+    ff("anoisesrc=c=pink:a=0.3:r=48000:d=30:seed=7", "noise.wav");
+    let f = d.join("f.html");
+    let p = f.to_str().unwrap();
+    let scenes = "<scene id=\"a\" duration=\"2.2s\"><h1 at=\"0.6s\" style=\"animation: fade 0.1s\">One</h1><h2 at=\"1.4s\" style=\"animation: fade 0.1s\">Two</h2></scene><scene id=\"b\" duration=\"3.7s\" style=\"background: #400\"><h1>Three</h1></scene><scene id=\"c\" duration=\"2.4s\" enter=\"fade 0.3s\"><h1>Four</h1></scene>";
+    let write = |film: &str, music: &str| std::fs::write(&f, format!("<film width=\"320\" height=\"568\" fps=\"30\"{film}>{music}{scenes}</film>")).unwrap();
+    let line = |facts: &str, what: &str| facts.lines().find(|l| l.trim_start().starts_with(what)).unwrap_or_else(|| panic!("{what}: {facts}")).to_string();
+    let off = |l: &str| -> Vec<f64> { l.split(' ').filter(|x| x.starts_with(['+', '-'])).map(|x| x.parse().unwrap()).collect() };
+    write("", "<audio src=\"even.wav\"/>");
+    assert!(run(&["check", p]).1.contains("hard-cut"));
+    let loose = line(&run(&["facts", p]).1, "cuts:");
+    assert!(off(&loose).iter().any(|o| o.abs() > 60.0), "without the word nothing moves: {loose}");
+    write(" beat=\"auto\"", "<audio src=\"even.wav\"/>");
+    let facts = run(&["facts", p]).1;
+    let (cuts, seen) = (line(&facts, "cuts:"), line(&facts, "first seen:"));
+    assert!(off(&cuts).len() == 2 && off(&cuts).iter().all(|o| o.abs() < 20.0) && cuts.contains("b 2.00 s") && cuts.contains("c fully there at 6."), "{cuts}");
+    assert!(off(&seen)[..2].iter().all(|o| (-1.0..70.0).contains(o)), "{seen}");
+    assert!(!run(&["check", p]).1.contains("hard-cut"), "a cut on the beat is meant");
+    write(" beat=\"auto\"", "<audio src=\"even.wav\" start=\"1.3s\"/>");
+    let late = line(&run(&["facts", p]).1, "cuts:");
+    assert!(off(&late).len() == 2 && off(&late).iter().all(|o| o.abs() < 20.0), "music that begins later: {late}");
+    write(" beat=\"auto\"", "<audio src=\"build.wav\" drop=\"#b\"/>");
+    let json = run(&["hear", p]).1;
+    assert!(json.contains("build.wav"), "{json}");
+    let wav = d.join("out.mp4");
+    let (code, text) = run(&["render", p, "-o", wav.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let raw = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(&wav).args(["-ac", "1", "-ar", "8000", "-f", "f32le", "-"]).output().unwrap().stdout;
+    let x: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let top = |a: f64, b: f64| x[(a * 8000.0) as usize..(b * 8000.0) as usize].iter().fold(0f32, |m, v| m.max(v.abs()));
+    assert!(top(1.97, 2.2) > top(0.1, 1.9) * 3.0, "the rise is not on the cut: {} {}", top(1.97, 2.2), top(0.1, 1.9));
+    write("", "<audio src=\"even.wav\" drop=\"#b\"/>");
+    let (code, text) = run(&["check", p]);
+    assert!(text.contains("does not get clearly stronger") && !text.contains("error   beat"), "{code} {text}");
+    write("", "<audio src=\"build.wav\" drop=\"#nix\"/>");
+    assert!(run(&["check", p]).1.contains("There are: a, b, c"));
+    write(" beat=\"auto\"", "<audio src=\"noise.wav\"/>");
+    let (code, text) = run(&["check", p]);
+    assert!(code == 1 && text.contains("beat=\"auto\" can't follow \"noise.wav\""), "{text}");
+    write(" beat=\"auto\"", "");
+    assert!(run(&["check", p]).1.contains("beat=\"auto\" needs music"));
+    write(" beat=\"yes\"", "<audio src=\"even.wav\"/>");
+    assert!(run(&["check", p]).1.contains("write beat=\"auto\""));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_placed_inline_element_is_a_box_also_with_a_class() {
     let d = temp("inline-box");
     let (f, p) = (d.join("f.html"), d.join("s.png"));
@@ -16778,6 +16829,120 @@ fn brushed_metal_has_scratches_along_the_face_when_filmed() {
     let (along, across) = rough("", "0 0 0");
     assert!(across < 2.0 * along, "a film that does not ask keeps its look: {along:.2} {across:.2}");
     std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_cup_is_filled_from_a_jug_and_the_level_follows_the_volume() {
+    let d = temp("pour");
+    let f = d.join("p.html");
+    let cup = r##"<mesh id="cup" shape="lathe" profile="0 0, 0.5 0, 0.5 1, 0.45 1, 0.45 0.05, 0 0.05" glass="1.3"/>"##;
+    let jug = r##"<mesh id="jug" shape="lathe" profile="0 0, 0.5 0, 0.6 0.6, 0.4 1.3, 0.46 1.45, 0.41 1.45, 0.35 1.3, 0.54 0.6, 0.44 0.08, 0 0.08" pos="1.65 1.75 0" turn="0 0 {75 * ramp(t, 0.2, 1)}" color="#ffffff"/>"##;
+    let pour = r##"<pour id="juice" from="#jug" into="#cup" at="1s" over="2s" color="#ff0000"/>"##;
+    let film = |inner: &str| std::fs::write(&f, format!(r##"<film width="600" height="600" fps="30"><scene duration="4s" style="padding:0px"><world light="soft" background="#ffffff" camera="0 0.9 9" look="0 0.9 0" fov="24" style="position:absolute;inset:0px">{inner}</world></scene></film>"##)).unwrap();
+    film(&format!("{cup}{jug}{pour}"));
+    let red = |at: &str, way: &str, x: std::ops::Range<u32>| {
+        let png = d.join("p.png");
+        let (code, text, _) = drawn_by(way, &["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_rgb8();
+        let (w, h) = p.dimensions();
+        (0..h).filter(|y| x.clone().any(|x| { let c = p.get_pixel(x * w / 600, *y).0; c[0] as i32 > c[1] as i32 + 70 })).count() as f32 * 600.0 / h as f32
+    };
+    for way in ["processor", "chip", "shared"] {
+        let (none, half, full, rest) = (red("0.9", way, 262..268), red("2.35", way, 262..268), red("3.4", way, 262..268), red("3.9", way, 262..268));
+        assert!(none == 0.0 && half > 0.35 * full && half < 0.7 * full && (full - rest).abs() < 6.0 && rest > 60.0, "{way}: {none} {half} {full} {rest}");
+        assert!(red("2", way, 280..330) > full + 20.0, "{way}: no stream above the cup");
+    }
+    film(&format!(r##"{cup}{jug}{}<pour from="0 2.4 0" into="#cup" at="2.2s" over="1s" color="#ffffff"/>"##, pour.replace(r#"over="2s""#, r#"over="0.8s" full="0.4""#)));
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && !text.contains("warning pour"), "{text}");
+    let at = |t: &str| {
+        let png = d.join("p.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_rgb8();
+        let (w, h) = p.dimensions();
+        let c = p.get_pixel(w * 265 / 600, h * 415 / 600).0;
+        c[0] as i32 - c[1] as i32
+    };
+    let (before, after) = (at("2.1"), at("3.9"));
+    assert!(before > 100 && after > 15 && after < before - 15, "the white did not mix with the red: {before} {after}");
+    film(&format!("{cup}{jug}{}", pour.replace("over=\"2s\"", "over=\"20s\"")));
+    let (code, text) = run(&["check", f.to_str().unwrap()]);
+    assert!(code == 0 && text.contains("warning pour") && text.contains("Write over="), "{text}");
+    let shut = cup.replace("0.45 1, 0.45 0.05, 0 0.05", "0 1");
+    let low = jug.replace("1.65 1.75 0", "1.65 0.6 0");
+    let far = jug.replace("1.65 1.75 0", "3.6 1.75 0");
+    for (inner, want) in [
+        (format!("{shut}{jug}{pour}"), "is closed at the top"),
+        (format!("{cup}{low}{pour}"), "Lift it"),
+        (format!("{cup}{far}{pour}"), "it would run past"),
+        (format!("{cup}{jug}{}", pour.replace("#cup", "#mug")), "is not in this world. It has"),
+        (format!("{}{jug}{pour}", cup.replace("glass=", r#"turn="0 0 30" glass="#)), "is tilted by 30 degrees"),
+        (format!("{cup}{jug}{}", pour.replace("color=", r#"width="0.9" color="#)), "is too thick for #cup"),
+        (format!("{cup}{jug}{pour}{pour}"), "still runs into #cup"),
+        (format!("{cup}{jug}{pour}{}", pour.replace("1s", "3.4s").replace("juice", "more").replace("color=", r#"full="0.2" color="#)), "is already filled to 0.40"),
+        (format!("{cup}{jug}{}", pour.replace(r#" at="1s""#, "")), "needs at"),
+    ] {
+        film(&inner);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(want), "{want}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn sound_tools_do_what_they_say_and_hear_measures_them() {
+    let d = temp("sound-tools");
+    let mut seed = 5u32;
+    let wav = |name: &str, f: &mut dyn FnMut(usize) -> f64| {
+        let data: Vec<u8> = (0..96000).flat_map(|i| ((f(i) * 32000.0) as i16).to_le_bytes()).collect();
+        let mut out = b"RIFF".to_vec();
+        out.extend((36 + data.len() as u32).to_le_bytes());
+        out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data");
+        out.extend((data.len() as u32).to_le_bytes());
+        out.extend(data);
+        std::fs::write(d.join(name), out).unwrap();
+    };
+    let tone = |i: usize| (i as f64 / 48000.0 * 220.0 * std::f64::consts::TAU).sin() * 0.3;
+    wav("tone.wav", &mut |i| tone(i));
+    wav("noisy.wav", &mut |i| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let n = ((seed >> 8) as f64 / 8388608.0 - 1.0) * 0.02;
+        n + if i / 12000 % 2 == 0 { tone(i) } else { 0.0 }
+    });
+    let f = d.join("t.html");
+    let hear = |inner: &str| {
+        std::fs::write(&f, format!("<film width=\"320\" height=\"180\" fps=\"30\"><scene id=\"s\" duration=\"4s\"><h1>Hi</h1>{inner}</scene></film>")).unwrap();
+        run(&["hear", f.to_str().unwrap()])
+    };
+    let end = |text: &str| text.lines().find(|l| l.contains("tone.wav  peak") || l.contains("tone.wav  ")).and_then(|l| l.trim().split_once('-')?.1.split(' ').next()?.parse::<f64>().ok()).unwrap_or_else(|| panic!("{text}"));
+    let (code, plain) = hear(r#"<audio src="tone.wav" volume="1" fade-out="0s"/>"#);
+    assert!(code == 0 && !plain.contains("sound tools") && end(&plain) < 2.05, "{plain}");
+    let (_, room) = hear(r#"<audio src="tone.wav" volume="1" fade-out="0s" room="hall 0.4"/>"#);
+    assert!(room.contains("room hall: rings for") && end(&room) > 2.8, "{room}");
+    let (_, pitch) = hear(r#"<audio src="tone.wav" volume="1" pitch="12" eq="below 100 off"/>"#);
+    assert!(pitch.contains("pitch: 220 Hz becomes 44") && pitch.contains("eq: "), "{pitch}");
+    let (_, clean) = hear(r#"<audio src="noisy.wav" volume="1" clean="0.8"/>"#);
+    let deep: Vec<f64> = clean.lines().find(|l| l.contains("clean: ")).unwrap_or_else(|| panic!("{clean}")).split(" dB").filter_map(|p| p.rsplit(' ').next()?.parse().ok()).collect();
+    assert!(deep[0] > deep[1] + 12.0, "{clean}");
+    let (_, fall) = hear(r#"<audio src="tone.wav" volume="1 0s, 0 1s"/><audio src="tone.wav" start="2s" volume="1" echo="0.2s 0.5"/>"#);
+    assert!(fall.contains("volume over time: down to silence") && fall.contains("echo: comes back after 0.20 s, 6 dB softer"), "{fall}");
+    for (more, want) in [
+        (r#"eq="loud""#, "is not understood. Write a name"),
+        (r#"eq="300 off""#, "needs a side"),
+        (r#"room="cave 0.3""#, "use one of small, room, bathroom"),
+        (r#"pitch="40""#, "from -12 to 12"),
+        (r#"echo="9s""#, "from 20ms to 3s"),
+        (r#"clean="3""#, "from 0 to 1"),
+        (r#"volume="0.4 2s, 0.1 1s""#, "go forward in time"),
+    ] {
+        let inner = if more.starts_with("volume") { format!(r#"<audio src="tone.wav" {more}/>"#) } else { format!(r#"<audio src="tone.wav" volume="1" {more}/>"#) };
+        hear(&inner);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 1 && text.contains(want), "{more}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
 }
 
 #[test]

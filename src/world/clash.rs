@@ -136,7 +136,7 @@ impl World {
         (0..self.things.len()).filter(|k| {
             let th = &self.things[*k];
             let clear = th.glass.is_none() && !th.mesh.mats.is_empty() && th.mesh.mats.iter().all(|m| m.alpha < 0.1);
-            let supple = th.dent || th.weave.is_some() || th.rig.is_some() || th.figure.is_some() || th.wave.is_some() || th.sway.is_some() || th.fur.is_some() || th.bend.is_some();
+            let supple = th.dent || th.flow.is_some() || th.weave.is_some() || th.rig.is_some() || th.figure.is_some() || th.wave.is_some() || th.sway.is_some() || th.fur.is_some() || th.bend.is_some();
             let bare = th.emit.is_some() || th.flame.is_some() || th.soft || th.letters.is_some() || th.leafy || th.liquid || th.sea.is_some() || th.ground || th.endless || !th.shadow || th.mesh.tri.is_empty();
             let ready = th.coarse || th.inside.iter().any(|g| self.groups[*g].scenery);
             !clear && !supple && !bare && !ready

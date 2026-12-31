@@ -104,6 +104,7 @@ pub struct Ears {
     pub dips: Vec<sound::Dip>,
     pub falls: Vec<(f64, f64, f64)>,
     pub offer: Option<String>,
+    pub tools: Vec<(String, Vec<String>)>,
     pub voiced: Option<String>,
     energy: Vec<f32>,
     wave: Vec<f32>,
@@ -603,7 +604,16 @@ pub fn film(film: &Film, name: &str, ask: Ask) -> Result<Ears, String> {
     let (voice, hard) = clear(&parts, &film.said, seconds, blocks, &|_| 1.0);
     let scenes = film.scenes.iter().skip(1).map(|s| (s.start, s.id.clone())).collect();
     let events = if ask != Ask::Nothing { tell::events(film) } else { vec![] };
-    let mut ears = Ears { seam, name: name.into(), seconds, film: true, parts, words: film.said.clone(), loud: loudness(&energy), peak, top: highest(&energy), silent: quiet(&energy, seconds), voice, hard, pressed, flat: 0.0, sides: 0.0, events, scenes, last: film.scenes.last().map_or((String::new(), 0.0), |s| (s.id.clone(), s.dur)), ending: None, picture: true, mono: false, held, dips, falls, offer, voiced, energy, wave };
+    let mut tools: Vec<(String, Vec<String>)> = vec![];
+    if ask != Ask::Nothing {
+        for c in &film.cues {
+            let said = sound::tools(c);
+            if !said.is_empty() && !tools.iter().any(|t| t.1 == said) {
+                tools.push((format!("{} at {:.2} s", called(c, &film.said), c.start), said));
+            }
+        }
+    }
+    let mut ears = Ears { seam, name: name.into(), seconds, film: true, parts, words: film.said.clone(), loud: loudness(&energy), peak, top: highest(&energy), silent: quiet(&energy, seconds), voice, hard, pressed, flat: 0.0, sides: 0.0, events, scenes, last: film.scenes.last().map_or((String::new(), 0.0), |s| (s.id.clone(), s.dur)), ending: None, picture: true, mono: false, held, dips, falls, offer, tools, voiced, energy, wave };
     ears.parts.sort_by(|a, b| a.from.total_cmp(&b.from));
     ears.pressed.sort_by(|a, b| a.0.total_cmp(&b.0));
     Ok(ears)
@@ -848,7 +858,7 @@ pub fn file(path: &Path, words: Vec<(String, f64, f64)>) -> Result<Ears, String>
     let (tail, before) = (back(9, 6), back(45, 30));
     let ending = (energy.len() > 60 && tail > lufs(most as f64) - 22.0 && tail > -40.0 && tail > before - 7.0).then_some(tail);
     let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string());
-    Ok(Ears { seam: None, name, seconds, film: false, last: Default::default(), parts, words, loud: loudness(&energy), peak: peak.done(), top: highest(&energy), silent: quiet(&energy, seconds), voice, hard: vec![], pressed: vec![], flat: flat.share(), sides: if mono { 0.0 } else { 10.0 * (power(0).max(1e-12) / power(1).max(1e-12)).log10() }, events: if picture { watched(path) } else { vec![] }, scenes: vec![], ending, picture, mono, held: None, dips: vec![], falls: vec![], offer: None, voiced: None, energy: if mono { energy.iter().map(|e| e * 2.0).collect() } else { energy }, wave: wave.high })
+    Ok(Ears { seam: None, name, seconds, film: false, last: Default::default(), parts, words, loud: loudness(&energy), peak: peak.done(), top: highest(&energy), silent: quiet(&energy, seconds), voice, hard: vec![], pressed: vec![], flat: flat.share(), sides: if mono { 0.0 } else { 10.0 * (power(0).max(1e-12) / power(1).max(1e-12)).log10() }, events: if picture { watched(path) } else { vec![] }, scenes: vec![], ending, picture, mono, held: None, dips: vec![], falls: vec![], offer: None, tools: vec![], voiced: None, energy: if mono { energy.iter().map(|e| e * 2.0).collect() } else { energy }, wave: wave.high })
 }
 
 fn short(s: &str) -> String {
@@ -1631,6 +1641,12 @@ pub fn text(ears: &Ears) -> String {
         for p in &ears.parts {
             let near = if ears.picture { format!("; {}", meets(p, &ears.events)) } else { String::new() };
             out += &format!("{:6.2}  peak {:.0} dB, {}, {:.0} dB louder than just before{}{near}\n", p.from, p.peak, p.tone, p.over.unwrap_or(0.0), spoken(&ears.words, p.from, p.from + 0.1));
+        }
+    }
+    if !ears.tools.is_empty() {
+        out += "\nWhat the sound tools do, measured:\n";
+        for (who, all) in &ears.tools {
+            out += &format!("  {who}: {}\n", all.join("; "));
         }
     }
     if let Some(w) = &ears.offer {

@@ -1,3 +1,4 @@
+use crate::desk::{Desk, Front};
 use crate::film::inside;
 use crate::voice;
 use crate::film::hash;
@@ -36,6 +37,7 @@ pub struct Cue {
     pub cuts: Vec<[f64; 3]>,
     pub pace: Option<crate::ramp::Ramp>,
     pub under: Option<f64>,
+    pub desk: Option<Box<Desk>>,
 }
 
 #[derive(Clone)]
@@ -100,6 +102,8 @@ impl Written {
         let mut t = self.text.clone();
         for (name, value) in all {
             let key = format!("{name}=\"");
+            let bent = (*name == "volume").then(|| crate::desk::scaled(self.text.split("volume=\"").nth(1)?.split('"').next()?, value.parse::<f64>().ok()? / self.gain.max(1e-6))).flatten();
+            let value = &bent.as_deref().unwrap_or(value);
             let at = t.match_indices(&key).map(|m| m.0).find(|i| *i == 0 || t[..*i].ends_with(' '));
             if let Some((i, end)) = at.and_then(|i| Some((i, i + key.len() + t[i + key.len()..].find('"')? + 1))) {
                 if !value.is_empty() {
@@ -223,6 +227,22 @@ pub fn file(dir: &Path, src: &str) -> Result<(PathBuf, u64, f64), String> {
 
 pub fn pulse(song: &crate::pulse::Song) -> Result<crate::pulse::Pulse, String> {
     known(|| song.pulse(), |p| json!([p.period, p.first, p.loose]), |v| Some(crate::pulse::Pulse { period: v[0].as_f64()?, first: v[1].as_f64()?, loose: v[2].as_f64()? }))
+}
+
+pub fn level(file: &Path, tag: u64, skip: f64) -> Result<Vec<f64>, String> {
+    static HELD: std::sync::Mutex<Vec<(u64, u64, Vec<f64>)>> = std::sync::Mutex::new(vec![]);
+    let key = (tag, (skip * 1000.0) as u64);
+    let make = || {
+        if let Some(l) = HELD.lock().ok().and_then(|h| h.iter().find(|h| (h.0, h.1) == key).map(|h| h.2.clone())) {
+            return Ok(l);
+        }
+        let l: Vec<f64> = crate::pulse::level(file, skip)?.into_iter().map(|v| (v * 1e7).round() / 1e7).collect();
+        if let Ok(mut h) = HELD.lock() {
+            h.push((key.0, key.1, l.clone()));
+        }
+        Ok(l)
+    };
+    known(make, |l| json!(l), |v| v.as_array()?.iter().map(Value::as_f64).collect())
 }
 
 pub fn own(dir: &Path, src: &str, words: Option<&str>) -> Result<Speech, String> {
@@ -549,11 +569,50 @@ impl Flat {
     }
 }
 
+type Shaped = Option<(Box<Desk>, Option<std::sync::Arc<Vec<f32>>>)>;
+
+struct Fed {
+    run: Stream,
+    front: Option<Front>,
+}
+
+impl Fed {
+    fn open(path: &Path, skip: f64, desk: &Shaped) -> Result<Fed, String> {
+        Ok(Fed { run: Stream::open(path, skip, true)?, front: desk.as_ref().map(|(d, noise)| Front::new(d, noise.clone())) })
+    }
+
+    fn next(&mut self, n: usize, seen: &mut dyn FnMut(&[[f32; 2]])) -> Vec<[f32; 2]> {
+        let run = &mut self.run;
+        let mut pull = || {
+            let got = run.next(n);
+            seen(&got);
+            got
+        };
+        match &mut self.front {
+            Some(f) => f.next(&mut pull),
+            None => pull(),
+        }
+    }
+}
+
+fn print(path: &Path, skip: f64) -> Result<std::sync::Arc<Vec<f32>>, String> {
+    let mut run = Stream::open(path, skip, true)?;
+    let mut p = crate::desk::Print::new();
+    loop {
+        let got = run.next(TURN);
+        if got.is_empty() {
+            return Ok(p.done());
+        }
+        p.feed(&got);
+    }
+}
+
 struct Long {
     path: PathBuf,
     skip: f64,
     gain: f32,
-    open: Option<Stream>,
+    open: Option<Fed>,
+    desk: Shaped,
     from: usize,
     held: Vec<[f32; 2]>,
 }
@@ -605,16 +664,16 @@ impl Data {
         Data { len: whole.len(), flat: 0.0, whole, long: None, paced: None }
     }
 
-    fn file(path: &Path, skip: f64, target: f64) -> Result<Data, String> {
-        let mut run = Stream::open(path, skip, true)?;
+    fn file(path: &Path, skip: f64, target: f64, desk: Option<&Desk>) -> Result<Data, String> {
+        let desk = desk.filter(|d| d.front()).map(|d| Ok::<_, String>((Box::new(d.clone()), if d.clean > 0.0 { Some(print(path, skip)?) } else { None }))).transpose()?;
+        let mut run = Fed::open(path, skip, &desk)?;
         let (mut whole, mut parts, mut len, mut flat) = (vec![], vec![], 0, Flat::new());
         loop {
-            let got = run.next(TURN);
+            let got = run.next(TURN, &mut |raw| flat.feed(raw));
             if got.is_empty() {
                 break;
             }
             len += got.len();
-            flat.feed(&got);
             parts.extend(loud_parts(&got));
             if len <= SHORT {
                 whole.extend(got);
@@ -627,7 +686,7 @@ impl Data {
         }
         let gain = gain(parts, target).unwrap_or(1.0);
         whole.iter_mut().flatten().for_each(|s| *s *= gain);
-        let long = (len > SHORT).then(|| Long { path: path.to_path_buf(), skip, gain, open: None, from: 0, held: vec![] });
+        let long = (len > SHORT).then(|| Long { path: path.to_path_buf(), skip, gain, open: None, desk, from: 0, held: vec![] });
         Ok(Data { len, flat: flat.share(), whole, long, paced: None })
     }
 
@@ -662,10 +721,10 @@ impl Data {
         let Some(l) = &mut self.long else { return self.whole.get(k).copied() };
         while k < self.len && !(l.from..l.from + l.held.len()).contains(&k) {
             if l.open.is_none() || k < l.from {
-                (l.open, l.from, l.held) = (Some(Stream::open(&l.path, l.skip, true).ok()?), 0, vec![]);
+                (l.open, l.from, l.held) = (Some(Fed::open(&l.path, l.skip, &l.desk).ok()?), 0, vec![]);
             }
             l.from += l.held.len();
-            l.held = l.open.as_mut()?.next(TURN);
+            l.held = l.open.as_mut()?.next(TURN, &mut |_| {});
             if l.held.is_empty() {
                 return None;
             }
@@ -707,7 +766,7 @@ pub fn asked(v: &str) -> (String, f64) {
 
 pub fn made(r: crate::matter::Recipe, start: f64, volume: f64) -> Cue {
     let long = if crate::matter::bed(r.act) { r.long.unwrap_or(crate::matter::usual(&r)) } else { 60.0 };
-    Cue { source: Source::Made(Box::new(r)), start, end: start + long, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], pace: None, under: None, from: Written::default() }
+    Cue { source: Source::Made(Box::new(r)), start, end: start + long, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], desk: None, pace: None, under: None, from: Written::default() }
 }
 
 pub const EASE: f64 = 0.25;
@@ -942,6 +1001,23 @@ impl Weigher {
     }
 }
 
+fn shaped(c: &Cue, data: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
+    match c.desk.as_deref() {
+        Some(d) => crate::desk::run(d, data),
+        None => data,
+    }
+}
+
+pub fn tools(c: &Cue) -> Vec<String> {
+    let Some(d) = c.desk.as_deref() else { return vec![] };
+    let before = match &c.source {
+        Source::File(p, _) => Stream::open(p, c.skip, true).map(|mut s| s.next((RATE * 20.0) as usize)).unwrap_or_default(),
+        Source::Effect(e) => effect(e),
+        Source::Made(r) => crate::foley::render(r),
+    };
+    crate::desk::told(d, &before)
+}
+
 pub struct Piece {
     pub cue: usize,
     pub at: usize,
@@ -953,6 +1029,7 @@ pub struct Deck<'a> {
     seconds: f64,
     talk: Vec<f32>,
     open: Vec<Option<Data>>,
+    back: Vec<Option<(i64, crate::desk::Back)>>,
     voice: Option<f64>,
     low: Vec<Option<f64>>,
     pub known: Vec<Option<(usize, f64)>>,
@@ -991,7 +1068,7 @@ pub const TAKE: usize = 480_000;
 
 impl<'a> Deck<'a> {
     pub fn new(cues: &'a [Cue], seconds: f64, most: usize) -> Deck<'a> {
-        Deck { cues, seconds, talk: speech_curve(cues, (seconds * RATE).round() as usize), open: cues.iter().map(|_| None).collect(), known: vec![None; cues.len()], voice: None, low: vec![None; cues.len()], most, dips: None, ends: (0.01, 0.05) }
+        Deck { cues, seconds, talk: speech_curve(cues, (seconds * RATE).round() as usize), open: cues.iter().map(|_| None).collect(), back: cues.iter().map(|_| None).collect(), known: vec![None; cues.len()], voice: None, low: vec![None; cues.len()], most, dips: None, ends: (0.01, 0.05) }
     }
 
     fn lasts(&self, n: usize) -> bool {
@@ -1113,7 +1190,7 @@ impl<'a> Deck<'a> {
                 let (mut sum, mut count) = (0.0, 0usize);
                 for (i, c) in self.cues.iter().enumerate().filter(|(_, c)| c.speech) {
                     let Source::File(p, _) = &c.source else { continue };
-                    let all = self.weight(i, &mut Data::file(p, c.skip, -18.0)?.paced(c, self.long(i).max(0) as usize), false);
+                    let all = self.weight(i, &mut Data::file(p, c.skip, -18.0, c.desk.as_deref())?.paced(c, self.long(i).max(0) as usize), false);
                     let top = all.iter().copied().fold(0.0, f32::max);
                     for e in all.into_iter().filter(|e| *e > top * 0.03) {
                         sum += e as f64 * c.volume * c.volume;
@@ -1136,15 +1213,17 @@ impl<'a> Deck<'a> {
         let c = &self.cues[n];
         let (first, long) = (self.first(n), self.long(n));
         let song = matches!(c.source, Source::File(..)) && !c.speech || matches!(&c.source, Source::Made(r) if crate::matter::bed(r.act));
-        let (a, b) = ((from as i64 - first).max(0), (to as i64 - first).min(long));
+        let tail = c.desk.as_deref().map_or(0, |d| (d.tail() * RATE) as i64);
+        let whole = if long > 0 { long + tail } else { long };
+        let (a, b) = ((from as i64 - first).max(0), (to as i64 - first).min(whole));
         if a >= b {
             return Ok(None);
         }
         if self.open[n].is_none() {
             let made = match &c.source {
-                Source::File(p, _) => Data::file(p, c.skip, if c.speech { -18.0 } else { -16.0 })?.paced(c, long.max(0) as usize),
-                Source::Effect(e) => Data::made(effect(e)),
-                Source::Made(r) => Data::made(crate::foley::render(r)),
+                Source::File(p, _) => Data::file(p, c.skip, if c.speech { -18.0 } else { -16.0 }, c.desk.as_deref())?.paced(c, long.max(0) as usize),
+                Source::Effect(e) => Data::made(shaped(c, effect(e))),
+                Source::Made(r) => Data::made(shaped(c, crate::foley::render(r))),
             };
             self.known[n] = Some((made.len, made.flat));
             self.open[n] = Some(made);
@@ -1164,7 +1243,7 @@ impl<'a> Deck<'a> {
         let Some(data) = &mut self.open[n] else { return Ok(None) };
         let turn = if turn == usize::MAX { data.len } else { turn.max(1) };
         let mut cut = 0;
-        for i in a..b {
+        for i in a..b.min(long) {
             let k = if c.repeat && c.pace.is_none() { i as usize % turn } else { i as usize };
             let (mut k, mut g) = (k, c.volume);
             if !c.cuts.is_empty() {
@@ -1179,6 +1258,9 @@ impl<'a> Deck<'a> {
             let Some(s) = data.at(k).or_else(|| (c.round.is_some() || !c.cuts.is_empty()).then_some([0.0; 2])) else { break };
             let t = i as f64 / RATE;
             let left = (long - i) as f64 / RATE;
+            if let Some(d) = c.desk.as_deref().filter(|d| !d.level.is_empty()) {
+                g *= d.at(t);
+            }
             if c.fade.0 > 0.0 {
                 g *= (t / c.fade.0).min(1.0);
             }
@@ -1193,7 +1275,25 @@ impl<'a> Deck<'a> {
             }
             out.push([s[0] * g as f32, s[1] * g as f32]);
         }
-        if b == long {
+        if tail > 0 {
+            out.resize((b - a) as usize, [0.0; 2]);
+            let held = &mut self.back[n];
+            if held.as_ref().is_none_or(|h| h.0 != a) {
+                *held = c.desk.as_ref().and_then(|d| d.back()).map(|h| (a, h));
+            }
+            if let Some((next, h)) = held {
+                out.iter_mut().for_each(|s| h.run(s));
+                *next = b;
+            }
+            let soft = (tail as f64).min(RATE * 0.1);
+            for (i, s) in out.iter_mut().enumerate() {
+                let left = (whole - a - i as i64) as f64;
+                if left < soft {
+                    *s = s.map(|v| v * (left / soft) as f32);
+                }
+            }
+        }
+        if b == whole {
             data.rest();
             if data.weight() > 0 && self.open.iter().flatten().map(Data::weight).sum::<usize>() > self.most {
                 self.open[n] = None;
@@ -1537,7 +1637,7 @@ mod tests {
         let n = 12 * 48000;
         let tone: Vec<[i16; 2]> = (0..n).map(|i| [((i as f64 * 0.05).cos() * 9000.0) as i16, ((i as f64 * 0.05).sin() * 9000.0) as i16]).collect();
         let file = wav("steps", &tone);
-        let song = Cue { source: Source::File(file.clone(), 1), start: 0.0, end: 12.0, skip: 0.0, volume: 0.5, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], pace: None, under: Some(14.0), from: Written::default() };
+        let song = Cue { source: Source::File(file.clone(), 1), start: 0.0, end: 12.0, skip: 0.0, volume: 0.5, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], desk: None, pace: None, under: Some(14.0), from: Written::default() };
         let voice = |at: f64| Cue { start: at, end: at + 1.0, speech: true, under: None, volume: 1.0, ..song.clone() };
         let run = |more: Vec<Cue>| {
             let cues: Vec<Cue> = std::iter::once(song.clone()).chain(more).collect();
@@ -1588,7 +1688,7 @@ mod tests {
         let n = 25 * 48000 + 777;
         let tone: Vec<[i16; 2]> = (0..n).map(|i| [((i as f64 * 0.03).sin() * 9000.0) as i16, ((i as f64 * 0.007).sin() * 5000.0) as i16]).collect();
         let file = wav("long", &tone);
-        let cue = Cue { source: Source::File(file.clone(), 1), start: 1.5, end: 60.0, skip: 0.0, volume: 0.5, fade: (0.0, 0.0), speech: true, repeat: true, round: None, cuts: vec![], pace: None, under: None, from: Written::default() };
+        let cue = Cue { source: Source::File(file.clone(), 1), start: 1.5, end: 60.0, skip: 0.0, volume: 0.5, fade: (0.0, 0.0), speech: true, repeat: true, round: None, cuts: vec![], desk: None, pace: None, under: None, from: Written::default() };
         let mut out = vec![];
         mix(&[cue], 61.0, |b| {
             out.extend_from_slice(b);
@@ -1609,7 +1709,7 @@ mod tests {
     fn a_long_sound_with_a_changed_speed_is_not_held_whole() {
         let tone: Vec<[i16; 2]> = (0..48000).map(|i| [((i as f64 * 0.05).sin() * 9000.0) as i16; 2]).collect();
         let file = wav("paced", &tone);
-        let cue = Cue { source: Source::File(file.clone(), 1), start: 0.5, end: 60.0, skip: 0.0, volume: 1.0, fade: (0.0, 0.0), speech: true, repeat: true, round: None, cuts: vec![], pace: Some(crate::ramp::Ramp::read("1 0s, 2 1s").unwrap()), under: None, from: Written::default() };
+        let cue = Cue { source: Source::File(file.clone(), 1), start: 0.5, end: 60.0, skip: 0.0, volume: 1.0, fade: (0.0, 0.0), speech: true, repeat: true, round: None, cuts: vec![], desk: None, pace: Some(crate::ramp::Ramp::read("1 0s, 2 1s").unwrap()), under: None, from: Written::default() };
         let cues = [cue];
         let ((first, again), most) = crate::room::peak(|| {
             let mut deck = Deck::new(&cues, 61.0, 0);

@@ -216,7 +216,7 @@ pub fn finer(m: &mut Mesh, scale: V3) {
 }
 
 impl World {
-    fn shape_of(&self, who: &[usize], t: f64) -> Vec<Lit> {
+    pub(super) fn shape_of(&self, who: &[usize], t: f64) -> Vec<Lit> {
         self.placed_raw(t, self.alone(t, false, &|k| who.contains(&k), None))
     }
 

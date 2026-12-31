@@ -1192,6 +1192,9 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
                 let text = format!("{joint} of {who} goes to {} for {:.1} s. It is made for 0 to 1; a bounce may go a little past that. This far out its parts can go through each other or hang in the air: look at it at {:.1} s. If you did not mean that, keep it in with {joint}=\"{{clamp(…, 0, 1)}}\"", (v * 100.0).round() / 100.0, b - a, scene.start + (a + b) / 2.0);
                 out.push(Problem { error: false, code: "joint", text, place: scene.id.clone(), time: Some((scene.start + a, scene.start + b)) });
             }
+            for text in held.as_ref().as_ref().map_or(vec![], |x| x.notes.clone()) {
+                out.push(Problem { error: false, code: "pour", text, place: scene.id.clone(), time: None });
+            }
             let furs = held.as_ref().as_ref().map_or(vec![], |x| x.furs());
             let more = |n: usize| if n > 1 { format!(" (and {} more parts)", n - 1) } else { String::new() };
             let small: Vec<(&String, f32, f64)> = furs.iter().filter_map(|f| f.1.map(|s| (&f.0, s.0, s.1))).collect();
@@ -1328,7 +1331,7 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
         let (a, b) = (&pair[0], &pair[1]);
         let ground = |s: &crate::film::Scene| s.nodes.first().map(|n| n.style.fills.clone()).unwrap_or_default();
         let carried = b.nodes.iter().filter_map(|n| n.join.as_ref()).any(|j| a.nodes.iter().any(|n| n.join.as_ref() == Some(j)) || j.starts_with('#'));
-        if matches!(b.enter, crate::film::Enter::Cut) && ground(a) != ground(b) && b.dur > 0.5 && !carried {
+        if matches!(b.enter, crate::film::Enter::Cut) && ground(a) != ground(b) && b.dur > 0.5 && !carried && !film.led {
             out.push(Problem { error: false, code: "hard-cut", text: format!("scene \"{}\" jumps in on a new background with a plain cut. Let it come out of the picture: enter=\"open #thing 0.6s\" (a circle grows from it), or wipe, push or zoom", b.id), place: b.id.clone(), time: Some((b.start, b.start)) });
         }
     }

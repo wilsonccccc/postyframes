@@ -396,6 +396,7 @@ pub struct Film {
     pub name: Option<String>,
     pub posts: Vec<&'static str>,
     pub loud: bool,
+    pub led: bool,
 }
 
 pub const PACKED: [&[u8]; 5] = [
@@ -566,7 +567,7 @@ fn open(e: ElementRef) -> Result<Option<f64>, String> {
     e.value().attr("shutter").map(|v| v.trim().parse::<f64>().ok().filter(|v| (0.0..=1.0).contains(v)).ok_or(format!("shutter=\"{v}\" is the share of a frame in which movement blurs, from 0 to 1: 0 is sharp, 0.5 is like a film camera, 1 is the whole frame"))).transpose()
 }
 
-fn tidy(t: f64) -> f64 {
+pub fn tidy(t: f64) -> f64 {
     (t * 1000.0).round() / 1000.0
 }
 
@@ -1327,7 +1328,7 @@ impl Loader<'_> {
             }
             return;
         }
-        self.cues.push(Cue { source: Source::Effect(name.into()), start, end: start + 2.0, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], pace: None, under: None, from: self.wrote.clone() });
+        self.cues.push(Cue { source: Source::Effect(name.into()), start, end: start + 2.0, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], desk: None, pace: None, under: None, from: self.wrote.clone() });
     }
 
     fn idle(&mut self, place: &str, text: String) {
@@ -1350,6 +1351,21 @@ impl Loader<'_> {
         }
     }
 
+    fn desk(&mut self, e: ElementRef, place: &str, usual: Option<f64>) -> (Option<f64>, Option<Box<crate::desk::Desk>>) {
+        let desk = crate::desk::Desk::read(&|k| e.value().attr(k).map(str::to_string)).unwrap_or_else(|m| {
+            self.fail("attribute", place, m);
+            None
+        });
+        let Some(v) = e.value().attr("volume") else { return (usual, desk) };
+        match crate::desk::volume(v) {
+            Ok((v, level)) => (Some(v), crate::desk::Desk::with(desk, level)),
+            Err(m) => {
+                self.fail("attribute", place, m);
+                (usual, desk)
+            }
+        }
+    }
+
     fn hear(&mut self, e: ElementRef, start: f64, end: f64) {
         let place = bare(e);
         let time = |l: &mut Self, n: &str, d: f64| match attr_seconds(e, n) {
@@ -1359,9 +1375,14 @@ impl Loader<'_> {
                 d
             }
         };
-        let gain = |l: &mut Self, d: f64| match e.value().attr("volume").map(str::parse::<f64>) {
+        let sound = e.value().name() == "sound";
+        let gain = |l: &mut Self, d: f64| match e.value().attr("volume").map(crate::desk::volume) {
             None => d,
-            Some(Ok(v)) if (0.0..=4.0).contains(&v) => v,
+            Some(Ok((v, all))) if !sound || all.is_empty() => v,
+            Some(Err(m)) if !sound => {
+                l.fail("attribute", &place, m);
+                d
+            }
             _ => {
                 l.fail("attribute", &place, "volume must be a number from 0 to 4");
                 d
@@ -1396,6 +1417,10 @@ impl Loader<'_> {
             let g = gain(self, 0.5);
             let first = self.cues.len();
             self.effect(&words, start + at, g, &place);
+            let desk = self.desk(e, &place, Some(g)).1;
+            if let Some(c) = self.cues.get_mut(first) {
+                c.desk = desk;
+            }
             if let Some(c) = self.cues.get_mut(first).filter(|c| matches!(&c.source, Source::Made(r) if crate::matter::bed(r.act) && r.long.is_none())) {
                 if let Source::Made(r) = &mut c.source {
                     r.long = Some((end - c.start).clamp(0.2, 600.0));
@@ -1425,7 +1450,11 @@ impl Loader<'_> {
             return self.fail("timing", &place, "until lies before start, so nothing of it is heard");
         }
         let end = if repeat { end } else { end.min(start + at + long) };
-        let volume = gain(self, 0.35);
+        let (volume, desk) = self.desk(e, &place, Some(0.35));
+        let volume = volume.unwrap_or(0.35);
+        if let Some(p) = desk.as_ref().and_then(|d| d.level.last()).filter(|p| p[0] > end - start - at + 0.05) {
+            self.heed(&place, format!("volume: its point at {} s is never reached, because \"{src}\" is heard for only {:.1} s here. The seconds count from its start", tidy(p[0]), end - start - at));
+        }
         let under = match e.value().attr("under").map(|v| (v, v.trim().trim_end_matches("dB").trim().parse::<f64>())) {
             None => Some(sound::UNDER.max(-2.0 - 20.0 * volume.max(1e-6).log10())),
             Some(("louder", _)) => Some(8.0),
@@ -1436,7 +1465,7 @@ impl Loader<'_> {
                 None
             }
         }.filter(|_| volume > 0.0);
-        self.cues.push(Cue { source: Source::File(path, tag), start: start + at, end, skip, volume, fade, speech: false, repeat, round: None, cuts: vec![], pace: None, under, from: self.wrote.clone() });
+        self.cues.push(Cue { source: Source::File(path, tag), start: start + at, end, skip, volume, fade, speech: false, repeat, round: None, cuts: vec![], desk, pace: None, under, from: self.wrote.clone() });
     }
 
     fn moves(&mut self, s: &Style, place: &str) -> Vec<Move> {
@@ -2059,7 +2088,7 @@ impl Loader<'_> {
                     continue;
                 }
                 let takes = match key {
-                    "at" => ["shot", "mood", "morph", "coat"].contains(&name),
+                    "at" => ["shot", "mood", "morph", "coat", "pour"].contains(&name),
                     "from" => name == "light" || THINGS.contains(&name),
                     "to" => THINGS.contains(&name),
                     _ => false,
@@ -2222,14 +2251,8 @@ impl Loader<'_> {
             first += long;
             cut
         }).collect();
-        let volume = match e.value().attr("volume").map(str::parse::<f64>) {
-            None => 1.0,
-            Some(Ok(v)) if (0.0..=4.0).contains(&v) => v,
-            Some(_) => {
-                self.fail("attribute", place, "volume must be a number from 0 to 4");
-                1.0
-            }
-        };
+        let (volume, desk) = self.desk(e, place, Some(1.0));
+        let volume = volume.unwrap_or(1.0);
         let end = (x.start + x.plan.long).min(self.scene.1);
         if x.start + x.plan.long < self.scene.1 - 0.15 {
             self.fail("video", place, format!("the kept parts of \"{}\" last {:.2} s but the scene lasts {:.2} s. Use duration=\"video\" on the scene, or keep more", x.src, x.start + x.plan.long, self.scene.1));
@@ -2238,7 +2261,7 @@ impl Loader<'_> {
         }
         if volume > 0.0 {
             let from = self.scene.0 + x.start;
-            self.cues.push(Cue { source: Source::File(file, tag), start: from, end: self.scene.0 + end, skip: 0.0, volume, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: x.plan.pieces.iter().map(|p| [p.at, p.from, p.long]).collect(), pace: None, under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: volume } });
+            self.cues.push(Cue { source: Source::File(file, tag), start: from, end: self.scene.0 + end, skip: 0.0, volume, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: x.plan.pieces.iter().map(|p| [p.at, p.from, p.long]).collect(), desk, pace: None, under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: volume } });
         }
         for (t, text) in &x.plan.notes {
             let at = x.plan.pieces.iter().find(|p| (p.from - t).abs() < 0.1 || (p.from + p.long - t).abs() < 0.1).map_or(0.0, |p| if (p.from - t).abs() < 0.1 { p.at } else { p.at + p.long }) + self.scene.0 + x.start;
@@ -2308,19 +2331,12 @@ impl Loader<'_> {
                     let (what, less) = if gone < self.scene.1 { ("it is shown until", format!("until=\"{end:.1}s\"")) } else { ("the scene lasts", "make the scene shorter".to_string()) };
                     self.fail("video", place, format!("the video ends after {end:.0$} s but {what} {gone:.1} s. Add loop, or {less}", if wish.speed.changes() { 2 } else { 1 }));
                 }
-                let volume = match e.value().attr("volume").map(str::parse::<f64>) {
-                    None => None,
-                    Some(Ok(v)) if (0.0..=4.0).contains(&v) => Some(v),
-                    Some(_) => {
-                        self.fail("attribute", place, "volume must be a number from 0 to 4");
-                        None
-                    }
-                };
+                let (volume, desk) = self.desk(e, place, None);
                 let loud = volume.filter(|v| *v > 0.0);
                 if let Some(v) = loud {
                     let has = |n: &str| style.anims.iter().any(|a| a.name == n);
                     let round = repeat.then(|| c.frames as f64 / c.fps);
-                    self.cues.push(Cue { source: Source::File(file, c.tag), start: self.scene.0 + start, end: self.scene.0 + gone, skip, volume: v, fade: (if has("pf-in") { 0.008 } else { 0.05 }, if has("pf-out") { 0.008 } else { 0.2 }), speech: talks, repeat, round, cuts: vec![], pace: (!wish.speed.even()).then(|| wish.speed.clone()), under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: v } });
+                    self.cues.push(Cue { source: Source::File(file, c.tag), start: self.scene.0 + start, end: self.scene.0 + gone, skip, volume: v, fade: (if has("pf-in") { 0.008 } else { 0.05 }, if has("pf-out") { 0.008 } else { 0.2 }), speech: talks, repeat, round, cuts: vec![], desk: desk.clone(), pace: (!wish.speed.even()).then(|| wish.speed.clone()), under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: v } });
                 }
                 if let Some(s) = c.shot.as_mut().and_then(Arc::get_mut) {
                     (s.name, s.shown, s.volume, s.rate) = (src.to_string(), (at.max(0.0), gone), volume, rate);
@@ -3301,7 +3317,7 @@ impl Loader<'_> {
         let time = |v: ElementRef, k: &str| attr_seconds(v, k).ok().flatten().unwrap_or(0.0);
         let all: Vec<(ElementRef, Ramp)> = scene.descendants().filter_map(ElementRef::wrap).filter(|v| v.value().name() == "video" && (src.is_none() || v.value().attr("src") == src)).filter_map(|v| {
             let r = Ramp::read(v.value().attr("speed")?).ok()?;
-            let heard = v.value().attr("volume").and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v > 0.0);
+            let heard = v.value().attr("volume").and_then(|v| crate::desk::volume(v).ok()).is_some_and(|v| v.0 > 0.0);
             (r.changes() || heard && !r.even()).then_some((v, r))
         }).collect();
         let own = all.iter().find(|(v, _)| (time(*v, "start") - start).abs() < 1e-3 && (time(*v, "skip") - skip).abs() < 1e-3);
@@ -5094,7 +5110,7 @@ impl Film {
     }
 
     fn none() -> Film {
-        Film { loud: false, w: 1080, h: 1920, fps: 30, dur: 0.0, back: 0.0, scenes: vec![], cues: vec![], songs: vec![], said: vec![], captioned: vec![], grain: 0.0, shutter: None, clear: false, notes: vec![], moments: vec![], falls: vec![], causes: vec![], pledges: vec![], credits: vec![], retired: None, lang: String::new(), name: None, posts: vec![] }
+        Film { loud: false, led: false, w: 1080, h: 1920, fps: 30, dur: 0.0, back: 0.0, scenes: vec![], cues: vec![], songs: vec![], said: vec![], captioned: vec![], grain: 0.0, shutter: None, clear: false, notes: vec![], moments: vec![], falls: vec![], causes: vec![], pledges: vec![], credits: vec![], retired: None, lang: String::new(), name: None, posts: vec![] }
     }
 }
 
@@ -5151,6 +5167,8 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     let draft = crate::cause::draft();
     let mut src = story::expand(src);
     src = crate::moves::expand(&src, &mut bad);
+    let (fitted, offbeat) = crate::onbeat::fit(&src, path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")), &mut bad);
+    src = fitted;
     let doubled = crate::parts::doubled(&src);
     src = crate::parts::expand(&src, &mut bad, &mut 0, wide);
     src = crate::alive::expand(&src);
@@ -5277,6 +5295,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     };
     bad.into_iter().for_each(|(p, m)| l.fail("part", p, m));
     l.problems.extend(doubled.into_iter().map(|(place, text)| Problem { error: false, code: "part", text, place, time: None }));
+    l.problems.extend(offbeat.into_iter().map(|(place, text)| Problem { error: false, code: "beat", text, place, time: None }));
     lone.into_iter().for_each(|(n, m)| l.fail("style", format!("line {n}"), m));
     l.problems.extend(figures::UNCLEAR.take().into_iter().chain(crate::truth::SAID.with_borrow(Vec::clone)).map(|(place, text)| Problem { error: false, code: "number", text, place, time: None }));
     for s in dom.select(&pick("style")?) {
@@ -5306,11 +5325,13 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         let talk: Vec<&(ego_tree::NodeId, f64, Speech)> = voices.iter().filter(|v| e.descendants().any(|d| d.id() == v.0)).collect();
         l.said.clear();
         let mut mouth: f64 = 0.0;
-        let mut turns = vec![];
-        for (_, wait, s) in talk {
+        let (mut turns, mut mics) = (vec![], vec![]);
+        for (who, wait, s) in talk {
             let from = mouth + wait;
             l.said.extend(s.words.iter().map(|w| (w.0.clone(), w.1 + from, w.2 + from)));
+            let mic = e.descendants().find(|d| d.id() == *who).and_then(ElementRef::wrap).map(|v| l.desk(v, "voice", Some(1.0)));
             turns.push((from, s));
+            mics.push(mic.map_or((1.0, None), |m| (m.0.unwrap_or(1.0), m.1)));
             mouth = from + s.length;
         }
         l.count(e, &name, root);
@@ -5463,11 +5484,11 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         l.called = name.clone();
         formula::HEARD.set(Some((l.scene.0, heard.clone())));
         spoken.extend(cut_said.into_iter().map(|w| (w.0, w.1 + l.scene.0, w.2 + l.scene.0)));
-        for (from, s) in &turns {
+        for ((from, s), (volume, desk)) in turns.iter().zip(mics) {
             let start = l.scene.0 + from;
             spoken.extend(s.words.iter().map(|w| (w.0.clone(), w.1 + start, w.2 + start)));
             let tag = std::fs::read(&s.wav).map_or(0, |b| hash(&b));
-            l.cues.push(Cue { source: Source::File(s.wav.clone(), tag), start, end: start + s.length, skip: 0.0, volume: 1.0, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: vec![], pace: None, under: None, from: Default::default() });
+            l.cues.push(Cue { source: Source::File(s.wav.clone(), tag), start, end: start + s.length, skip: 0.0, volume, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: vec![], desk, pace: None, under: None, from: Default::default() });
         }
         for c in e.child_elements().filter(|c| matches!(c.value().name(), "audio" | "sound")) {
             l.here = scenes.len();
@@ -5581,7 +5602,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
         }
         songs.extend(l.songs(e, opens, opens + scenes.get(i).map_or(0.0, |s| s.dur)));
     }
-    let mut film = Film { loud, songs, w: w as u16, h: h as u16, fps, dur: l.total, back: 0.0, scenes, cues: l.cues, said: spoken, captioned: std::mem::take(&mut l.captioned), grain, shutter, clear, notes: vec![], moments: crate::cause::moments(&l.falls), falls: std::mem::take(&mut l.falls), causes: vec![], pledges: vec![], credits: std::mem::take(&mut l.credits), retired: None, lang: root.value().attr("lang").unwrap_or("").to_string(), name: None, posts };
+    let mut film = Film { loud, led: root.value().attr("beat") == Some("auto"), songs, w: w as u16, h: h as u16, fps, dur: l.total, back: 0.0, scenes, cues: l.cues, said: spoken, captioned: std::mem::take(&mut l.captioned), grain, shutter, clear, notes: vec![], moments: crate::cause::moments(&l.falls), falls: std::mem::take(&mut l.falls), causes: vec![], pledges: vec![], credits: std::mem::take(&mut l.credits), retired: None, lang: root.value().attr("lang").unwrap_or("").to_string(), name: None, posts };
     if !draft {
         let dir = path.parent().unwrap_or(Path::new(""));
         film.credits.extend(crate::objects::owed(dir, &src));
@@ -5659,7 +5680,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
             if taken.iter().all(|t| (t - at).abs() >= 0.4) {
                 taken.push(at);
                 let k = film.scenes.iter().rposition(|s| s.start <= at + 1e-6).unwrap_or(0);
-                film.cues.push(Cue { source: Source::Effect(name.into()), start: at, end: at + 2.0, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], pace: None, under: None, from: sound::Written { before: format!("In scene {} add: ", film.scenes[k].id), text: format!("<sound name=\"{name}\" start=\"{}s\"/>", tidy(at - film.scenes[k].start)), gain: volume } });
+                film.cues.push(Cue { source: Source::Effect(name.into()), start: at, end: at + 2.0, skip: 0.0, volume, fade: (0.0, 0.0), speech: false, repeat: false, round: None, cuts: vec![], desk: None, pace: None, under: None, from: sound::Written { before: format!("In scene {} add: ", film.scenes[k].id), text: format!("<sound name=\"{name}\" start=\"{}s\"/>", tidy(at - film.scenes[k].start)), gain: volume } });
             }
         }
     }

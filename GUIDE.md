@@ -721,6 +721,7 @@ A product shot that judges rate well: a light mood, a floor for the shadow, a pr
   - Rings: `<mesh shape="disc" inner="0.55" size="7"><skin width="1024" height="64">…</skin></mesh>` is flat, centred on `pos` and seen from both sides. Its picture runs from the inner edge (left) to the outer edge (right), so a `linear-gradient(90deg, …)` with clear parts (`#0000`) gives the bands and gaps. Ring and planet throw their shadows on each other.
   - Clouds: one more sphere, 1.01 times as large, with a `texture` that has clear and half clear parts, `oneside` and its own `turn`. City lights: one more sphere, 1.003 times as large, with `texture="lights.png" glow night`: `night` shows a mesh only where the sun does not shine.
 - **One thing turns into another.** `<morph on="ball" to="vase" at="2s" over="0.9s"/>` in the `<world>`: the body of `#ball` flows into the body of `#vase`, and place, turn, size, colour and shine go along evenly. For a change of colour with a sharp front put a `<coat>` after it. Write both as usual, each at its own place; before the change only `#ball` is there, after it only `#vase`. Both may move: the speed goes on. It works on mesh, thing, model, text and group: box to phone, cup to bottle, a letter to an apple. A ball or a box turns into a desk lamp and holds together. Where one body is thin and the other is empty (a lamp to a bulb, a vase of flowers to a lamp) it falls into pieces on the way: `check` then says so and when. Use `join` in a new scene there.
+- **A cup is filled.** `<pour from="#jug" into="#cup" at="1s" over="2.6s" color="#5a2f16"/>`: the engine finds the lip of the jug and the inside of the cup, lets the stream fall under gravity, raises the level by the true volume, makes rings and drops, and lets it come to rest. You tilt the jug yourself, before `at`: `turn="0 0 {75 * ramp(t, 0.2, 1)}"`, its lip above the cup. `from="0 2.4 0"` is a place instead of a jug: a tap, or a stream from outside the picture. `into` needs an opening, like a lathe whose profile goes up outside and down inside: `profile="0 0, 0.5 0, 0.62 1, 0.56 1, 0.45 0.08, 0 0.08"`. `full="0.8"` is how high it gets, `width` how thick the stream is, `opacity="0.45"` makes water, `shine` a duller sauce. A second `<pour>` into the same cup, later, starts at the level that is there and mixes its colour by the amount: coffee, then milk (`full="0.5"` on the first, `0.8` on the second; without `full` they share). The cup may move, but must stay upright: the liquid does not run out. A ready glass or cup may be full already: write `fill="0"` on it. The camera should look into the cup from above, or the cup be glass.
 - **A soft thing is pressed.** `<press on="#cushion" by="#ball"/>`: the cushion gets a dent in the shape of the ball, gives way around it, gets a little wider, and comes back when the ball leaves. You move the ball: how far it goes into the cushion is how deep the dent gets. `soft` goes from `0` (narrow, back at once: rubber) over `0.5` (a cushion) to `1` (wide, slowly back: a pillow). `on` and `by` take a mesh, model, thing or group: a finger into a ball, a cup on a sofa, a head on a pillow. Which way it presses is found by itself; `way="down"` says it when a large thing touches from several sides. For something that falls and squashes as a whole use `soft` with `falls`.
 - **A second material spreads over a thing.** `<coat on="pot" color="#e8a33c" metal="1" shine="0.9" at="1s" over="1.2s"/>` covers `#pot` from the bottom up. `way` is where it runs to (`up`, `down`, `left`, `right`, `front`, `back`), or `point="0 0.8 0.3"` is the place on the thing where it starts. `edge="#fff0b0"` lets the front glow, `ragged` (0 to 1, default 0.3) makes it uneven, `surface="wood"` gives it a pattern.
 - **Words stay clear.** Two attributes keep things out of the words, and both know where the words are and when:
@@ -830,6 +831,23 @@ Change the values and run it again. A 3D part without an id is called "object 17
 
 Footage: `<video src="talk.mp4" volume="1"/>` plays with its sound; without `volume` it is silent and `check` says so (`volume="0"`: silence is meant). `until="1.3s"` ends picture and sound together, on `<audio>` too (counted from the start of the film). `at` only shows it: to play from there on add `start`. A second piece of the same file in one scene (when its `at` is the `until` of the piece before, they meet in a clean cut; otherwise the first fades out and the next rises in): `<video src="talk.mp4" at="1.3s" start="1.3s" skip="5.9s" volume="1"/>`, and `<captions src="talk.mp4" at="1.3s" start="1.3s" skip="5.9s"/>` for its words. A changed speed keeps the pitch of the sound. Files from phones and cameras work as they are: turned, uneven frame rate, HDR, HEVC, pixels that are not square. `facts` lists each piece: which seconds of the file are shown, and whether it sounds.
 
+**Sound tools.** On `<audio>`, `<video>`, `<voice>` and `<sound>`, each alone or together:
+
+```html
+<video src="talk.mp4" volume="1" clean="0.6" eq="clear"/>
+<audio src="music.mp3" volume="0.4 0s, 0.1 2s, 0.1 5s, 0.4 6s" loop/>
+<voice eq="phone">Are you there?</voice>
+<sound make="wooden door slams" room="hall 0.4"/>
+```
+
+- `clean="0.6"` takes away steady noise behind a voice: hiss, hum, a fan (0 to 1). Not other voices, and not noise that changes.
+- `eq` is a name, `clear` (for speech), `phone`, `radio`, `wall` (heard through a wall), `warm`, `bright`, or places with dB: `eq="below 90Hz off, 300Hz -3, 3kHz +4, above 10kHz +2"`. Places with a name: `bass mud nose mid presence hiss air`.
+- `pitch="-3"` is deeper by three semitones, `4` higher; the length stays.
+- `room="hall 0.3"`: `small`, `room`, `bathroom`, `garage`, `hall`, `church`, and how much. `echo="0.3s 0.35"`: when it comes back, how loud. Both ring on after the sound has ended.
+- `volume` can change over time on `<audio>`, `<video>` and `<voice>`: how loud, then the second, counted from its start.
+
+`hear` measures what each does: `clean: the pauses lie 38 dB under the loud parts, 19 dB before`, `room hall: rings for 1.6 s`.
+
 **Slow motion and speed ramps.** `speed="0.5"` is one speed for the whole clip. Points make it change: the speed, then the second at which it is reached, counted from the start of the clip (its `start`):
 
 ```html
@@ -870,6 +888,8 @@ It plays normally, slows down from 0.8 to 1.2 s, stays slow until 2.4 s and is b
   <scene duration="2 bars"><h1 at="beat 1" style="animation: slam 0.2s">Yours.</h1></scene>
 </film>
 ```
+
+**Let the film follow the music.** Write your seconds roughly and add `beat="auto"`: `<film beat="auto"><audio src="music.mp3"/>…`. Every scene becomes a whole number of beats, whole bars when that is near; `at` and `until` inside move to the closest beat or half beat and keep their order; a slow change such as `enter="fade 0.5s"` is finished on the beat; the music starts on a strong beat. Beats you wrote yourself stay, and so do voice, captions and CSS delays. `<audio drop="#reveal">` starts the music so that its strongest rise falls on the scene with that id; without a clear rise `check` says so and names the second of the best one. Looped music and scenes as long as a voice work too, only `drop` needs fixed seconds before its scene.
 
 `facts` names the tempo, how steady it is, the second of every beat, and how many ms each cut and each first sight lies from one. When no beat is certain the film stops with the reason: write seconds or take other music. When a piece can be counted at two tempos, `<audio tempo="80">` says which.
 
