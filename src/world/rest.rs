@@ -31,7 +31,7 @@ pub struct Sunk {
     pub who: String,
     pub deep: Option<f32>,
     pub seen: f32,
-    pub kind: String,
+    kind: usize,
 }
 
 pub struct Edge {
@@ -184,19 +184,19 @@ impl World {
         }).collect()
     }
 
-    pub fn sunk(&self, long: f64) -> Vec<Sunk> {
-        let units = self.units();
+    pub fn sunk(&self, long: f64, names: &[&str]) -> Vec<Sunk> {
+        let mut units = self.units();
         let times: Vec<f64> = (0..(long / PACE).ceil() as usize).map(|k| k as f64 * PACE + 0.02).filter(|t| *t < long).collect();
-        let all: Vec<Vec<Option<Bounds>>> = times.iter().map(|t| self.bodies(&units, *t)).collect();
-        let dry = |u: &Unit| u.who.iter().all(|k| self.things[*k].ground && self.things[*k].sea.is_none() && self.things[*k].kind == "plane");
         let flat = |b: &Bounds| b.1[1] - b.0[1] < 0.06 * (b.1[0] - b.0[0]).min(b.1[2] - b.0[2]);
-        let bare = !units.iter().any(|u| u.solid || u.ready) && !all.iter().flatten().flatten().any(flat);
+        let bare = !units.iter().any(|u| u.solid || u.ready) && ![0.02, long / 2.0].iter().any(|t| self.bodies(&units, *t).iter().flatten().any(flat));
+        let dry = |u: &Unit| u.who.iter().all(|k| self.things[*k].ground && self.things[*k].sea.is_none() && self.things[*k].kind == "plane");
+        if !bare && !units.iter().any(|u| u.solid && dry(u)) {
+            return vec![];
+        }
+        units.retain(|u| u.solid && dry(u) || u.told && names.contains(&self.kind_of(&u.who).as_str()));
+        let all: Vec<Vec<Option<Bounds>>> = times.iter().map(|t| self.bodies(&units, *t)).collect();
         let mut out = vec![];
         for (u, unit) in units.iter().enumerate().filter(|(_, u)| u.told && !u.solid) {
-            let kind = self.kind_of(&unit.who);
-            if kind.is_empty() {
-                continue;
-            }
             let mut run: Option<Sunk> = None;
             for (i, t) in times.iter().enumerate() {
                 let calm = |k: usize| all.get(k).is_none_or(|o| o[u].zip(all[i][u]).is_none_or(|(a, b)| (a.0[1] - b.0[1]).abs() < 0.002 * size(&b)));
@@ -213,16 +213,27 @@ impl World {
                     (Some(d), Some(r)) if r.deep.is_none() == d.is_none() => (r.to, r.deep) = (*t, r.deep.zip(d).map(|(a, b)| a.max(b))),
                     (d, _) => {
                         out.extend(run.take());
-                        run = d.map(|d| Sunk { from: *t - 0.02, to: *t, who: unit.name.clone(), deep: d, seen: 0.0, kind: kind.clone() });
+                        run = d.map(|d| Sunk { from: *t - 0.02, to: *t, who: unit.name.clone(), deep: d, seen: 0.0, kind: u });
                     }
                 }
-                if let Some(r) = run.as_mut() {
-                    let (view, at) = (self.view_by(*t, 1000, (1000.0 / self.wide).round() as usize, &Default::default()), self.at_all(*t));
-                    let b = unit.who.iter().filter_map(|k| World::frame_of(&view, &self.corners(*k, *t, &at))).map(|b| b.0).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
-                    r.seen = r.seen.max(b.map_or(0.0, |b| (b[2].min(1.0) - b[0].max(0.0)).max(0.0) * (b[3].min(1.0) - b[1].max(0.0)).max(0.0)));
-                }
             }
-            out.extend(run);
+            out.extend(run.take());
+            for r in out.iter_mut().filter(|r| r.kind == u) {
+                r.seen = [r.from + 0.02, (r.from + r.to) / 2.0, r.to].into_iter().map(|t| {
+                    let (view, at) = (self.view_by(t, 1000, (1000.0 / self.wide).round() as usize, &Default::default()), self.at_all(t));
+                    let b = unit.who.iter().filter_map(|k| World::frame_of(&view, &self.corners(*k, t, &at))).map(|b| b.0).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+                    b.map_or(0.0, |b| (b[2].min(1.0) - b[0].max(0.0)).max(0.0) * (b[3].min(1.0) - b[1].max(0.0)).max(0.0))
+                }).fold(0.0, f32::max);
+                r.deep = r.deep.map(|d| {
+                    let t = r.from + 0.02;
+                    let boxed = self.bodies(std::slice::from_ref(unit), t)[0].map_or(0.0, |b| b.0[1]);
+                    let real = self.walls(t, &units, &[u]).get(&u).map_or(boxed, |w| w.iter().flat_map(|w| w.1).map(|p| p[1]).fold(f32::MAX, f32::min));
+                    let base = self.things[unit.who[0]].inside.iter().map(|g| &self.groups[*g]).find(|g| g.thing.is_some()).map_or(real, |g| g.pos[1].at(t) as f32);
+                    let low = if (0.0..0.1).contains(&(base - real)) { base } else { real };
+                    (d - (low - boxed)).max(0.0)
+                });
+            }
+            out.retain(|r| r.kind != u || r.deep.is_none_or(|d| d > 0.02));
         }
         out
     }

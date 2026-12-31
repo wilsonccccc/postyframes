@@ -1322,6 +1322,7 @@ struct Rig {
     side: V3,
     home: f32,
     lamp: V3,
+    filmed: bool,
 }
 
 impl Rig {
@@ -1332,12 +1333,13 @@ impl Rig {
         (a, cross(k, a))
     }
 
-    fn new(air: &Air) -> Rig {
+    fn new(air: &Air, filmed: bool) -> Rig {
         let light = 0.2126 * air.sky[0] + 0.7152 * air.sky[1] + 0.0722 * air.sky[2];
         Rig {
             key: norm([air.sun[0], air.sun[1].max(0.2) + 0.25, air.sun[2]]),
             side: norm([-air.sun[0] - 0.4 * air.sun[2], 0.3, -air.sun[2] + 0.4 * air.sun[0]]),
             home: air.sun[0].atan2(air.sun[2]),
+            filmed: filmed && air.zenith.is_none() && air.pano.is_none(),
             lamp: [0, 1, 2].map(|c| air.sky[c].max(0.55 * (air.sky[c] * 0.6 + light * 0.4) / light.max(0.02))),
         }
     }
@@ -2000,6 +2002,7 @@ pub struct World {
     shots: Vec<Shot>,
     props: Vec<Prop>,
     floor: Option<f32>,
+    filmed: bool,
     camera: Vec<Num>,
     look: Vec<Num>,
     fov: Num,
@@ -3370,6 +3373,12 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
     let values: Vec<(String, Num)> = values.into_iter().filter_map(|n: String| live(&n).ok().map(|v| (n, v))).collect();
     let a = |k: &str| e.value().attr(k);
     let triple = |k: &str, d: &str| nums(a(k).unwrap_or(d), 3, 0.0).map_err(|m| format!("{k}: {m}"));
+    let filmed = match a("finish").map(str::trim) {
+        None => a("light").is_some_and(|l| ["product", "food", "beauty"].contains(&l.trim())),
+        Some("filmed") => true,
+        Some("plain") => false,
+        Some(v) => return Err(format!("finish=\"{v}\" is filmed (metal and gloss as in a product photo) or plain")),
+    };
     let mut things = vec![];
     let mut owns: Vec<(usize, f32)> = vec![];
     let (mut groups, mut parts, mut rides) = (vec![], vec![], vec![]);
@@ -3627,8 +3636,8 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if let Some(v) = g("metal") {
             let k = v.parse::<f32>().map_err(|_| format!("{place} metal=\"{v}\" is a number from 0 to 1"))?.clamp(0.0, 1.0);
-            mesh.mats.iter_mut().for_each(|m| (m.metal, m.color) = (k, forged(m.color, k)));
-            tint = tint.map(|(a, b, at, keep)| (forged(a, k), forged(b, k), at, keep));
+            mesh.mats.iter_mut().for_each(|m| (m.metal, m.color) = (k, if filmed { forged(m.color, k) } else { m.color }));
+            tint = if !filmed { tint } else { tint.map(|(a, b, at, keep)| (forged(a, k), forged(b, k), at, keep)) };
         }
         let num3 = |k: &str, d: &str, f: f32| nums(g(k).unwrap_or(d), 3, f).map_err(|m| format!("{place} {k}: {m}"));
         let one = |k: &str, d: f32| -> Result<f32, String> { g(k).map(|v| v.trim_end_matches('s').parse::<f32>().map_err(|_| format!("{place} {k}=\"{v}\" is a number"))).transpose().map(|x| x.unwrap_or(d)) };
@@ -3908,6 +3917,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         shots,
         props,
         floor,
+        filmed,
         camera: triple("camera", "0 1.6 5")?,
         look: triple("look", "0 0.3 0")?,
         fov: nums(a("fov").unwrap_or("35"), 1, 35.0)?.remove(0),
@@ -5009,7 +5019,7 @@ impl World {
             0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2]
         };
         let bands = 27.0 * self.cell;
-        let rig = Rig::new(&air);
+        let rig = Rig::new(&air, self.filmed);
         let fill = norm([-fwd[0] - air.sun[0] * 0.5, 0.25, -fwd[2] - air.sun[2] * 0.5]);
         let lens = if rough || under.is_some() { None } else { self.focused(t, eye, look, fwd, h) };
         let near = 0.05f32;
@@ -5285,8 +5295,7 @@ impl World {
             let diff = diff * (0.55 + 0.45 * open);
             let half = norm(add(air.sun, view));
             let (half, thin) = across.map_or((half, 1.0), |c| (norm(sub(half, mul(c, dot(half, c) * 0.8))), 1.0 - 0.3 * dot(c, c)));
-            let shown_lamp = air.zenith.is_none() && air.pano.is_none();
-            let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin * if shown_lamp { smooth(0.8, 0.5, shine) } else { 1.0 } } else { 0.0 };
+            let spec = if beam * shine > 0.0 { power(dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin * if rig.filmed { smooth(0.8, 0.5, shine) } else { 1.0 } } else { 0.0 };
             let sl = air.sunlight;
             let facing = dot(n, view).max(0.0);
             let rim = if mat.rough > 1.0 { 0.0 } else { (1.0 - facing).powi(3) * 0.12 };
@@ -5329,8 +5338,9 @@ impl World {
                 let env = env.map(|v| v * (0.35 + 0.65 * open));
                 let coat = if metal > 0.0 { 0.0 } else { (0.04 + 0.96 * (1.0 - facing).powi(5)) * (shine - 0.55) * 2.0 };
                 let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
-                let edge = ((1.0 - facing).powi(5) * 0.7).max(0.55 * smooth(0.9, 2.8, lit_by));
-                let coat_env = env.map(|v| if !shown_lamp { v } else { v + (v - 1.9).max(0.0) * 7.0 });
+                let edge = (1.0 - facing).powi(5) * 0.7;
+                let edge = if rig.filmed { edge.max(0.55 * smooth(0.9, 2.8, lit_by)) } else { edge };
+                let coat_env = env.map(|v| if !rig.filmed { v } else { v + (v - 1.9).max(0.0) * 7.0 });
                 [0, 1, 2].map(|c| {
                     let plain = base[c] * (amb[c] * 0.42 + diff * 0.95 * sl[c]);
                     let tone = base[c] + (1.0 - base[c]) * edge;
@@ -6409,9 +6419,9 @@ impl World {
         }
         let up = r[1];
         let horizon = smooth(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
-        let Rig { key, side, home, lamp } = *rig;
+        let Rig { key, side, home, lamp, .. } = *rig;
         let soft = 0.04 + 0.25 * blur;
-        let k1 = if air.zenith.is_some() {
+        let k1 = if !rig.filmed {
             smooth(0.9 - soft, 0.95, dot(r, key)) * 3.2
         } else {
             let (a, b) = rig.frame();
@@ -7526,7 +7536,7 @@ pub fn schema() -> serde_json::Value {
     serde_json::json!({
         "units": "y is up, floor 0, 1 unit: one object. pos, turn (degrees), scale: \"x y z\". pos: bottom of thing model text flame lathe cut pressed mountain; middle of box, torus, plain: y = half their height",
         "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints; no others",
-        "world": {"light": "day golden studio soft product food beauty night space: sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, or sky:name (photo)", "haze": "distance", "stars": "0 to 6", "spot": "pool of light, units", "window": "sun through 3x3 panes, blinds or door; window-on id, -size \"w h\", -soft 2 degrees", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s a turn", "fov": "35", "shadows": "off", "aa": "1 to 4 (2)"},
+        "world": {"light": "day golden studio soft product food beauty night space: sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, sky:name (photo)", "haze": "distance", "stars": "0 to 6", "finish": "filmed: real metal", "spot": "pool of light", "window": "sun through 3x3 panes, blinds or door; window-on id, -size \"w h\", -soft 2", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s", "fov": "35", "shadows": "off", "aa": "1 to 4"},
         "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera flies it, looks at on", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
         "mood": "<mood at=\"3s\" over=\"4s\" light=\"golden\"/> or sun to spot",
         "morph": "<morph on=\"ball\" to=\"vase\" at=\"2s\"/>",

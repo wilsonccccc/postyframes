@@ -2020,7 +2020,7 @@ pub fn build(ask: &Ask) -> Made {
     let set = s.set();
     s.cast.iter_mut().filter(|a| a.kind == "surfboard").for_each(|a| a.face *= 0.6);
     let rained = if sees(&["rain", "rainy", "wet", "puddle"]) && outside { " wet=\"0.7\"" } else { "" };
-    let world = format!("  <world light=\"{light}\"{attrs}{rained} focus=\"soft\" fov=\"34\" style=\"position: absolute; inset: 0px\">\n{}{set}{}{cams}  </world>\n", s.moods, s.write());
+    let world = format!("  <world light=\"{light}\" finish=\"filmed\"{attrs}{rained} focus=\"soft\" fov=\"34\" style=\"position: absolute; inset: 0px\">\n{}{set}{}{cams}  </world>\n", s.moods, s.write());
     let [_, _, third] = s.brand();
     let world = crate::meant::finish(world);
     let twins: String = world.lines().filter(|l| l.contains(" -21\"") && l.trim_start().starts_with("<thing ")).map(|l| {

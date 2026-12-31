@@ -26,7 +26,7 @@ constant bool EVERYDAY [[function_constant(0)]];
 constant uint LEAFY = 1, GROUND = 2, ENDLESS = 4, EMIT = 8, SOFT = (EVERYDAY ? 0 : 16), MIRROR = (EVERYDAY ? 0 : 32), FLAME = (EVERYDAY ? 0 : 64), SKIN = 128, SEA = (EVERYDAY ? 0 : 256), TINT = (EVERYDAY ? 0 : 512), SHINE = 1024, SNOW = (EVERYDAY ? 0 : 2048), POOL = (EVERYDAY ? 0 : 4096), BLOCK = 8192, BEVEL = 16384, NIGHT = (EVERYDAY ? 0 : 32768), LIQUID = 65536, THIN = 131072, WOOD = 262144;
 constant uint BLEND = 1, GLOW = 2, CUT = 4, TEX = 8, HOLES = 16, SMALL = 32, SCREEN = 128;
 constant uint BACK = 1, ZENITH = (EVERYDAY ? 0 : 2);
-constant uint FLOOR = 1, NOOK = 2, SHADE = 4, HAZE = 8, SPOT = 16, SIDES = 32, GLOWING = 64, BEAMS = 128, LENSES = 256, SHADOWS = 512, NOOK_FLOOR = 1024, CLEAR = 2048, DEEP = 4096, WINDOW = 16384;
+constant uint FLOOR = 1, NOOK = 2, SHADE = 4, HAZE = 8, SPOT = 16, SIDES = 32, GLOWING = 64, BEAMS = 128, LENSES = 256, SHADOWS = 512, NOOK_FLOOR = 1024, CLEAR = 2048, DEEP = 4096, WINDOW = 16384, FILMED = 32768;
 constant uint AIMED = (EVERYDAY ? 0 : 1), SHADED = (EVERYDAY ? 0 : 2);
 constant uint NONE = 0xFFFFFFFF;
 
@@ -625,7 +625,7 @@ static float3 studio(constant Scene &s, float3 r, float shine) {
     float horizon = smooth(-0.04f - 0.2f * blur, 0.1f + 0.2f * blur, up);
     float3 key = s.key;
     float ahead = dot(r, key), k1;
-    if (s.air.has & ZENITH) {
+    if (!(s.flags & FILMED)) {
         k1 = smooth(0.9f - soft, 0.95f, ahead) * 3.2f;
     } else {
         float3 a = float3(key.z, 0.0f, -key.x) / max(length(key.xz), 1e-4f);
@@ -894,7 +894,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         slim = 1.0f - 0.3f * dot(across, across);
     }
     float spec = beam * shine > 0.0f ? power(max(dot(n, mid), 0.0f), gleam) * shine * 0.6f * beam * slim : 0.0f;
-    if (!(s.air.has & ZENITH)) spec *= smooth(0.8f, 0.5f, shine);
+    if (s.flags & FILMED) spec *= smooth(0.8f, 0.5f, shine);
     float away = 1.0f - facing, rim = away * away * away * (mat.rough > 1.0f ? 0.0f : 0.12f), pool = 1.0f;
     float edge5 = sq(sq(away)) * away;
     if (s.flags & SPOT) {
@@ -920,8 +920,8 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         float coat = metal > 0.0f ? 0.0f : (0.04f + 0.96f * edge5) * (shine - 0.55f) * 2.0f;
         float3 plain = base * (amb * 0.42f + diff * 0.95f * sl);
         float lit_by = dot(env, float3(0.2126f, 0.7152f, 0.0722f)) * metal;
-        float3 tone = base + (1.0f - base) * max(edge5 * 0.7f, 0.55f * smooth(0.9f, 2.8f, lit_by));
-        float3 coat_env = s.air.has & ZENITH ? env : env + max(env - 1.9f, 0.0f) * 7.0f;
+        float3 tone = base + (1.0f - base) * (s.flags & FILMED ? max(edge5 * 0.7f, 0.55f * smooth(0.9f, 2.8f, lit_by)) : edge5 * 0.7f);
+        float3 coat_env = !(s.flags & FILMED) ? env : env + max(env - 1.9f, 0.0f) * 7.0f;
         float3 shiny = tone * (env * 1.1f * (0.35f + 0.65f * pool) + diff * 0.1f);
         float3 tinge = 1.0f;
         if (th.flags & LIQUID) tinge += ((0.1f + 0.9f * base / max(max(base.x, max(base.y, base.z)), 1e-4f)) * 0.7f - 1.0f) * smooth(0.9f, 0.99f, smooth_n.y);

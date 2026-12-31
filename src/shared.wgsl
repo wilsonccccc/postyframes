@@ -42,7 +42,7 @@ struct Scene {
 const LEAFY = 1u; const GROUND = 2u; const ENDLESS = 4u; const EMIT = 8u; const SOFT = 16u; const MIRROR = 32u; const FLAME = 64u; const SKIN = 128u; const SEA = 256u; const TINT = 512u; const SHINE = 1024u; const SNOW = 2048u; const POOL = 4096u; const BLOCK = 8192u; const BEVEL = 16384u; const NIGHT = 32768u; const LIQUID = 65536u; const THIN = 131072u; const WOOD = 262144u;
 const BLEND = 1u; const GLOW = 2u; const CUT = 4u; const TEX = 8u; const HOLES = 16u; const SMALL = 32u; const WORN = 64u; const SCREEN = 128u;
 const BACK = 1u; const ZENITH = 2u;
-const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u;
+const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u; const FILMED = 32768u;
 const AIMED = 1u; const SHADED = 2u;
 const NONE = 0xFFFFFFFFu;
 const TURN = 6.28318530718;
@@ -818,7 +818,7 @@ fn studio(r: vec3f, shine: f32) -> vec3f {
     let horizon = ease(-0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
     let ahead = dot(r, s.key);
     var k1 = 0.0;
-    if (has(s.airs[0].has, ZENITH)) {
+    if (!has(s.flags, FILMED)) {
         k1 = ease(0.9 - soft, 0.95, ahead) * 3.2;
     } else {
         let a = vec3f(s.key.z, 0.0, -s.key.x) / max(length(s.key.xz), 1e-4);
@@ -1174,7 +1174,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         if (has(bits, WOOD)) {
             spec = power(max(dot(n, unit(mid - across * (dot(mid, across) * 0.8))), 0.0), gleam) * shine * 0.6 * beam * (1.0 - 0.3 * dot(across, across));
         } else { spec = power(max(dot(n, mid), 0.0), gleam) * shine * 0.6 * beam; }
-        if (!has(s.airs[0].has, ZENITH)) { spec *= ease(0.8, 0.5, shine); }
+        if (has(s.flags, FILMED)) { spec *= ease(0.8, 0.5, shine); }
     }
     let away = 1.0 - facing;
     let rim = away * away * away * select(0.12, 0.0, m.rough > 1.0);
@@ -1206,9 +1206,11 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         if (metal <= 0.0) { coat = (0.04 + 0.96 * edge5) * (shine - 0.55) * 2.0; }
         let plain = base * (amb * 0.42 + diff * 0.95 * sl);
         let lit_by = dot(env, vec3f(0.2126, 0.7152, 0.0722)) * metal;
-        let tone = base + (1.0 - base) * max(edge5 * 0.7, 0.55 * ease(0.9, 2.8, lit_by));
+        var white = edge5 * 0.7;
+        if (has(s.flags, FILMED)) { white = max(white, 0.55 * ease(0.9, 2.8, lit_by)); }
+        let tone = base + (1.0 - base) * white;
         var coat_env = env;
-        if (!has(s.airs[0].has, ZENITH)) { coat_env += max(env - 1.9, vec3f(0.0)) * 7.0; }
+        if (has(s.flags, FILMED)) { coat_env += max(env - 1.9, vec3f(0.0)) * 7.0; }
         let shiny = tone * (env * 1.1 * (0.35 + 0.65 * pool) + diff * 0.1);
         var own = vec3f(1.0);
         if (has(bits, LIQUID)) { own += ((0.1 + 0.9 * base / max(max(base.x, max(base.y, base.z)), 1e-4)) * 0.7 - 1.0) * ease(0.9, 0.99, smooth_n.y); }

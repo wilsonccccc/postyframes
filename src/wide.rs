@@ -779,7 +779,7 @@ fn studio<S: Simd>(s: S, d: &Desk, rig: &Rig, r: V<S>, shine: f32) -> V<S> {
     let horizon = ramp(s, -0.04 - 0.2 * blur, 0.1 + 0.2 * blur, up);
     let soft = 0.04 + 0.25 * blur;
     let ahead = dot(r, put(s, rig.key));
-    let k1 = if air.zenith.is_some() {
+    let k1 = if !rig.filmed {
         ramp(s, 0.9 - soft, 0.95, ahead) * 3.2
     } else {
         let (a, b) = rig.frame();
@@ -1001,7 +1001,7 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
     let spec = if shine > 0.0 {
         let half = norm(s, add(sun, toward));
         let (half, thin) = across.map_or((half, all(s, 1.0)), |c| (norm(s, sub(half, mul(c, dot(half, c) * 0.8))), 1.0 - 0.3 * dot(c, c)));
-        power(s, dot(n, half).max(0.0), 8.0 + 120.0 * shine) * (shine * 0.6 * if air.zenith.is_none() && air.pano.is_none() { super::smooth(0.8, 0.5, shine) } else { 1.0 }) * beam * thin
+        power(s, dot(n, half).max(0.0), 8.0 + 120.0 * shine) * shine * 0.6 * beam * thin * if rig.filmed { super::smooth(0.8, 0.5, shine) } else { 1.0 }
     } else {
         all(s, 0.0)
     };
@@ -1044,8 +1044,8 @@ fn eight<S: Simd>(s: S, d: &Desk, wants: &[Want]) -> [V3; N] {
         let off5 = off * (off2 * off2);
         let coat = if metal > 0.0 { all(s, 0.0) } else { (0.04 + 0.96 * off5) * (shine - 0.55) * 2.0 };
         let lit_by = (0.2126 * env[0] + 0.7152 * env[1] + 0.0722 * env[2]) * metal;
-        let edge = (off5 * 0.7).max(0.55 * ramp(s, 0.9, 2.8, lit_by));
-        let coat_env = if air.zenith.is_some() || air.pano.is_some() { env } else { three!(c, env[c] + (env[c] - 1.9).max(0.0) * 7.0) };
+        let edge = if rig.filmed { (off5 * 0.7).max(0.55 * ramp(s, 0.9, 2.8, lit_by)) } else { off5 * 0.7 };
+        let coat_env = if !rig.filmed { env } else { three!(c, env[c] + (env[c] - 1.9).max(0.0) * 7.0) };
         let own = if th.liquid {
             let top = base[0].max(base[1]).max(base[2]).max(1e-4);
             let k = ramp(s, 0.9, 0.99, smooth_n[1]);

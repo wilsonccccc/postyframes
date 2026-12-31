@@ -775,7 +775,8 @@ pub fn grounded(film: &Film) -> Vec<Problem> {
             let Some(world) = held.as_ref() else { continue };
             let long = film.reads(s);
             if world.holds(&STANDS) {
-                for l in world.sunk(long).into_iter().filter(|l| l.to - l.from > HANGS && l.seen >= SEEN && STANDS.contains(&l.kind.as_str()) && !ROOTED.contains(&l.kind.as_str())) {
+                let firm: Vec<&str> = STANDS.into_iter().filter(|k| !ROOTED.contains(k)).collect();
+                for l in world.sunk(long, &firm).into_iter().filter(|l| l.to - l.from > HANGS && l.seen >= SEEN) {
                     let (code, text) = match l.deep {
                         Some(d) => ("sunk-3d", format!("{} stands {d:.2} deep in the floor, so its foot is cut off. Lift it: {d:.2} more in pos y", l.who)),
                         None => ("no-floor", format!("{} stands on nothing: this world has no floor, so there is no shadow either and it looks cut out. Lay <mesh shape=\"plane\" size=\"40 1 40\" color=\"the background\"/> under it. If it is meant to float, let it move a little: pos y {{0.04*sin(t*2)}}", l.who)),

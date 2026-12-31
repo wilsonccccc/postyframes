@@ -16530,7 +16530,7 @@ fn metal_and_gloss_look_like_a_product_photo() {
     let d = temp("filmed");
     let shot = |name: &str, light: &str, mesh: &str| {
         let f = d.join(format!("{name}.html"));
-        std::fs::write(&f, format!(r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world light="{light}" background="#808080" camera="0 0 6" look="0 0 0" fov="30" style="position:absolute; inset:0px"><mesh shape="sphere" size="2.4" {mesh}/></world></scene></film>"##)).unwrap();
+        std::fs::write(&f, format!(r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world finish="filmed" light="{light}" background="#808080" camera="0 0 6" look="0 0 0" fov="30" style="position:absolute; inset:0px"><mesh shape="sphere" size="2.4" {mesh}/></world></scene></film>"##)).unwrap();
         let png = d.join(format!("{name}.png"));
         let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
         assert_eq!(code, 0, "{text}");

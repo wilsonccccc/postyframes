@@ -69,7 +69,7 @@ impl World {
         from_below as f32 / (GRID * GRID) as f32
     }
 
-    fn outer(&self, t: f64, w: usize, h: usize) -> Option<(usize, Vec<[f32; 2]>, [f32; 2])> {
+    fn ends(&self, t: f64, view: &super::View) -> Option<(usize, usize, Vec<(V3, [f32; 2])>, [f32; 2])> {
         let at = self.at_all(t);
         let floor = |k: &usize| self.things[*k].ground && self.things[*k].kind == "plane" && self.things[*k].sea.is_none();
         let ends = |k: usize| {
@@ -78,52 +78,54 @@ impl World {
         };
         let wide = |p: &[V3; 4]| dot(sub(p[3], p[0]), sub(p[3], p[0]));
         let who = (0..self.things.len()).filter(floor).max_by(|a, b| wide(&ends(*a)).total_cmp(&wide(&ends(*b))))?;
-        let v = self.view(t, w, h);
         let point = |p: V3| {
-            let d = sub(p, v.eye);
-            let far = dot(d, v.fwd);
-            (far > 0.05).then(|| [0.5 + dot(d, v.right) * v.f / v.aspect / far * 0.5, 0.5 - dot(d, v.up) * v.f / far * 0.5])
+            let d = sub(p, view.eye);
+            let far = dot(d, view.fwd);
+            (far > 0.05).then(|| [0.5 + dot(d, view.right) * view.f / view.aspect / far * 0.5, 0.5 - dot(d, view.up) * view.f / far * 0.5])
         };
         let ends = ends(who);
         let inside = |q: &[f32; 2]| q.iter().all(|c| (0.02..0.98).contains(c));
         let seen: Vec<(V3, [f32; 2])> = ends.iter().filter_map(|p| point(*p).filter(inside).map(|q| (*p, q))).collect();
-        let pick: Vec<bool> = (0..self.things.len()).map(|k| k != who).collect();
-        let set = if seen.is_empty() { None } else { Some(self.set_of(t, false, Some(&pick))) };
-        let near = |p: &V3| v.eye[1] - p[1] > 0.07 * (p[0] - v.eye[0]).hypot(p[2] - v.eye[2]);
-        let open: Vec<[f32; 2]> = seen.iter().filter(|(p, _)| near(p) && !set.as_ref().is_some_and(|s| s.iter().any(|tri| meets(v.eye, sub(*p, v.eye), &tri.p)))).map(|(_, q)| *q).collect();
+        let near = |p: &V3| view.eye[1] - p[1] > 0.07 * (p[0] - view.eye[0]).hypot(p[2] - view.eye[2]);
         let mid = std::array::from_fn(|c| ends.iter().map(|p| p[c]).sum::<f32>() / 4.0);
-        Some((seen.len(), open, point(mid).unwrap_or([0.5, 1.0])))
+        Some((who, seen.len(), seen.into_iter().filter(|(p, _)| near(p)).collect(), point(mid).unwrap_or([0.5, 1.0])))
     }
 
     pub fn corner(&self, long: f64, w: f64, h: f64) -> Option<(f64, f64, [f32; 2])> {
-        let mut out: Option<(f64, f64, [f32; 2])> = None;
         let (tw, th) = (320, (320.0 * h / w.max(1.0)).round().max(8.0) as usize);
+        let mut at_times = vec![];
         for i in 0..=(long / STEP) as usize {
             let t = (i as f64 * STEP).min(long - 0.02).max(0.0);
-            let Some((all, open, mid)) = self.outer(t, w as usize, h as usize) else { continue };
+            let view = self.view(t, w as usize, h as usize);
+            let Some((who, all, near, mid)) = self.ends(t, &view) else { continue };
             if all == 4 {
                 return None;
             }
+            if !near.is_empty() {
+                at_times.push((t, view, who, near, mid));
+            }
+        }
+        let every = at_times.len().div_ceil(6).max(1);
+        at_times.into_iter().step_by(every).find_map(|(t, view, who, near, mid)| {
+            let pick: Vec<bool> = (0..self.things.len()).map(|k| k != who).collect();
+            let set = self.set_of(t, false, Some(&pick));
+            let open: Vec<[f32; 2]> = near.iter().filter(|(p, _)| !set.iter().any(|tri| meets(view.eye, sub(*p, view.eye), &tri.p))).map(|(_, q)| *q).collect();
             if open.is_empty() {
-                continue;
+                return None;
             }
             let px = self.sketch(t, tw, th);
             let at = |q: [f32; 2]| {
                 let (x, y) = ((q[0] * tw as f32).clamp(0.0, tw as f32 - 1.0) as usize, (q[1] * th as f32).clamp(0.0, th as f32 - 1.0) as usize);
                 px[(y * tw + x) * 4..][..4].to_vec()
             };
-            let hard = open.into_iter().find(|q| {
+            open.into_iter().find(|q| {
                 let d = [(mid[0] - q[0]) * tw as f32, (mid[1] - q[1]) * th as f32];
                 let long = d[0].hypot(d[1]).max(1e-3);
                 let by = [d[0] / long * 5.0 / tw as f32, d[1] / long * 5.0 / th as f32];
                 let (a, b) = (at([q[0] + by[0], q[1] + by[1]]), at([q[0] - by[0], q[1] - by[1]]));
                 (0..4).any(|c| a[c].abs_diff(b[c]) > 24)
-            });
-            if let Some(q) = hard {
-                out = Some(out.map_or((t, t, q), |o| (o.0, t, o.2)));
-            }
-        }
-        out
+            }).map(|q| (t, (t + STEP).min(long), q))
+        })
     }
 
     pub fn brinks(&self, long: f64, w: f64, h: f64) -> Vec<(f64, f64, f32)> {
