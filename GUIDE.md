@@ -255,7 +255,7 @@ Tables, films that loop, cards that turn over, motion blur, grain, a see-through
 
 `enter="NAME"` on a scene, and after the name, in any order: a time, a direction (`left`, `right`, `up`, `down`), a place (`#id` of an element in this scene or the one before, or across and down: `enter="open 50% 30%"`), for `flash` a colour. `enter="open #button 0.6s"` opens the next scene out of the button, `enter="push up"` moves on like a feed. Two scenes overlap during the change, so the film gets that much shorter.
 
-**Choose by what the change says, and stay with one or two in a film.** Most films need `cut` and one other. A loud one belongs to one moment: the reveal, the price, the turn of the story. `check` warns (`many-changes`) from five kinds on.
+**Choose by what the change says, and stay with one or two in a film.** Most films need `cut` and one other. A loud one belongs to one moment: the reveal, the price, the turn of the story. `check` warns (`many-changes`) from five kinds on, and (`double-words`) when a slow `fade`, `blur` or `zoom` holds the words of both scenes readable over each other for a quarter of a second.
 
 - **Carried by a thing in the picture** (the best, nobody sees a change): `grow #id` (this scene grows out of that element, from its exact shape and colour), `into #id` (the scene before shrinks into that element of this one), `through #id` (the camera flies through a door, window or phone screen of the scene before, and this scene is behind it), `open #id` (a growing circle), `cells #id` (this scene eats outwards in blocks).
 - **Calm**: `fade`, `blur`, `sweep` (a wide soft edge passes), `melt` (the bright parts go first), `slide` (the new one covers the old), `lift`, `wipe`, `sheet` (it comes up like a sheet in an app, the old one steps back), `zoom`, `dissolve` (in grains), `close` (the old one shrinks away in a circle).
@@ -382,7 +382,7 @@ Times are seconds, `end` or a cause. `start` writes the first promises. Write th
 
 ## Effects
 
-Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
+Besides `blur()` and `drop-shadow()`, `filter` takes 59 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
 
 ```html
 <scene duration="4s" style="filter: grade(golden) light-leak(0.6) grain()">
@@ -397,11 +397,13 @@ Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: 
 - **Everything may be left out**: `vignette()`, `halftone()`, `glow()` have a strength that suits, and a size that follows the size of the element. The order of values is free: a number is the amount, `px` the size, `deg` the angle, then the colours, the dark one first.
 - Colour: `brightness` `contrast` `saturate` `grayscale` `sepia` `invert` `hue-rotate` as in CSS. `exposure(0.5)` in stops, `warmth(0.3)`, `tint(0.3)`, `vibrance(0.3)` (weak colours first, skin stays), `highlights(-0.3)`, `shadows(0.3)`: each from -1 to 1. `fade(0.3)` lifts the blacks. `split-tone(0.35 #145a6e #ffb060)` colours dark and light parts. `duotone(#1c144a #ffd6a5)`, `posterize(5)`, `threshold(0.5)`.
 - Light: `glow(0.5 30px 0.6)` (amount, size, how bright a part must be), `halation()` (red edge of light, like film), `light-leak(0.6)`, `film-burn(0.5)`, `vignette(0.5 0.35)`.
-- Lens: `lens-blur(20px)` (lights become discs), `tilt-shift(14px 0.5 0.3)` (blur, place of the sharp band from the top, its height), `streak(60px 0deg)` (blur in one direction), `split(6px 0deg)` (red and blue move apart), `sharpen(0.5)`.
+- Lens: `lens-blur(20px)` (lights become discs), `tilt-shift(14px 0.5 0.3)` (blur, place of the sharp band from the top, its height), `streak(60px 0deg)` (blur in one direction), `zoom-blur(0.3 0.5 0.5)` (away from a place), `spin-blur(12deg 0.5 0.5)` (round a place), `split(6px 0deg)` (red and blue move apart), `sharpen(0.5)`.
 - Print and drawing: `halftone(12px 45deg)`, `print(10px)` (four inks), `dither(4px)`, `hatch(11px)`, `sketch()`, `paper(0.5)`, `outline(8px #fff)` (round a cut-out it makes a sticker).
 - Screens: `pixelate(20px)`, `dots(18px)`, `scanlines(0.3)`, `tv()`, `vhs()`.
 - Film: `grain(0.1)`, `dust(0.4)`.
-- `tv`, `vhs`, `grain`, `dust`, `light-leak` and `film-burn` move by themselves.
+- Water and glass: `ripple(0.4 0.5 0.5)` (rings from a place, across and down), `liquid(0.4)` (slow and watery), `haze(0.5)` (hot air, from below), `fluted(40px)` (reeded glass, width of a rib), `bend(0.3)` (a sheet that bows, -1 to 1).
+- Weather and light: `rain(0.6 10deg)`, `snow(0.5 0.3)` (amount, wind), `lights(0.5 80px #ffd68c)` (soft discs that drift up), `shine(0.5)` (a bar of light: from `shine(0)` to `shine(1)` it crosses the thing once), `rays(0.6 0.5 0)` (beams from the bright parts, away from a place), `sparkle(0.8)` (small stars on the brightest spots of a still picture), `drops(0.5)` (water on the glass, the rest a little soft), `lightning(1 0.5 7)` (strength, place across, one of 99 shapes): let it fall from 1 to 0 within 0.3 s, and strike at most once a second.
+- `tv`, `vhs`, `grain`, `dust`, `light-leak`, `film-burn`, `ripple`, `liquid`, `haze`, `rain`, `snow`, `lights` and `sparkle` move by themselves. Those that bend the picture belong on a picture, not on words.
 
 **A cut with light:** let `film-burn(0)` rise to `film-burn(1)` in the last 0.4 s of a scene and fall in the next one. **A reveal:** `pixelate(60px)` or `lens-blur(40px)` to `none` in 0.6 s.
 

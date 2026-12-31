@@ -1333,6 +1333,7 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
         }
     }
     out.extend(mixed_changes(film));
+    out.extend(double_words(film, &all));
     Whole { list: out, moments: if keep { all.every() } else { vec![] }, reads, covers, unread: crate::over::unread(film, &letters) }
 }
 
@@ -1356,6 +1357,36 @@ fn mixed_changes(film: &Film) -> Option<Problem> {
         return None;
     };
     Some(Problem { error: false, code: "many-changes", text, place: "film".into(), time: None })
+}
+
+fn double_words(film: &Film, all: &Moments) -> Vec<Problem> {
+    use crate::film::Enter;
+    let mut out = vec![];
+    for (i, s) in film.scenes.iter().enumerate().skip(1).filter(|(_, s)| matches!(s.enter, Enter::Fade | Enter::Zoom | Enter::Blur | Enter::Split | Enter::Ripple)) {
+        let (from, to) = all.scene(i);
+        let mut found: BTreeMap<(usize, usize), (f64, f64)> = BTreeMap::new();
+        for m in all.span(from, to).filter(|m| m.mixing && m.t >= s.start) {
+            let words = |k: usize| m.facts.iter().filter(move |f| f.scene == k && f.opacity >= 0.25 && !film.scenes[k].nodes[f.node].quiet && matches!(film.scenes[k].nodes[f.node].kind, Kind::Text(_)));
+            for a in words(i - 1) {
+                for b in words(i) {
+                    let whole = |f: &Fact| f.ink.iter().map(|r| area(*r)).sum::<f64>();
+                    let both = a.ink.iter().flat_map(|x| b.ink.iter().map(|y| area(x.intersect(*y)))).sum::<f64>();
+                    if both > whole(a).min(whole(b)) * 0.15 && !(film.scenes[i - 1].nodes[a.node].label == s.nodes[b.node].label && still(a, Some(b))) {
+                        let e = found.entry((a.node, b.node)).or_insert((m.t, m.t));
+                        e.1 = m.t;
+                    }
+                }
+            }
+        }
+        let Some(((a, b), (start, end))) = found.into_iter().max_by(|x, y| (x.1.1 - x.1.0).total_cmp(&(y.1.1 - y.1.0))) else { continue };
+        let long = end - start + 1.0 / film.fps as f64;
+        if long >= 0.25 {
+            let short = (s.over * 0.2 / long * 10.0).floor().max(3.0) / 10.0;
+            let text = format!("{} and {} lie over each other for {long:.2} s while the scenes change, and neither can be read. Make the {} {short:.1} s long, let the old words leave first (until), or take sheet or push, where words never mix", film.scenes[i - 1].nodes[a].label, s.nodes[b].label, s.enter.said());
+            out.push(Problem { error: false, code: "double-words", text, place: s.id.clone(), time: Some((start, end)) });
+        }
+    }
+    out
 }
 
 fn centred(film: &Film, all: &Moments) -> Vec<Problem> {

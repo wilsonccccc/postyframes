@@ -62,13 +62,13 @@ First what the judges marked down in our own films.
 | 🙋 | Effects behind and around a person: names, numbers, stickers, light, a new background | 20 ready ones |
 | 🙋 | One command from a raw talking clip to a finished short | Three raw clips, no work by hand |
 | 🙋 | Conversations: two or three cameras, cut to the one who speaks | A two-person podcast |
-| 🔨 | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
+| ✅ | Captions: 15 styles, and they stay right when a clip is cut or made faster | Each style in six languages |
 | 🙋 | Voices that sound human: find or train one with a clean licence | Ten people can't call it a computer at once |
 | 🙋 | Sound tools: equaliser, room, echo, pitch, noise removal, volume over time | `hear` measures each |
 | 🙋 | Films on the beat: cuts and movements placed on the music by themselves | A 20-second music film |
 | 🙋 | A drawn or 3D face moves its mouth to a voice | One flat and one 3D figure |
 
-**Effects, part 2.** 40 more: page turn, shatter, tear, lightning, rain and snow over a picture, ripple, bend, zoom blur, liquid, and 20 new transitions.
+**Effects, part 2.** ✅ 35 more. 20 transitions, see `postyframes guide changes`: page turn, shatter, tear, liquid, burn and more. 15 effects: rain, snow, water rings, liquid, hot air, reeded glass, bend, drifting lights, a bar of light, zoom and spin blur, light rays, sparkle, drops on glass, lightning. `check` tells when words of two scenes lie over each other, and when a film flashes too often.
 
 ## 5. Version 1.5, "for everyone, everywhere"
 

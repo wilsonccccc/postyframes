@@ -106,6 +106,21 @@ pub const ALL: &[Spec] = &[
     spec("dust", Sort::Live, &[amount(0.4)], &[]),
     spec("light-leak", Sort::Live, &[amount(0.6)], &[[255, 70, 30], [255, 190, 90]]),
     spec("film-burn", Sort::Live, &[amount(0.5)], &[]),
+    spec("ripple", Sort::Live, &[amount(0.4), slot("x", Unit::Share, 0.5, 0.0, 1.0, None), slot("y", Unit::Share, 0.5, 0.0, 1.0, None)], &[]),
+    spec("liquid", Sort::Live, &[amount(0.4), slot("size", Unit::Size, 0.16, 8.0, 4000.0, None)], &[]),
+    spec("haze", Sort::Live, &[amount(0.5)], &[]),
+    spec("bend", Sort::Near, &[either("amount")], &[]),
+    spec("fluted", Sort::Near, &[slot("size", Unit::Size, 0.06, 0.0, 1000.0, Some(0.0))], &[]),
+    spec("rain", Sort::Live, &[amount(0.6), slot("angle", Unit::Angle, 10.0, -60.0, 60.0, None)], &[[222, 232, 245]]),
+    spec("snow", Sort::Live, &[amount(0.5), slot("wind", Unit::Share, 0.3, -3.0, 3.0, None)], &[[255, 255, 255]]),
+    spec("lights", Sort::Live, &[amount(0.5), slot("size", Unit::Size, 0.12, 8.0, 1000.0, None)], &[[255, 214, 140]]),
+    spec("shine", Sort::Near, &[amount(0.5)], &[[255, 246, 226]]),
+    spec("zoom-blur", Sort::Near, &[amount(0.3), slot("x", Unit::Share, 0.5, 0.0, 1.0, None), slot("y", Unit::Share, 0.5, 0.0, 1.0, None)], &[]),
+    spec("spin-blur", Sort::Near, &[slot("angle", Unit::Angle, 12.0, -180.0, 180.0, Some(0.0)), slot("x", Unit::Share, 0.5, 0.0, 1.0, None), slot("y", Unit::Share, 0.5, 0.0, 1.0, None)], &[]),
+    spec("rays", Sort::Near, &[amount(0.6), slot("x", Unit::Share, 0.5, -1.0, 2.0, None), slot("y", Unit::Share, 0.0, -1.0, 2.0, None)], &[]),
+    spec("sparkle", Sort::Live, &[amount(0.8)], &[[255, 250, 235]]),
+    spec("drops", Sort::Near, &[amount(0.5)], &[]),
+    spec("lightning", Sort::Near, &[amount(1.0), slot("x", Unit::Share, 0.5, 0.0, 1.0, None), slot("shape", Unit::Share, 1.0, 1.0, 99.0, None)], &[[170, 190, 255]]),
 ];
 
 pub const GRADES: &[(&str, &str)] = &[
@@ -384,6 +399,20 @@ const MEANT: &[(&str, &str)] = &[
     ("led", "dots"),
     ("look", "grade"),
     ("hue", "hue-rotate"),
+    ("water", "ripple"),
+    ("rings", "ripple"),
+    ("wave", "liquid"),
+    ("heat", "haze"),
+    ("reeded-glass", "fluted"),
+    ("glass", "fluted"),
+    ("snowfall", "snow"),
+    ("sweep", "shine"),
+    ("radial-blur", "zoom-blur"),
+    ("god-rays", "rays"),
+    ("glint", "sparkle"),
+    ("glitter", "sparkle"),
+    ("droplets", "drops"),
+    ("storm", "lightning"),
 ];
 
 fn unknown(name: &str, f: &str) -> String {
@@ -415,6 +444,9 @@ pub fn useless(v: &str) -> Option<String> {
         })
     })
 }
+
+mod rays;
+mod weather;
 
 type Rgb = [f32; 3];
 
@@ -525,6 +557,7 @@ pub fn roughly(c: [f64; 3], list: &[Effect]) -> [f64; 3] {
             "threshold" => flat(e.inks[(light(c) as f64 > e.n[0]) as usize]),
             "glow" | "film-burn" | "light-leak" => mixed(c, [1.0; 3], (k * 0.6).clamp(0.0, 1.0)),
             "vignette" => c.map(|v| v * (1.0 - 0.4 * k)),
+            "lightning" => mixed(c, [1.0; 3], (k * 0.45).clamp(0.0, 1.0)),
             _ => tone(e, c),
         }
     }).map(f64::from)
@@ -643,7 +676,8 @@ impl Shape {
         let scale = det.abs().sqrt();
         let px = map.data_as_u8_slice().as_chunks::<4>().0;
         let (wide, high) = (x1 - x0, y1 - y0);
-        let hard = |i: usize| (px[i][3] > 250) as usize;
+        let most = (y0..y1).flat_map(|y| px[y * w + x0..y * w + x1].iter()).map(|p| p[3]).max().unwrap_or(255) as u32;
+        let hard = |i: usize| (px[i][3] as u32 * 255 > most * 250) as usize;
         let rim = (x0..x1).map(|x| hard(y0 * w + x) + hard((y1 - 1) * w + x)).sum::<usize>() + (y0..y1).map(|y| hard(y * w + x0) + hard(y * w + x1 - 1)).sum::<usize>();
         let full = !beyond && rim * 10 > (wide + high) * 2 * 7;
         let more = if full { 0.0 } else { more };
@@ -1076,7 +1110,13 @@ fn corner(s: &Shape, x: usize, y: usize) -> f32 {
 
 fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
     let name = e.spec().name;
-    let Some(s) = Shape::of(map, p, reach(e), name == "outline") else { return };
+    let farthest = || (e.n[1].max(1.0 - e.n[1]) * p.own.width()).hypot(e.n[2].max(1.0 - e.n[2]) * p.own.height());
+    let more = match name {
+        "zoom-blur" => farthest() * e.n[0].abs() * 0.25 + 2.0,
+        "spin-blur" => farthest() * e.n[0].to_radians().abs() * 0.5 + 2.0,
+        _ => reach(e),
+    };
+    let Some(s) = Shape::of(map, p, more, name == "outline") else { return };
     let k = e.n[0] as f32;
     let scale = s.scale as f32;
     let (w, h) = (s.w, s.h);
@@ -1558,7 +1598,8 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
                 put(std::array::from_fn(|i| px[i] as f32 + c[i].min(1.0) * (a - px[i] as f32)), px[3], x, y)
             });
         }
-        _ => {}
+        "zoom-blur" | "spin-blur" | "rays" | "sparkle" | "drops" | "lightning" => rays::draw(map, e, &s, p),
+        _ => weather::draw(map, e, &s, p),
     }
 }
 

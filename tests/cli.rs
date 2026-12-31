@@ -125,6 +125,42 @@ fn a_film_that_shows_off_its_changes_is_told_so() {
 }
 
 #[test]
+fn words_of_two_scenes_over_each_other_are_told_and_a_short_or_covering_change_is_fine() {
+    let d = temp("two-headlines");
+    let f = d.join("f.html");
+    let check = |enter: &str, second: &str| {
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\"><scene duration=\"5s\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; top:200px; font-size:48px\">Old price</h1></scene><scene id=\"b\" duration=\"5s\" enter=\"{enter}\" style=\"background:#fff\"><h1 style=\"position:absolute; left:20px; {second}</h1></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let new = "top:200px; font-size:48px\">New offer";
+    for enter in ["fade 2s", "blur 2s", "zoom 2s"] {
+        let text = check(enter, new);
+        assert!(text.contains("double-words") && text.contains("Old price") && text.contains("New offer"), "{enter}: {text}");
+    }
+    for (enter, second) in [("fade", new), ("sheet 2s", new), ("push 2s", new), ("fade 2s", "top:420px; font-size:48px\">New offer"), ("fade 2s", "top:200px; font-size:48px\">Old price")] {
+        let text = check(enter, second);
+        assert!(!text.contains("double-words"), "{enter} {second}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn lightning_that_strikes_too_often_is_told_and_one_strike_is_fine() {
+    let d = temp("strikes");
+    let f = d.join("f.html");
+    let check = |many: usize| {
+        let keys: String = (0..many).map(|i| format!("{:.2}% {{ filter: lightning(0) }} {:.2}% {{ filter: lightning(1) }} {:.2}% {{ filter: lightning(0) }}", i as f64 * 100.0 / many as f64, (i as f64 + 0.3) * 100.0 / many as f64, (i as f64 + 0.7) * 100.0 / many as f64)).collect();
+        std::fs::write(&f, format!("<film width=\"360\" height=\"640\" fps=\"30\"><style>@keyframes storm {{ {keys} }}</style><scene duration=\"2s\"><div style=\"position:absolute; inset:0px; background:#4a5068; animation: storm 2s linear both\"></div></scene></film>")).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let text = check(10);
+    assert!(text.contains("flicker"), "{text}");
+    let text = check(1);
+    assert!(!text.contains("flicker"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_scene_opens_through_a_shape_of_a_drawing_and_the_old_picture_on_top_covers_no_words() {
     let d = temp("through");
     let f = d.join("f.html");
@@ -20079,7 +20115,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 44, "{names:?}");
+    assert_eq!(names.len(), 59, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
@@ -20103,6 +20139,73 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
             assert_eq!(out, 0, "{name} leaves the picture");
         }
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn drops_stay_clear_at_round_corners_stars_sit_on_lights_and_a_faded_picture_keeps_its_edge() {
+    let d = temp("effect-edges");
+    let f = d.join("f.html");
+    let shot = |css: &str, inside: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"300\"><scene duration=\"3s\" style=\"background: #3a4a5c; padding: 0\"><div style=\"position: absolute; left: 50px; top: 50px; width: 300px; height: 200px; {css}\">{inside}</div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "--big", "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    for round in [50, 90] {
+        let p = shot(&format!("background: #f0d0a0; border-radius: {round}px; filter: drops(1)"), "", "1");
+        let black = p.pixels().filter(|c| c.0.iter().map(|v| *v as u32).sum::<u32>() < 60).count();
+        assert_eq!(black, 0, "{black} black pixels in drops at corners of {round}px");
+    }
+    for blur in ["zoom-blur(0.4)", "spin-blur(20deg)"] {
+        for fade in ["1", "0.5", "0.2"] {
+            let p = shot(&format!("background: #ffffff; opacity: {fade}; filter: {blur}"), "", "1");
+            let (edge, middle) = (p.get_pixel(53, 150).0[0], p.get_pixel(200, 150).0[0]);
+            assert!(edge.abs_diff(middle) < 4, "{blur} at opacity {fade}: {edge} at the edge, {middle} in the middle");
+        }
+    }
+    let turned = shot("background: #ffffff; transform: rotate(20deg) scale(0.6); filter: zoom-blur(0.6)", "", "1");
+    let jump = (1..299).flat_map(|y| (1..400).map(move |x| (x, y))).map(|(x, y)| turned.get_pixel(x, y).0[0].abs_diff(turned.get_pixel(x - 1, y).0[0])).max().unwrap();
+    assert!(jump < 40, "the soft edge of a turned picture is cut off: a step of {jump}");
+    let flat = shot("background: #d8d8d8", "", "1");
+    for t in ["0.4", "1", "1.7", "2.4"] {
+        assert!(shot("background: #d8d8d8; filter: sparkle(1)", "", t) == flat, "a plain bright picture has no light to sparkle, {t} s");
+    }
+    let lamp = "<div style=\"position: absolute; left: 140px; top: 90px; width: 20px; height: 20px; border-radius: 10px; background: #ffffff\"></div>";
+    let (dark, star) = (shot("background: #303848", lamp, "1"), shot("background: #303848; filter: sparkle(1)", lamp, "1"));
+    let near = dark.enumerate_pixels().zip(star.pixels()).filter(|((_, _, a), b)| a.0[0].abs_diff(b.0[0]) > 6).map(|((x, y, _), _)| (x.abs_diff(200), y.abs_diff(150))).collect::<Vec<_>>();
+    assert!(near.len() > 40 && near.iter().all(|n| n.0 < 80 && n.1 < 80), "{} pixels, farthest {:?}", near.len(), near.iter().max());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn weather_moves_by_itself_and_a_shine_crosses_once() {
+    let d = temp("weather");
+    let f = d.join("f.html");
+    let shot = |css: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"400\"><scene duration=\"3s\"><style>@keyframes k {{ from {{ filter: shine(0) }} to {{ filter: shine(1) }} }}</style><div style=\"position: absolute; inset: 0px; background: linear-gradient(#203050, #506080); {css}\"></div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    let light = |p: &image::RgbImage, from: u32, to: u32| p.enumerate_pixels().filter(|(x, _, _)| (from..to).contains(x)).map(|(_, _, c)| c.0[0] as u64).sum::<u64>();
+    let bare = shot("", "1");
+    for name in ["rain", "snow", "lights", "ripple", "liquid", "haze"] {
+        let (a, b, again) = (shot(&format!("filter: {name}()"), "1"), shot(&format!("filter: {name}()"), "1.4"), shot(&format!("filter: {name}()"), "1"));
+        assert!(a != b, "{name} stands still");
+        assert!(a == again, "{name} is another one each time");
+        let deep = |p: &image::RgbImage, from: u32| p.enumerate_pixels().filter(|(_, y, _)| (from..from + 60).contains(y)).map(|(_, _, c)| c.0[2] as f64).sum::<f64>() / 24000.0;
+        let (there, seen) = (deep(&bare, 330) - deep(&bare, 10), deep(&a, 330) - deep(&a, 10));
+        assert!(seen > there * 0.6 && seen < there * 1.4, "{name} loses the picture: {seen} of {there}");
+        assert!(shot(&format!("filter: {name}(0)"), "1") == bare, "{name}(0) changes the picture");
+    }
+    let cross = |t: &str| { let p = shot("animation: k 3s linear both", t); (light(&p, 0, 200), light(&p, 200, 400)) };
+    let still = (light(&bare, 0, 200), light(&bare, 200, 400));
+    let (early, late) = (cross("1"), cross("2"));
+    assert!(early.0 - still.0 > 2 * (early.1 - still.1), "{early:?} {still:?}");
+    assert!(late.1 - still.1 > 2 * (late.0 - still.0), "{late:?} {still:?}");
     let _ = std::fs::remove_dir_all(d);
 }
 
