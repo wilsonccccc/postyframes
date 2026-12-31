@@ -91,7 +91,7 @@ fn told(words: &[trim::Word], best: &[reel::Choice], slips: &[(f64, f64, String)
     said += &format!("Taken out in the whole clip: {pauses} pause{}. In this part {} slip{}{}\n", if pauses == 1 { "" } else { "s" }, slips.len(), if slips.len() == 1 { "" } else { "s" }, if slips.is_empty() { String::new() } else { format!(": {}", slips.iter().take(12).map(|s| format!("{} at {:.2}s", s.2, s.0)).collect::<Vec<_>>().join(", ")) });
     said += &match title {
         Some(t) => format!("Title for the first 3.4 s, said in the clip word for word: \"{t}\". Write a better one if you know what the viewer gets\n"),
-        None => "No title: no short sentence of the clip says what it is about. Write 3 to 7 words over the first 3 s: <h1 until=\"3.4s\">\n".to_string(),
+        None => String::new(),
     };
     if !sound.is_empty() {
         said += &format!("Sound: the noise lies only {quiet:.0} dB under the voice, so{sound} takes it down and makes the words clearer. postyframes hear measures it\n");
@@ -133,7 +133,7 @@ fn sideways(f: face::Face, (w, h): (f64, f64), (fw, fh): (u32, u32)) -> Option<f
     (wide > stage * 1.02).then(|| (((stage / 2.0 - (f.x + f.w / 2.0) * wide) / (stage - wide)).clamp(0.0, 1.0) * 100.0).round())
 }
 
-pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, short: Option<f64>) -> Result<String, String> {
+pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, short: Option<f64>, wished: Option<String>) -> Result<String, String> {
     let file = files.first().ok_or("start needs a clip")?.as_path();
     let size = size.or(short.map(|_| (1080, 1920)));
     let shown = file.display();
@@ -283,7 +283,8 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
     let shown_too = &pictures.tags;
     let quiet = loud.under(f64::NEG_INFINITY);
     let sound = if short.is_some() && quiet < 32.0 { " clean=\"0.6\" eq=\"clear\"" } else { "" };
-    let title = short.and_then(|_| reel::title(&whole_words, &slips));
+    let given = wished.is_some();
+    let title = wished.or_else(|| short.and_then(|_| reel::title(&whole_words, &slips)));
     let (fw64, fh64) = (fw as f64, fh as f64);
     let spot_of = |t: &String| reel::place(t, seen, (fw64, fh64), (w, h), if close.is_empty() { 1.0 } else { near });
     let head = title.as_ref().map_or(String::new(), |t| {
@@ -301,7 +302,14 @@ pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, sho
         said += &cameras(set, &names, &said_by, &shots, &known.words, kept, mixed.is_some(), narrow);
     }
     if short.is_some() {
-        said += &told(&known.words, &best, &slips, title.as_deref(), sound, quiet, pauses, long - gone);
+        said += &told(&known.words, &best, &slips, title.as_deref().filter(|_| !given), sound, quiet, pauses, long - gone);
+        if title.as_ref().is_some_and(|t| !spot_of(t).free) {
+            said += "The title found no free room above or under the face and lies over its upper edge: a shorter one gets more room, or move it with top\n";
+        }
+        if title.is_none() {
+            let told = reel::telling(&whole_words).iter().map(|s| format!("  \"{s}\"\n")).collect::<String>();
+            said += &format!("No title: no short sentence of the clip says what it is about, and a short needs one in its first 3 s. Say in 3 to 7 words what the viewer gets, delete {} and run the same line again with --title \"your words\": it is placed clear of the face where there is room. What the clip says most plainly:\n{told}", out.display());
+        }
     } else if !rests.out.is_empty() {
         said += &format!("Taken out: {} pause{}, {gone:.1} s. To put one back, delete it from drop=\"…\" in the film:\n", rests.out.len(), if rests.out.len() == 1 { "" } else { "s" });
         for r in &rests.out {
