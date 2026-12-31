@@ -214,7 +214,7 @@ fn fixed(l: &Loud, t: f64) -> Edge {
 }
 
 fn said(words: &[Word]) -> String {
-    words.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ")
+    crate::subs::joined(words)
 }
 
 fn brief(words: &[Word]) -> String {

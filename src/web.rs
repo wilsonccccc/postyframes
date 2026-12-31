@@ -73,6 +73,34 @@ mod h264 {
 }
 mod icons;
 mod lang;
+#[cfg(not(target_arch = "wasm32"))]
+mod listen;
+#[cfg(target_arch = "wasm32")]
+mod listen {
+    pub fn languages() -> Vec<&'static str> {
+        vec![]
+    }
+
+    pub fn knows(_: &str) -> bool {
+        false
+    }
+
+    pub fn ready(_: Option<&str>) -> bool {
+        false
+    }
+
+    pub fn missing(_: Option<&str>) -> u64 {
+        0
+    }
+
+    pub fn fetch(_: Option<&str>) -> Result<(), String> {
+        run(&[], false)
+    }
+
+    pub fn run(_: &[serde_json::Value], _: bool) -> Result<(), String> {
+        Err("words are not heard inside a web page".into())
+    }
+}
 mod lottie;
 mod memo;
 mod midway;
@@ -93,6 +121,7 @@ mod matter;
 mod proof;
 mod render;
 mod room;
+mod subs;
 mod using;
 mod tidy;
 mod reuse;

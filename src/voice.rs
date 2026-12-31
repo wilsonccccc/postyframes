@@ -1,4 +1,5 @@
 use crate::{
+    listen,
     sound,
     spoken::{doubt, spoken},
 };
@@ -375,9 +376,9 @@ fn stands(tool: &Tool) -> bool {
 fn command(words: &[&str]) -> String {
     let own = |w: &str| w == "hi" || MORE.iter().any(|m| m.name == w);
     let (one, other) = (words.iter().any(|w| *w == "en" || own(w)), words.iter().any(|w| *w != "hearing" && !own(w)));
-    let tools = [(&SPEAKER, one), (&TALKER, other), (&LISTENER, true)];
-    let size: u64 = tools.iter().filter(|t| t.1).map(|t| t.0).filter(|t| !stands(t)).map(|t| t.size).sum();
-    let uv = if Command::new("uv").arg("--version").output().is_ok() { "" } else { ". It needs \"uv\" first (astral.sh/uv)" };
+    let tools = [(&SPEAKER, one), (&TALKER, other)];
+    let size: u64 = tools.iter().filter(|t| t.1).map(|t| t.0).filter(|t| !stands(t)).map(|t| t.size).sum::<u64>() + words.iter().map(|w| listen::missing(Some(heard_as(w)))).max().unwrap_or(0) + if words.contains(&"hearing") && !listen::ready(None) { 4 } else { 0 };
+    let uv = if !one && !other || Command::new("uv").arg("--version").output().is_ok() { "" } else { ". It needs \"uv\" first (astral.sh/uv)" };
     format!("`postyframes fetch voice {}` brings {}, once, about {size} MB{uv}", words.join(" "), if *words == ["hearing"] || words.iter().all(|w| MORE.iter().any(|m| m.name == *w)) { "it" } else { "every voice of the language, for work without network" })
 }
 
@@ -388,7 +389,7 @@ pub fn lacking(cache: &Path, lines: &[Line]) -> Option<String> {
     let dir = cache.join("voice");
     let open: Vec<&Line> = lines.iter().filter(|l| {
         let f = kept(&dir, l);
-        let here = if let Some(m) = more(l) { stands(&SPEAKER) && stands(&LISTENER) && shape(m).is_ok_and(|p| p.exists()) } else if kokoro(l) { stands(&SPEAKER) } else { stands(&TALKER) && stands(&LISTENER) };
+        let here = if let Some(m) = more(l) { stands(&SPEAKER) && hears(&l.lang) && shape(m).is_ok_and(|p| p.exists()) } else if kokoro(l) { stands(&SPEAKER) } else { stands(&TALKER) && hears(&l.lang) };
         !here && !(f.0.exists() && f.1.exists())
     }).collect();
     let mut langs: Vec<&str> = vec![];
@@ -406,8 +407,9 @@ pub fn lacking(cache: &Path, lines: &[Line]) -> Option<String> {
         return None;
     }
     let names: Vec<&str> = langs.iter().map(|l| language(l)).collect();
-    let (one, other, timed) = (open.iter().any(|l| kokoro(l)), open.iter().any(|l| !kokoro(l)), open.iter().any(|l| !kokoro(l) || more(l).is_some()));
-    let need: u64 = [(&SPEAKER, one), (&TALKER, other), (&LISTENER, timed)].iter().filter(|t| t.1 && !stands(t.0)).map(|t| t.0.size).sum();
+    let (one, other) = (open.iter().any(|l| kokoro(l) || more(l).is_some()), open.iter().any(|l| !kokoro(l) && more(l).is_none()));
+    let timed: std::collections::BTreeSet<&str> = open.iter().filter(|l| !kokoro(l) || more(l).is_some()).map(|l| l.lang.as_str()).filter(|l| !hears(l)).collect();
+    let need = [(&SPEAKER, one), (&TALKER, other)].iter().filter(|t| t.1 && !stands(t.0)).map(|t| t.0.size).sum::<u64>() + timed.iter().map(|l| listen::missing(Some(l))).sum::<u64>();
     Some(format!("the {} voice is not on this computer yet, and only commands that make the film download it. So {} of {} spoken lines {} not heard: word times and scene lengths are estimated from the text and can shift, and the sound was not measured. Rendering this film fetches what it needs by itself, once, about {need} MB. {}", names.join(" and "), open.len(), lines.len(), if open.len() == 1 { "was" } else { "were" }, command(&words)) + ". Without a download: your own recording, <voice src=\"me.wav\" words=\"me.json\">")
 }
 
@@ -425,7 +427,7 @@ pub fn note(text: &str) {
 }
 
 pub fn deaf() -> Option<String> {
-    (!fetches() && !stands(&LISTENER)).then(|| format!("the speech model that hears words is not on this computer yet. {}", command(&["hearing"])))
+    (!fetches() && !listen::ready(None) && !stands(&LISTENER)).then(|| format!("the speech model that hears words is not on this computer yet. {}", command(&["hearing"])))
 }
 
 static WORKERS: Mutex<Vec<(&'static str, Worker)>> = Mutex::new(vec![]);
@@ -668,7 +670,7 @@ fn say(dir: &Path, lines: &[(&Line, &(PathBuf, PathBuf))]) -> Result<(), String>
                 use_python(tool, dir, jobs, &format!("the {} voice", language(lang)), &format!("voice {word}")).map_err(|m| format!("the voice could not be made: {m}"))?;
             }
         }
-        use_python(&LISTENER, dir, &hearing, "the speech model that finds the time of each word", &format!("voice {word}"))?;
+        hear(dir, &hearing, &format!("voice {word}"))?;
         for i in open {
             let (l, f) = lines[i];
             let json = trial(&f.1, take);
@@ -703,7 +705,32 @@ fn say(dir: &Path, lines: &[(&Line, &(PathBuf, PathBuf))]) -> Result<(), String>
 }
 
 pub fn listen(job: Value, dir: &Path) -> Result<(), String> {
-    use_python(&LISTENER, dir, &[job], "the speech model that hears words", "voice hearing")
+    hear(dir, &[job], "voice hearing")
+}
+
+fn hears(lang: &str) -> bool {
+    listen::ready(Some(lang)) || stands(&LISTENER)
+}
+
+fn heard_as(word: &str) -> &str {
+    match word.strip_prefix("hearing-") {
+        Some(l) => l,
+        None => MORE.iter().find(|m| m.name == word || m.lang == word && word != "en").map(|m| m.lang).or_else(|| VOICES.iter().find(|v| v.lang == word || v.name == word).map(|v| v.lang)).unwrap_or("en"),
+    }
+}
+
+fn hear(dir: &Path, jobs: &[Value], words: &str) -> Result<(), String> {
+    if let Some(m) = jobs.iter().find_map(|j| j["model"].as_str()).filter(|_| !stands(&LISTENER)) {
+        return Err(format!("there is no model \"{m}\" any more: PostyFrames hears words by itself now. Leave \"{m}\" out"));
+    }
+    let old = jobs.iter().any(|j| j["model"].is_string());
+    let kept = !fetches() && stands(&LISTENER) && jobs.iter().any(|j| !listen::ready(j["language"].as_str()));
+    if old || kept {
+        return use_python(&LISTENER, dir, jobs, "the speech model that hears words", words);
+    }
+    listen::run(jobs, fetches()).or_else(|why| {
+        if !stands(&LISTENER) || why.contains("no speech was heard") { Err(why) } else { use_python(&LISTENER, dir, jobs, "the speech model that hears words", words) }
+    })
 }
 
 fn install(tool: &Tool) -> Result<(), String> {
@@ -757,7 +784,11 @@ pub fn fetch(wanted: &[String]) -> Result<String, String> {
         langs = all.iter().map(|l| l.to_string()).collect();
     }
     for l in &langs {
-        if l != "hearing" && !MORE.iter().any(|m| m.name == l) {
+        if let Some(own) = l.strip_prefix("hearing-") {
+            if !listen::knows(own) {
+                return Err(format!("words in \"{own}\" can't be heard yet. There are: {}", listen::languages().join(", ")));
+            }
+        } else if l != "hearing" && !MORE.iter().any(|m| m.name == l) {
             choose(Some(l), None)?;
         }
     }
@@ -784,7 +815,15 @@ pub fn fetch(wanted: &[String]) -> Result<String, String> {
             out += &format!("{}  {}\n", mine[0].lang, mine.iter().map(|m| m.name).collect::<Vec<_>>().join(", "));
         }
     }
-    install(&LISTENER).map_err(|m| failed("the speech model".into(), m))?;
+    let mut hearing: Vec<&str> = langs.iter().map(|l| heard_as(l)).collect();
+    hearing.sort();
+    hearing.dedup();
+    for l in hearing.into_iter().map(Some).chain([None]) {
+        listen::fetch(l).map_err(|m| failed("the part that hears words".into(), m))?;
+    }
+    for l in langs.iter().filter_map(|l| l.strip_prefix("hearing-")) {
+        out += &format!("{l}  hearing words\n");
+    }
     let _ = fs::remove_dir_all(place.join("voice").join("uv"));
     Ok(format!("{out}In {}. These voices now work without network, and nothing is written there. {}", place.display(), if std::env::var_os("PF_STORE").is_some() { "Keep PF_STORE set to this folder when films are made." } else { "Set PF_STORE to use another folder." }))
 }
@@ -804,8 +843,8 @@ pub fn list() -> String {
     for m in &MORE {
         out += &format!("  {}  {:<10} {:<16} Apache 2.0{}\n", m.lang, m.name, m.who, if m.credit.is_empty() { "" } else { ", owes a credit line, which `check` prints" });
     }
-    out += &format!("\nNobody who speaks Hindi has listened to the Hindi voices yet: let somebody listen before a film goes out. `postyframes fetch voice hi`, or a name such as `fetch voice ff_siwis`, brings them: about {} MB, once.\n", SPEAKER.size + LISTENER.size);
-    let own = TALKER.size + LISTENER.size;
+    out += &format!("\nNobody who speaks Hindi has listened to the Hindi voices yet: let somebody listen before a film goes out. `postyframes fetch voice hi`, or a name such as `fetch voice ff_siwis`, brings them: about {} MB, once.\n", SPEAKER.size + 40);
+    let own = TALKER.size + 40;
     out += &format!("What they download, once: `postyframes fetch voice en` about {} MB, any other language about {own} MB, and a second one nothing more. Rendering fetches only what the film needs: about {} MB for the default English voices, by Kokoro.\n", SPEAKER.size + own, SPEAKER.size);
     out + "`check` and `render` print the credits a film owes.\nAnother language, or your own voice: record it, <voice src=\"me.wav\" words=\"me.json\">; `postyframes hear me.wav -o me.json` writes down its words.\nWithout network: run `postyframes fetch voice fr` during setup (`fetch voice` for all). PF_STORE sets the folder.\n"
 }
@@ -813,6 +852,13 @@ pub fn list() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_voice_brings_the_part_that_hears_its_language() {
+        for (word, lang) in [("hearing", "en"), ("hearing-ja", "ja"), ("fr", "fr"), ("hi", "hi"), ("hf_beta", "hi"), ("ff_siwis", "fr"), ("de-man", "de"), ("en", "en"), ("af_bella", "en")] {
+            assert_eq!(heard_as(word), lang, "{word}");
+        }
+    }
 
     fn shaky(data: Vec<u8>, breaks: usize, ranges: bool) -> (String, Arc<Mutex<Vec<String>>>) {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

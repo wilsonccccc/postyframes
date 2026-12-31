@@ -16,7 +16,7 @@ const LONG: f64 = 7.0;
 const SHORT: f64 = 1.0;
 const PACE: f64 = 17.0;
 
-fn joined(words: &[Word]) -> String {
+pub fn joined(words: &[Word]) -> String {
     let mut out = String::new();
     for w in words {
         let close = |c: Option<char>| c.is_some_and(lang::close_script);

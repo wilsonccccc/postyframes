@@ -75,7 +75,7 @@ fn joined(mut all: Vec<trim::Rest>) -> Vec<trim::Rest> {
 }
 
 fn some(words: &[trim::Word]) -> String {
-    let all = |w: &[trim::Word]| w.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ");
+    let all = crate::subs::joined;
     if words.len() <= 14 { all(words) } else { format!("{} … {}", all(&words[..7]), all(&words[words.len() - 7..])) }
 }
 

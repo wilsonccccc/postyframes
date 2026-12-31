@@ -75,6 +75,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/cutlist.rs`, `tests/cuts/` | timelines of other programs (`.otio`, `.fcpxml`, `.xml`, `.edl`) turned into a film |
 | `src/edit.rs`, `src/editor.html` | `postyframes edit`: the timeline and the page on which a person changes the film file; `src/preview.rs` serves it |
 | `src/draw.rs`, `src/vector.rs` | 2D drawing |
+| `src/flow.rs` | drawings that become one another |
 | `src/formula.rs`, `src/script.rs` | formulas and JavaScript |
 | `src/page.js`, `src/canvas.js` | the page that libraries see: elements, timers, canvas. `script.rs` runs it once along film time and writes the changes into the film |
 | `src/three.js` | stands in for the WebGL renderer of three.js: writes its scene, frame by frame, as a `<world>` |
@@ -91,6 +92,7 @@ Then make a short film of your own. What confuses you there is worth an issue: y
 | `src/ear.rs` | how a person hears it, calculated: loudness (ISO 532-1), sharpness (DIN 45692), roughness, wavering, pitch, attack, decay, repeats |
 | `src/wave.rs` | reads WAV files of any rate without ffmpeg |
 | `src/aim.rs` | what a good sound for one moment of a film is like |
+| `src/listen.rs`, `vendor/tinyasr/` | hears the words of a recording and their times, in 73 languages, without Python; the speech library it stands on |
 | `src/voice.rs` | built-in voices, their licences, `fetch`, the kept Python workers |
 | `src/cutout.rs`, `src/person.rs`, `assets/stepout.onnx` | `cutout`: a person cut out of a clip. The model, how it is read and run, where it looks; steadying, the colour of the edge, the answer in numbers |
 | `src/spoken.rs` | numbers, prices, dates and times as spoken words in six languages; finds missing or doubled phrases |

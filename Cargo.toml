@@ -39,6 +39,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 openh264 = { version = "0.9.10", default-features = false, features = ["libloading"] }
 bzip2-rs = "0.1.2"
+flate2 = "1.1.11"
+tinyasr = { path = "vendor/tinyasr" }
 sha2 = "0.10"
 rquickjs = { version = "0.15.0", default-features = false }
 

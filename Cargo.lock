@@ -1418,6 +1418,7 @@ dependencies = [
  "earcutr",
  "ego-tree",
  "fearless_simd",
+ "flate2",
  "glifo",
  "gltf",
  "icu_segmenter",
@@ -1433,6 +1434,7 @@ dependencies = [
  "sha2",
  "skrifa",
  "taffy",
+ "tinyasr",
  "velato",
  "vello_cpu",
  "wgpu",
@@ -1923,6 +1925,10 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

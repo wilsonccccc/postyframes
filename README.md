@@ -231,7 +231,7 @@ What an agent gets that it would otherwise need pictures or guesswork for:
 
 ## Voice
 
-Eight languages, all on your computer: `<film lang="fr">` picks the voice. The first `render` downloads it: Kokoro about 1.3 GB, all invented voices together about 0.7 GB, the word times about 0.4 GB. It says so first and then shows how far it is. `check` and the other reading commands never download: they estimate the times of the words from the text and name the command, `postyframes fetch voice fr`. Your own recordings need nothing extra.
+Eight languages, all on your computer: `<film lang="fr">` picks the voice. The first `render` downloads it: Kokoro about 1.3 GB, all invented voices together about 0.7 GB, the word times about 40 MB for each language. It says so first and then shows how far it is. `check` and the other reading commands never download: they estimate the times of the words from the text and name the command, `postyframes fetch voice fr`. Your own recordings need nothing extra.
 
 | Language | Speakers | Whose voice it is | Licence, read at its source on 23 December 2026 |
 |---|---|---|---|

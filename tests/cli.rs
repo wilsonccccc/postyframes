@@ -7231,7 +7231,7 @@ fn a_recording_nobody_has_heard_is_named_and_nothing_is_downloaded() {
     let see = |args: &[&str]| at_home(args, &d.join("store"), Some(&path));
     std::fs::write(&f, spoken_film("", "<voice src=\"me.wav\"/><captions/>", "Radio")).unwrap();
     let (code, text) = see(&["check", f.to_str().unwrap()]);
-    assert!(code == 0 && text.contains("voice-away") && text.contains("postyframes fetch voice hearing`") && text.contains("400 MB"), "{text}");
+    assert!(code == 0 && text.contains("voice-away") && text.contains("postyframes fetch voice hearing`") && text.contains("about 39 MB") && !text.contains("\"uv\""), "{text}");
     assert!(!text.contains("never says") && !text.contains("no words to show") && !text.contains("needs a <voice>"), "{text}");
     assert!(text.contains("warning dead-time") && text.contains("This time is estimated"), "{text}");
     let made = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=3", "-f", "lavfi", "-i", "sine=f=500:d=3:r=48000", "-pix_fmt", "yuv420p"]).arg(d.join("me.mp4")).status().unwrap();
@@ -7374,7 +7374,7 @@ fn every_built_in_voice_is_understood_when_it_is_there() {
     for block in all.split("= ").filter(|b| !b.trim().is_empty()) {
         let mut lines = block.lines();
         let (lang, line) = (lines.next().unwrap(), lines.next().unwrap());
-        if !store.join("voice/voices/tried").exists() || !store.join("voice/hearing/tried").exists() {
+        if !store.join("voice/voices/tried").exists() || !store.join("voice/ears").exists() {
             eprintln!("skipped {lang}: run postyframes fetch voice {lang} to try it");
             continue;
         }
@@ -9536,7 +9536,7 @@ fn hindi_has_a_voice_and_other_languages_have_more_by_name() {
     };
     let hindi = "रात दस बजे से पहले ऑर्डर करें, और आपकी रोटी तैयार मिलेगी।";
     let (code, text) = see("lang=\"hi\"", &format!("<voice>{hindi}</voice>"));
-    assert!(code != 1 && text.contains("the Hindi voice is not on this computer yet") && text.contains("fetch voice hi`") && text.contains("about 1700 MB"), "{text}");
+    assert!(code != 1 && text.contains("the Hindi voice is not on this computer yet") && text.contains("fetch voice hi`") && text.contains("about 1334 MB"), "{text}");
     assert!(!text.contains("voice-language") && !text.contains("Pokka"), "{text}");
     let (_, text) = see("lang=\"fr\"", &format!("<voice>{hindi}</voice>"));
     assert!(text.contains("voice-language") && text.contains("Write lang=\"hi\""), "{text}");
@@ -9556,7 +9556,7 @@ fn hindi_has_a_voice_and_other_languages_have_more_by_name() {
 #[test]
 fn a_price_is_said_in_words_and_shown_in_digits() {
     let store = std::env::var_os("PF_STORE").map(std::path::PathBuf::from).unwrap_or_default();
-    if !store.join("voice/voices/tried").exists() || !store.join("voice/hearing/tried").exists() {
+    if !store.join("voice/voices/tried").exists() || !store.join("voice/ears").exists() {
         eprintln!("skipped: run postyframes fetch voice de with PF_STORE set to try it");
         return;
     }
@@ -11483,7 +11483,7 @@ fn a_round_thing_has_the_same_sides_in_the_whole_film_in_parts_and_from_a_pack()
 #[test]
 fn an_invented_english_voice_says_prices_in_words_and_the_captions_keep_digits() {
     let store = std::env::var_os("PF_STORE").map(std::path::PathBuf::from).unwrap_or_default();
-    if !store.join("voice/voices/tried").exists() || !store.join("voice/hearing/tried").exists() {
+    if !store.join("voice/voices/tried").exists() || !store.join("voice/ears").exists() {
         eprintln!("skipped: run postyframes fetch voice en with PF_STORE set to try it");
         return;
     }
@@ -11494,35 +11494,6 @@ fn an_invented_english_voice_says_prices_in_words_and_the_captions_keep_digits()
     assert!(code < 2 && text.contains("Credits this film owes") && !text.contains("voice-words") && !text.contains("does not say"), "{text}");
     let words = std::fs::read_dir(d.join(".postyframes/voice")).unwrap().flatten().map(|f| f.path()).find(|p| p.extension().is_some_and(|e| e == "json")).unwrap();
     assert!(std::fs::read_to_string(words).unwrap().contains("forty-nine"));
-    std::fs::remove_dir_all(d).unwrap();
-}
-
-#[test]
-fn a_halt_inside_a_phrase_is_shortened_and_the_word_times_follow() {
-    let python = std::env::var_os("PF_STORE").map(|s| std::path::PathBuf::from(s).join("voice/hearing/env/bin/python")).unwrap_or_default();
-    if !python.exists() {
-        eprintln!("skipped: run postyframes fetch voice en with PF_STORE set to try it");
-        return;
-    }
-    let d = temp("halts");
-    tones(&d, &[("a.wav", "aevalsrc='0.4*sin(1300*t)*(between(t,0.1,1)+between(t,1.5,1.9)+between(t,2.5,3.4))':d=3.6:s=24000")]);
-    let code = r#"
-import sys, json, subprocess, numpy as np
-head = open("tools/hear.py", encoding="utf-8").read().split("for line in sys.stdin")[0].replace("os.dup2(2, 1)", "")
-exec(head)
-path = sys.argv[1]
-raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"], capture_output=True).stdout
-sound = np.frombuffer(raw, dtype=np.float32)
-words = [["No", 0.1, 0.5], ["queue.", 0.5, 1.0], ["Ready", 1.5, 1.9], ["to", 2.5, 2.7], ["ride?", 2.7, 3.4]]
-cuts = halts(words, sound)
-less = mended(path, words, cuts)
-print(json.dumps([len(cuts), less, words]))
-"#;
-    let o = Command::new(&python).args(["-c", code]).arg(d.join("a.wav")).output().unwrap();
-    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&o.stderr)));
-    let less = v[1].as_f64().unwrap();
-    assert!(v[0] == 1 && (less - 0.52).abs() < 0.04, "{v}");
-    assert!((v[2][3][1].as_f64().unwrap() - (2.5 - less)).abs() < 0.001 && v[2][2][1] == 1.5, "{v}");
     std::fs::remove_dir_all(d).unwrap();
 }
 
