@@ -55,11 +55,14 @@ const part = (g, group) => {
   for (let i = from; i < to; i++) out.push(g.index ? g.index.getX(i) : i);
   return out;
 };
+const FELT = ["normalMap", "roughnessMap", "metalnessMap", "aoMap"];
+const laid = (m) => m.map ?? FELT.map((k) => m[k]).find((t) => t);
+const place = (t) => { if (t?.matrixAutoUpdate) t.updateMatrix(); return t ? `${t.flipY} ${t.matrix?.elements.map(n)}` : ""; };
 const solid = (g, group, m) => {
   const p = g.attributes.position, uv = g.attributes.uv, col = m.vertexColors && g.attributes.color, use = part(g, group);
   let pos = list(p, 3), nor = g.attributes.normal && !m.flatShading ? list(g.attributes.normal, 3) : null, uvs = null, tri = Uint32Array.from(use.slice(0, use.length - use.length % 3)), tint = null;
   if (uv) {
-    const t = m.map; if (t?.matrixAutoUpdate) t.updateMatrix(); const e = t?.matrix?.elements;
+    const t = laid(m); if (t?.matrixAutoUpdate) t.updateMatrix(); const e = t?.matrix?.elements;
     uvs = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) {
       const u = read(uv, i, 0), v = read(uv, i, 1), x = e ? e[0] * u + e[3] * v + e[6] : u, y = e ? e[1] * u + e[4] * v + e[7] : v;
@@ -125,7 +128,15 @@ G.__three = (given = {}) => {
     if (m.clippingPlanes?.length || it.clippingPlanes.length) stop(`clippingPlanes of ${who}`, "Cut the geometry, or cover the part");
     if (m.blending > 1) stop(`${{ 2: "AdditiveBlending", 3: "SubtractiveBlending", 4: "MultiplyBlending" }[m.blending] ?? "CustomBlending"} of ${who}`, "Use NormalBlending with a brighter colour, or lay a second canvas over it with mix-blend-mode: screen");
     if (m.depthTest === false) stop(`depthTest: false of ${who}`, "Move the thing nearer to the camera, or lay a second canvas over the first");
-    for (const k of ["normalMap", "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "emissiveMap", "specularMap", "clearcoatNormalMap"]) if (m[k]) warn(`${k} of ${who} is left out: of all pictures only map is drawn`);
+    const file = (t) => { const pic = t?.image ?? t?.source?.data; return pic?.localName === "img" ? pic.getAttribute("src") : null; };
+    const felt = {};
+    for (const k of FELT) if (m[k] && kind !== "MeshBasicMaterial") {
+      const src = file(m[k]);
+      if (!src) warn(`${k} of ${who} is left out: it is no picture file. Save it as a file and load it with TextureLoader`);
+      else if (place(m[k]) !== place(laid(m))) warn(`${k} of ${who} is left out: its repeat, offset or flipY differs from the map's. Give both the same`);
+      else felt[k] = src;
+    }
+    for (const k of ["bumpMap", "lightMap", "emissiveMap", "specularMap", "clearcoatNormalMap"]) if (m[k]) warn(`${k} of ${who} is left out: map, normalMap, roughnessMap, metalnessMap and aoMap are drawn`);
     for (const k of ["alphaMap", "displacementMap"]) if (m[k]) stop(`material.${k}`, "Use a map with transparent places, or change the points of the geometry");
     out.color = m.color ? hex(rgb(m.color)) : "#ffffff";
     if (m.map) {
@@ -145,8 +156,13 @@ G.__three = (given = {}) => {
     else if (Math.max(...shone) > 0.4) { out.color = hex(shone.map((v, i) => v + 0.3 * (m.color ? rgb(m.color)[i] : 0))); out.glow = ""; out.light = "off"; }
     else if (Math.max(...shone) > 0) out.color = hex(rgb(m.color).map((v, i) => v + shone[i]));
     if (!plain) {
-      const rough = m.roughnessMap ? 0.6 * (m.roughness ?? 1) : m.roughness ?? (m.shininess !== undefined ? 1 - Math.min(0.95, Math.log2(1 + m.shininess) / 10) : 1);
-      out.shine = n(Math.max((1 - rough) * 0.95, (m.clearcoat ?? 0) * 0.95)); out.metal = n(m.metalnessMap ? 0 : m.metalness ?? 0);
+      const rough = m.roughnessMap && !felt.roughnessMap ? 0.6 * (m.roughness ?? 1) : m.roughness ?? (m.shininess !== undefined ? 1 - Math.min(0.95, Math.log2(1 + m.shininess) / 10) : 1);
+      out.shine = n(Math.max((1 - rough) * 0.95, (m.clearcoat ?? 0) * 0.95)); out.metal = n(m.metalnessMap && !felt.metalnessMap ? 0 : m.metalness ?? 0);
+      if (felt.roughnessMap || felt.metalnessMap || felt.aoMap) {
+        out["data-raw-feel"] = [felt.roughnessMap, felt.metalnessMap, felt.aoMap, n(rough), n(m.metalness ?? 0), n(felt.aoMap ? m.aoMapIntensity ?? 1 : 0)].map((v) => v ?? "").join("|");
+        delete out.shine; delete out.metal;
+      }
+      if (felt.normalMap) out["data-raw-bump"] = [felt.normalMap, n(m.normalScale?.x ?? 1), n((m.normalScale?.y ?? 1) * (m.normalMap.flipY === false ? -1 : 1))].join("|");
       if (m.transmission > 0.3) out.glass = String(n(Math.min(2.4, Math.max(1, m.ior ?? 1.5))));
     }
     return out;
@@ -268,10 +284,9 @@ G.__three = (given = {}) => {
           } else {
             if (g.morphAttributes?.position && o.morphTargetInfluences?.some((v) => v)) {
               const how = o.morphTargetInfluences.map(n);
-              id = keep(stamp(g, `${i} morph ${how} ${m.side} ${!!m.flatShading} ${m.map?.uuid}`), () => { const made = solid(g, group, m), p = g.attributes.position; how.forEach((k, j) => { const t = g.morphAttributes.position[j]; if (k && t) for (let v = 0; v < p.count; v++) for (let c = 0; c < 3; c++) made[0][v * 3 + c] += k * (g.morphTargetsRelative ? read(t, v, c) : read(t, v, c) - read(p, v, c)); }); made[1] = null; return made; });
+              id = keep(stamp(g, `${i} morph ${how} ${m.side} ${!!m.flatShading} ${place(laid(m))}`), () => { const made = solid(g, group, m), p = g.attributes.position; how.forEach((k, j) => { const t = g.morphAttributes.position[j]; if (k && t) for (let v = 0; v < p.count; v++) for (let c = 0; c < 3; c++) made[0][v * 3 + c] += k * (g.morphTargetsRelative ? read(t, v, c) : read(t, v, c) - read(p, v, c)); }); made[1] = null; return made; });
             } else {
-              const t = m.map; if (t?.matrixAutoUpdate) t.updateMatrix();
-              id = keep(stamp(g, `${i} ${m.side} ${!!m.flatShading} ${!!m.vertexColors} ${t ? `${t.flipY} ${t.matrix?.elements.map(n)}` : ""}`), () => solid(g, group, m));
+              id = keep(stamp(g, `${i} ${m.side} ${!!m.flatShading} ${!!m.vertexColors} ${place(laid(m))}`), () => solid(g, group, m));
             }
           }
           attrs["data-raw"] = id;

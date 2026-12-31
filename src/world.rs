@@ -512,6 +512,37 @@ fn stitch(q: V3, n: V3) -> f32 {
 
 const INSIDE: V3 = [0.45, 0.2, 0.13];
 
+fn felt_from(mesh: &mut Mesh, feel: Option<&str>, bump: Option<&str>, dir: &std::path::Path) -> Result<(), String> {
+    let open = |file: &str| -> Result<image::RgbImage, String> {
+        let bytes = crate::film::fetch(dir, file)?;
+        Ok(crate::film::upright(&bytes).ok_or_else(|| crate::film::unread(&bytes, file))?.to_rgb8())
+    };
+    let num = |v: Option<&&str>| v.and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+    if let Some(v) = feel {
+        let part: Vec<&str> = v.split('|').collect();
+        let all = [0, 1, 2].map(|i| part.get(i).filter(|f| !f.is_empty()).map(|f| open(f)));
+        let all = all.into_iter().map(Option::transpose).collect::<Result<Vec<_>, _>>()?;
+        let (w, h) = all.iter().flatten().map(|i| i.dimensions()).max().unwrap_or((1, 1));
+        let all: Vec<Option<image::RgbImage>> = all.into_iter().map(|i| i.map(|i| if i.dimensions() == (w, h) { i } else { image::imageops::resize(&i, w, h, image::imageops::FilterType::Triangle) })).collect();
+        let (rough, metal, much) = (num(part.get(3)), num(part.get(4)), num(part.get(5)).clamp(0.0, 1.0));
+        let at = |k: usize, c: usize, i: usize| all[k].as_ref().map_or(255, |p| p.as_raw()[i * 3 + c]);
+        let px: Vec<[u8; 3]> = (0..(w * h) as usize).map(|i| [at(0, 1, i), at(1, 2, i), (255.0 - (255 - at(2, 0, i)) as f32 * much) as u8]).collect();
+        let mean = |c: usize| px.iter().map(|p| p[c] as f64).sum::<f64>() as f32 / px.len().max(1) as f32 / 255.0;
+        let (r, m) = (mean(0) * rough, mean(1) * metal);
+        let made = std::sync::Arc::new(Tex::feel(w, h, px, rough, metal));
+        mesh.mats.iter_mut().for_each(|x| (x.feel, x.rough, x.metal) = (Some(made.clone()), r, m));
+    }
+    if let Some(v) = bump {
+        let part: Vec<&str> = v.split('|').collect();
+        let img = open(part[0])?;
+        let (x, y) = (num(part.get(1)), num(part.get(2)));
+        let px = img.pixels().map(|p| [if x < 0.0 { 255 - p[0] } else { p[0] }, if y < 0.0 { 255 - p[1] } else { p[1] }, p[2]]).collect();
+        let made = std::sync::Arc::new(Tex::bump(img.width(), img.height(), px, x.abs()));
+        mesh.mats.iter_mut().for_each(|m| m.bump = Some(made.clone()));
+    }
+    Ok(())
+}
+
 fn blurred_by(rough: f32, b: V3) -> f32 {
     let long = dot(b, b).clamp(0.05, 1.0);
     (rough * rough * rough * rough + (1.0 / long - 1.0) * 2.0).sqrt().sqrt().min(1.0)
@@ -3844,6 +3875,9 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     m.cut = Some(0.5);
                 }
             }
+        }
+        if a("data-raw-world").is_some() && g("shape") == Some("raw") {
+            felt_from(&mut mesh, g("data-raw-feel"), g("data-raw-bump"), dir).map_err(|m| format!("{place} {m}"))?;
         }
         let mut fade = Num::Still(1.0);
         if let Some(v) = g("opacity").filter(|v| v.contains('{')) {
@@ -7838,10 +7872,11 @@ pub fn schema() -> serde_json::Value {
         "units": "y is up, floor 0, 1 unit: one object. pos, turn (degrees), scale: \"x y z\". pos: bottom of thing model text flame lathe cut pressed mountain; middle of box, torus, plain: y = half their height",
         "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints; no others",
         "world": {"light": "day golden studio soft product food beauty night space: sets sun to spot", "sun": "from x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, sky:name (photo)", "haze": "distance", "stars": "0 to 6", "finish": "filmed: real metal", "spot": "pool of light", "window": "sun through 3x3 panes, blinds or door; window-on id, -size \"w h\", -soft 2", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s", "fov": "35", "shadows": "off", "aa": "1 to 4"},
-        "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera flies it, looks at on", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
+        "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera path", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
         "mood": "<mood at=\"3s\" over=\"4s\" light=\"golden\"/> or sun to spot",
         "morph": "<morph on=\"ball\" to=\"vase\" at=\"2s\"/>",
-        "coat": "<coat on color at over way edge/>: new material",
+        "coat": "<coat on color at over way edge/>",
+        "press": "<press on by soft/>: dent",
         "set": "<set name=\"meadow\" colors seed without light=\"0 to 1\" wind/> Lists: postyframes sets [name]",
         "thing": "<thing name=\"desk-lamp\" id=\"lamp\" pos turn scale colors=\"#main #second\"/> phone, laptop: screen=\"app.mp4\" (or .png; also screen-start -skip -loop -volume -glare -fit=contain) or a <skin> inside. Lists: postyframes things 3d [name]",
         "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "hair, 0.03", "flat": "sharp faces", "thin": "light passes", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
