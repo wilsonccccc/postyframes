@@ -361,6 +361,22 @@ fn seen_through(m: &[f64; 9], r: Rect) -> Rect {
     [(r.x0, r.y0), (r.x1, r.y0), (r.x0, r.y1), (r.x1, r.y1)].iter().filter_map(|p| project(m, p.0, p.1)).map(|p| Rect::new(p.0, p.1, p.0, p.1)).reduce(|a, b| a.union(b)).unwrap_or(r)
 }
 
+fn shaded(p: Option<Paint>, by: f32) -> Option<Paint> {
+    let darker = |c: crate::style::Color| {
+        let [r, g, b, a] = c.components;
+        crate::style::Color::new([r * (1.0 - by), g * (1.0 - by), b * (1.0 - by), a])
+    };
+    Some(match p? {
+        p if by <= 0.0 => p,
+        Paint::Solid(c) => Paint::Solid(darker(c)),
+        Paint::Shade(mut g, at) => {
+            g.stops.iter_mut().for_each(|s| s.color = darker(s.color.to_alpha_color()).into());
+            Paint::Shade(g, at)
+        }
+        p => p,
+    })
+}
+
 fn ground(s: &Style) -> Option<Tint> {
     s.fills.iter().find_map(|f| if let Fill::Solid(c) = f { Some(*c) } else { None })
 }
@@ -1137,6 +1153,7 @@ impl Walk<'_> {
                 let now_at = Now { t: self.t, u: 0.0, slots: &slots };
                 let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64, Option<(f64, f64)>)> = Default::default();
                 let (mut open, mut wraps): (&[usize], usize) = (&[], 0);
+                let mut dropped: Vec<usize> = vec![];
                 let mut flows: Vec<(&crate::flow::Flow, Vec<crate::flow::Caught>)> = d.flows.iter().filter(|f| f.on(self.t)).map(|f| (f, vec![])).collect();
                 flows.sort_by_key(|f| std::cmp::Reverse(f.0.end()));
                 for i in d.now(self.t) {
@@ -1185,19 +1202,22 @@ impl Walk<'_> {
                     let mut part = if d.stagger > 0.0 { pose(s, &n.moves, self.t - i as f64 * d.stagger, own).draw } else { now.draw };
                     let (mut place, mut seen, mut tint) = (place, 1.0, now.color);
                     let mut clips: Vec<(vello_cpu::kurbo::BezPath, Affine)> = vec![];
-                    let mut lens: Option<(Affine, (f64, f64), Rect)> = None;
+                    let mut lens: Option<(Affine, (f64, f64), usize)> = None;
                     for &g in &x.groups {
                         let (pose, at, shown, turned) = &poses[&g];
                         place = place * *at * pose.at;
-                        if let (Some(back), Some((_, tilt, area))) = (d.groups[g].side, lens) {
+                        if let (Some(back), None, true) = (d.groups[g].side, lens, x.groups.iter().any(|g| d.groups[*g].fold.is_some())) {
+                            seen *= if back { 0.0 } else { 1.0 };
+                        }
+                        if let (Some(back), Some((_, tilt, who))) = (d.groups[g].side, lens) {
                             if back == crate::vector::Bend::front(tilt) {
                                 seen = 0.0;
                             } else if back {
-                                place = crate::vector::Bend::behind(tilt, area) * place;
+                                place = crate::vector::Bend::behind(tilt, d.groups[who].area) * place;
                             }
                         }
                         if let Some(tilt) = turned.filter(|_| lens.is_none()) {
-                            lens = Some((place, tilt, d.groups[g].area));
+                            lens = Some((place, tilt, g));
                             place = Affine::IDENTITY;
                         }
                         if let Some(c) = d.groups[g].clip.as_ref().filter(|_| !around.contains(&g)) {
@@ -1208,7 +1228,7 @@ impl Walk<'_> {
                                 }
                             }
                             match lens {
-                                Some((outer, tilt, area)) => clips.push((crate::vector::Bend::new(place, tilt, area).path(&c), outer)),
+                                Some((outer, tilt, who)) => clips.push((d.groups[who].bend(place, tilt).path(&c), outer)),
                                 None => clips.push((c, place)),
                             }
                         }
@@ -1220,19 +1240,21 @@ impl Walk<'_> {
                         continue;
                     }
                     let raw = path;
-                    let bend = lens.map(|(outer, tilt, area)| {
-                        let b = crate::vector::Bend::new(place, tilt, area);
+                    let dim = lens.map_or(0.0, |(_, tilt, who)| d.groups[who].dimmed(tilt)) as f32;
+                    let bend = lens.map(|(outer, tilt, who)| {
+                        let b = d.groups[who].bend(place, tilt);
                         place = outer;
                         b
                     });
                     let path = bend.as_ref().map_or(std::borrow::Cow::Borrowed(&*raw), |b| std::borrow::Cow::Owned(b.path(&raw)));
-                    let ink = |k: Ink| match k {
+                    let ink = |k: Ink| shaded(match k {
                         Ink::None => None,
                         Ink::Current => Some(Paint::Solid(tint)),
                         Ink::Own(c) => Some(Paint::Solid(c)),
                         Ink::Shade(i) => Some(Paint::Shade(d.shades[i].gradient.clone(), bend.as_ref().map_or(Affine::IDENTITY, |b| b.near(raw.bounding_box().center())) * d.shades[i].over(raw.bounding_box()))),
-                    };
+                    }, dim);
                     let (fill, stroke) = x.inks.as_ref().map_or((x.fill, x.stroke), |k| (crate::formula::step(&k[0], self.t).copied().unwrap_or(x.fill), crate::formula::step(&k[1], self.t).copied().unwrap_or(x.stroke)));
+                    let below = lens.filter(|l| fill != Ink::None && !dropped.contains(&l.2)).and_then(|(outer, tilt, who)| d.groups[who].shadow(place, tilt).map(|s| (outer, who, s)));
                     let own = a * seen as f32;
                     let pen = x.pen.as_ref().map(|l| l.at(&now_at)).unwrap_or_default();
                     let nib = |k: &str, d: f64| pen.get(k).and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).map_or(d, |v| v.max(0.0));
@@ -1269,6 +1291,10 @@ impl Walk<'_> {
                         }
                     }
                     let start = self.shot.ops.len();
+                    if let Some((outer, who, (under, soft, dark))) = below {
+                        dropped.push(who);
+                        self.shot.ops.extend([Op::Blur(soft as f32, outer), Op::Draw(Shape2::Path(under.path(&raw)), Paint::Solid(crate::style::Color::new([0.0, 0.0, 0.0, 1.0])), outer, own * dark as f32), Op::Pop]);
+                    }
                     clips.iter().for_each(|(c, m)| self.shot.ops.push(Op::Clip(c.clone(), *m)));
                     let first = self.shot.ops.len();
                     if let Some(c) = ink(fill).filter(|_| part > 0.002) {

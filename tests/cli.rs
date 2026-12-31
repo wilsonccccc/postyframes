@@ -21448,3 +21448,34 @@ fn drawings_become_one_and_are_exactly_the_old_before_and_the_new_after() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_part_folds_round_its_edge_with_a_shadow_and_lies_flat_after() {
+    let d = temp("fold");
+    let f = d.join("f.html");
+    let write = |inner: &str| std::fs::write(&f, format!(r##"<film width="600" height="400" fps="30" style="background:#ffffff"><scene duration="3s" style="padding:0px"><svg viewBox="0 0 600 400" style="position:absolute; left:0px; top:0px; width:600px; height:400px">{inner}</svg></scene></film>"##)).unwrap();
+    let picture = |inner: &str, at: &str| {
+        write(inner);
+        let png = d.join("p.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&png).unwrap().to_rgb8()
+    };
+    let page = |fold: &str| format!(r##"<g {fold}><g side="front"><rect x="100" y="100" width="200" height="200" fill="#ff0000"/></g><g side="back"><rect x="100" y="100" width="200" height="200" fill="#0000ff"/></g></g>"##);
+    let shut = page(r##"fold="right" at="1s" time="1s""##);
+    let (before, mid, after) = (picture(&shut, "0.5"), picture(&shut, "1.4"), picture(&shut, "2.5"));
+    assert_eq!((before.get_pixel(200, 200).0, before.get_pixel(400, 200).0), ([255, 0, 0], [255, 255, 255]));
+    assert_eq!((after.get_pixel(200, 200).0, after.get_pixel(400, 200).0), ([255, 255, 255], [0, 0, 255]), "it lies on the other side of its edge");
+    let red = |p: &image::RgbImage| p.enumerate_pixels().filter(|(_, _, c)| c[0] > 120 && c[1] < 40 && c[2] < 40).fold((600, 400, 0), |m, (x, y, _)| (m.0.min(x), m.1.min(y), m.2.max(x)));
+    let (left, top, right) = red(&mid);
+    assert!(left > 110 && top < 96 && (297..=303).contains(&right), "it stands up towards the viewer and stays held at its edge: {left} {top} {right}");
+    assert!(mid.pixels().any(|c| c[0] == c[1] && c[1] == c[2] && (120..250).contains(&c[0])), "it throws a shadow while it stands");
+    let open = picture(&page(r##"fold="right 180 0" at="1s" time="1s""##), "2.5");
+    assert!(open == before, "opened again it is the drawing as it was written");
+    for (bad, says) in [(page(r##"fold="middle""##), "names no edge"), (format!(r##"<g flip="20">{}</g>"##, page(r##"fold="left""##)), "already flips or folds")] {
+        write(&bad);
+        let (code, text) = run(&["check", f.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(says), "{says}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

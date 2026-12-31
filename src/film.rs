@@ -958,7 +958,8 @@ impl Loader<'_> {
 
     fn timing(&mut self, e: ElementRef, s: &mut Style, place: &str) -> f64 {
         let mut at = 0.0;
-        if let Some(words) = e.value().attr("at") {
+        let changes = ["becomes", "fold"].iter().any(|k| e.value().attr(k).is_some()) && e.ancestors().filter_map(ElementRef::wrap).any(|p| p.value().name() == "svg");
+        if let Some(words) = e.value().attr("at").filter(|_| !changes) {
             at = self.when_said(words, place).unwrap_or(at);
             if s.anims.iter().all(|a| a.name == "leave") && e.value().attr("count-from").is_none() && e.value().attr("level").is_none() && e.value().attr("morph").is_none() && e.value().attr("path").is_none() {
                 let u = Units { em: s.size, w: self.w, h: self.h };
@@ -2594,9 +2595,17 @@ impl Loader<'_> {
             if let Some(v) = own.get("side").filter(|v| !["front", "back"].contains(&v.as_str())) {
                 self.fail("svg", &name, format!("side=\"{v}\" is not a side. Use front or back"));
             }
-            let turning = chain.iter().any(|g| out.groups[*g].flip.is_some());
+            let turning = chain.iter().any(|g| out.groups[*g].flip.is_some() || out.groups[*g].fold.is_some());
+            let fold = own.get("fold").and_then(|v| {
+                let at = own.get("at").map_or(Ok(0.0), |w| self.moment(w)).map_err(|m| format!("at: {m}"));
+                let time = attr_seconds(e, "time").map(|v| v.unwrap_or(0.9).max(0.05));
+                at.and_then(|at| time.and_then(|time| vector::Fold::read(v, at, time))).map_err(|m| self.fail("svg", &name, m)).ok()
+            });
+            if fold.is_some() && (flip.is_some() || turning) {
+                self.fail("svg", &name, "fold on or inside a part that already flips or folds is not drawn. Put the parts beside each other, each with a fold of its own");
+            }
             if side.is_some() && !turning {
-                self.fail("svg", &name, "side= says on which face of a turning <g flip=\"…\"> a drawing lies, and none is around it");
+                self.fail("svg", &name, "side= says on which face of a turning <g flip=\"…\"> or <g fold=\"…\"> a drawing lies, and none is around it");
             }
             if flip.is_some() && turning {
                 self.fail("svg", &name, "flip inside a flip is not drawn. Put both turns on one: flip=\"30 {20*sin(t)}\" is around the upright and the level axis, or use <world> for things with real depth");
@@ -2641,7 +2650,7 @@ impl Loader<'_> {
                 }
                 Some(all)
             });
-            if flip.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
+            if flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
                 group = Some(out.groups.len());
                 self.wish(e, self.nodes.len(), group, &name);
                 chain.push(out.groups.len());
@@ -2651,7 +2660,7 @@ impl Loader<'_> {
                     p.0 = out.groups.len();
                 }
                 let on = own_life.map(|l| (l.born.unwrap_or(f64::NEG_INFINITY), l.gone.unwrap_or(f64::INFINITY)));
-                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, side, mist: None });
+                out.groups.push(Group { style: style.clone(), moves, place: at, area: Rect::ZERO, live, name: bare(e), clip, cuts, on, twin, looks, join: e.value().attr("join").map(str::to_string), flip, fold, side, mist: None });
             }
         }
         if tag == "use" {
@@ -2823,7 +2832,7 @@ impl Loader<'_> {
         }
         let mut own = Style::root(self.w);
         own.color = style.color;
-        let group = |name: &str, place: Affine, live: Option<Live>, clip: Option<vello_cpu::kurbo::BezPath>| Group { style: own.clone(), moves: vec![], place, area: Rect::ZERO, live, name: name.into(), clip, cuts: vec![], on: None, twin: None, looks: vec![], join: None, flip: None, side: None, mist: None };
+        let group = |name: &str, place: Affine, live: Option<Live>, clip: Option<vello_cpu::kurbo::BezPath>| Group { style: own.clone(), moves: vec![], place, area: Rect::ZERO, live, name: name.into(), clip, cuts: vec![], on: None, twin: None, looks: vec![], join: None, flip: None, fold: None, side: None, mist: None };
         let live = Live::read(&Attrs::from([("transform".to_string(), h.moves())]), &["transform"], &self.names).unwrap_or_else(|m| {
             self.fail("formula", place, m);
             None

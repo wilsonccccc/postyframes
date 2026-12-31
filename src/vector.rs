@@ -32,12 +32,74 @@ pub struct Group {
     pub mist: Option<crate::mist::Mist>,
     pub join: Option<String>,
     pub flip: Option<String>,
+    pub fold: Option<Fold>,
     pub side: Option<bool>,
 }
 
 pub struct Bend {
     pub inner: Affine,
     pub lens: [f64; 9],
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Edge {
+    fn on(self, r: Rect) -> Point {
+        let c = r.center();
+        match self {
+            Edge::Left => Point::new(r.x0, c.y),
+            Edge::Right => Point::new(r.x1, c.y),
+            Edge::Top => Point::new(c.x, r.y0),
+            Edge::Bottom => Point::new(c.x, r.y1),
+        }
+    }
+}
+
+pub struct Fold {
+    pub edge: Edge,
+    pub turn: (f64, f64),
+    pub at: f64,
+    pub time: f64,
+}
+
+impl Fold {
+    pub fn read(v: &str, at: f64, time: f64) -> Result<Fold, String> {
+        let bad = || format!("fold=\"{v}\" names no edge. Write the edge it is held by, left, right, top or bottom, and if you like how far in degrees: fold=\"left\" closes it over that edge, fold=\"top 120\" stops half way, fold=\"left 180 0\" opens it again");
+        let mut w = v.split_whitespace();
+        let edge = match w.next() {
+            Some("left") => Edge::Left,
+            Some("right") => Edge::Right,
+            Some("top") => Edge::Top,
+            Some("bottom") => Edge::Bottom,
+            _ => return Err(bad()),
+        };
+        let n: Vec<f64> = w.map(|x| x.trim_end_matches("deg").parse::<f64>().ok().filter(|x| (0.0..=180.0).contains(x))).collect::<Option<_>>().ok_or_else(bad)?;
+        let turn = match n[..] {
+            [] => (0.0, 180.0),
+            [to] => (0.0, to),
+            [from, to] => (from, to),
+            _ => return Err(bad()),
+        };
+        Ok(Fold { edge, turn, at, time })
+    }
+
+    fn tilt(&self, t: f64) -> Option<(f64, f64)> {
+        let u = ((t - self.at) / self.time).clamp(0.0, 1.0);
+        let u = if u < 0.5 { 4.0 * u.powi(3) } else { 1.0 - (2.0 - 2.0 * u).powi(3) / 2.0 };
+        let a = self.turn.0 + (self.turn.1 - self.turn.0) * u;
+        (a > 0.05).then_some(match self.edge {
+            Edge::Left => (0.0, -a),
+            Edge::Right => (0.0, a),
+            Edge::Top => (a, 0.0),
+            Edge::Bottom => (-a, 0.0),
+        })
+    }
 }
 
 pub fn flip(v: &str) -> Result<(f64, f64), String> {
@@ -114,14 +176,36 @@ impl Group {
     }
 
     pub fn turned(&self, now: &Now) -> Option<(f64, f64)> {
-        let v = self.flip.as_ref()?;
-        let live = self.live.as_ref().and_then(|l| l.at(now).remove("flip"));
-        let (x, y) = flip(live.as_ref().unwrap_or(v)).ok()?;
+        let (x, y) = match &self.fold {
+            Some(f) => f.tilt(now.t)?,
+            None => {
+                let v = self.flip.as_ref()?;
+                let live = self.live.as_ref().and_then(|l| l.at(now).remove("flip"));
+                flip(live.as_ref().unwrap_or(v)).ok()?
+            }
+        };
         let clear = |a: f64| {
             let off = (a - 90.0).rem_euclid(180.0);
             if off < 1.5 { a - off + 1.5 } else if off > 178.5 { a - off + 178.5 } else { a }
         };
         Some((clear(x), clear(y)))
+    }
+
+    pub fn bend(&self, inner: Affine, tilt: (f64, f64)) -> Bend {
+        self.fold.as_ref().map_or_else(|| Bend::new(inner, tilt, self.area), |f| Bend { inner, lens: crate::draw::plane(tilt, f.edge.on(self.area), self.area.width().max(self.area.height()).max(1.0) * 3.6) })
+    }
+
+    pub fn dimmed(&self, tilt: (f64, f64)) -> f64 {
+        if self.fold.is_some() { 0.3 * (tilt.0.to_radians().sin().abs() + tilt.1.to_radians().sin().abs()).min(1.0) } else { 0.0 }
+    }
+
+    pub fn shadow(&self, inner: Affine, tilt: (f64, f64)) -> Option<(Bend, f64, f64)> {
+        let up = self.dimmed(tilt) / 0.3;
+        let size = self.area.width().max(self.area.height());
+        let edge = self.fold.as_ref()?.edge.on(self.area);
+        let mut lens = crate::draw::plane(tilt, edge, size.max(1.0) * 1e6);
+        (lens[2], lens[5]) = (lens[2] + size * 0.03 * up, lens[5] + size * 0.06 * up);
+        (up > 0.02).then_some((Bend { inner, lens }, size * 0.05 * up, 0.34 * up))
     }
 
     pub fn look(&self, t: f64) -> &Style {

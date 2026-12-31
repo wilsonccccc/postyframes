@@ -100,7 +100,7 @@ pub fn told(film: &crate::film::Film) -> Vec<String> {
                 turns(&format!("{} {}", s.id, n.label), (s.start, end, step), |t| crate::draw::pose(&n.look(t), &n.moves, t, crate::draw::area(n, t)).tilt, &mut out);
             }
             let crate::film::Kind::Drawing(d) = &n.kind else { continue };
-            for g in d.groups.iter().filter(|g| g.flip.is_some()) {
+            for g in d.groups.iter().filter(|g| g.flip.is_some() || g.fold.is_some()) {
                 turns(&format!("{} {} {}", s.id, n.label, g.name), (s.start, end, step), |t| {
                     let slots = d.slots(t - n.since);
                     g.turned(&crate::formula::Now { t, u: 0.0, slots: &slots }).unwrap_or_default()
