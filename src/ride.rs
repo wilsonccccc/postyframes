@@ -111,6 +111,9 @@ impl Pace {
         let mut all: Vec<f64> = (0..=(self.time / STEP).ceil().min(3600.0) as usize).map(|k| (k as f64 * STEP).min(self.time)).chain(self.legs().into_iter().flat_map(|l| [l.2, l.3])).collect();
         all.sort_by(f64::total_cmp);
         all.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        if let Some(end) = all.last_mut() {
+            *end = self.time;
+        }
         all
     }
 
@@ -176,6 +179,11 @@ mod tests {
         let halts = p.halts();
         assert!(halts.len() == 2 && (halts[0].0 - 1.0).abs() < 1e-6 && (halts[0].1 - 1.5).abs() < 1e-6, "{halts:?}");
         assert!((p.along(1.2) - 0.25).abs() < 1e-9 && p.along(0.0) == 0.0 && (p.along(5.0) - 1.0).abs() < 1e-9);
+        for k in 1..200 {
+            let time = k as f64 * 0.37;
+            let p = Pace { stops: vec![0.13, 0.31, 0.77], rest: time / 9.0, time, ease: Ease::Linear };
+            assert!(p.times().last() == Some(&time) && p.walked(&road).last().unwrap().0 == 1.0, "{time}");
+        }
         assert!(p.times().windows(2).all(|w| p.along(w[1]) >= p.along(w[0]) - 1e-12));
         assert!(of("#gone").is_err_and(|m| m.contains("there is no #gone")) && of("half").is_err() && of("120%").is_err());
         assert!(Pace::read(Some("20% 40%"), Some("3s"), 5.0, Ease::Linear, &road, |_| None).is_err_and(|m| m.contains("6.0 s of its 5.0 s")));
