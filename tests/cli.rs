@@ -19860,7 +19860,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 44, "{names:?}");
+    assert_eq!(names.len(), 53, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
@@ -19884,6 +19884,36 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
             assert_eq!(out, 0, "{name} leaves the picture");
         }
     }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn weather_moves_by_itself_and_a_shine_crosses_once() {
+    let d = temp("weather");
+    let f = d.join("f.html");
+    let shot = |css: &str, t: &str| {
+        std::fs::write(&f, format!("<film width=\"400\" height=\"400\"><scene duration=\"3s\"><style>@keyframes k {{ from {{ filter: shine(0) }} to {{ filter: shine(1) }} }}</style><div style=\"position: absolute; inset: 0px; background: linear-gradient(#203050, #506080); {css}\"></div></scene></film>")).unwrap();
+        let o = d.join("o.png");
+        let (code, said) = run(&["still", f.to_str().unwrap(), "--at", t, "-o", o.to_str().unwrap()]);
+        assert!(code == 0, "{said}");
+        image::open(o).unwrap().to_rgb8()
+    };
+    let light = |p: &image::RgbImage, from: u32, to: u32| p.enumerate_pixels().filter(|(x, _, _)| (from..to).contains(x)).map(|(_, _, c)| c.0[0] as u64).sum::<u64>();
+    let bare = shot("", "1");
+    for name in ["rain", "snow", "lights", "ripple", "liquid", "haze"] {
+        let (a, b, again) = (shot(&format!("filter: {name}()"), "1"), shot(&format!("filter: {name}()"), "1.4"), shot(&format!("filter: {name}()"), "1"));
+        assert!(a != b, "{name} stands still");
+        assert!(a == again, "{name} is another one each time");
+        let deep = |p: &image::RgbImage, from: u32| p.enumerate_pixels().filter(|(_, y, _)| (from..from + 60).contains(y)).map(|(_, _, c)| c.0[2] as f64).sum::<f64>() / 24000.0;
+        let (there, seen) = (deep(&bare, 330) - deep(&bare, 10), deep(&a, 330) - deep(&a, 10));
+        assert!(seen > there * 0.6 && seen < there * 1.4, "{name} loses the picture: {seen} of {there}");
+        assert!(shot(&format!("filter: {name}(0)"), "1") == bare, "{name}(0) changes the picture");
+    }
+    let cross = |t: &str| { let p = shot("animation: k 3s linear both", t); (light(&p, 0, 200), light(&p, 200, 400)) };
+    let still = (light(&bare, 0, 200), light(&bare, 200, 400));
+    let (early, late) = (cross("1"), cross("2"));
+    assert!(early.0 - still.0 > 2 * (early.1 - still.1), "{early:?} {still:?}");
+    assert!(late.1 - still.1 > 2 * (late.0 - still.0), "{late:?} {still:?}");
     let _ = std::fs::remove_dir_all(d);
 }
 

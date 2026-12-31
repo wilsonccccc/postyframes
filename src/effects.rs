@@ -106,6 +106,15 @@ pub const ALL: &[Spec] = &[
     spec("dust", Sort::Live, &[amount(0.4)], &[]),
     spec("light-leak", Sort::Live, &[amount(0.6)], &[[255, 70, 30], [255, 190, 90]]),
     spec("film-burn", Sort::Live, &[amount(0.5)], &[]),
+    spec("ripple", Sort::Live, &[amount(0.4), slot("x", Unit::Share, 0.5, 0.0, 1.0, None), slot("y", Unit::Share, 0.5, 0.0, 1.0, None)], &[]),
+    spec("liquid", Sort::Live, &[amount(0.4), slot("size", Unit::Size, 0.16, 8.0, 4000.0, None)], &[]),
+    spec("haze", Sort::Live, &[amount(0.5)], &[]),
+    spec("bend", Sort::Near, &[either("amount")], &[]),
+    spec("fluted", Sort::Near, &[slot("size", Unit::Size, 0.06, 0.0, 1000.0, Some(0.0))], &[]),
+    spec("rain", Sort::Live, &[amount(0.6), slot("angle", Unit::Angle, 10.0, -60.0, 60.0, None)], &[[222, 232, 245]]),
+    spec("snow", Sort::Live, &[amount(0.5), slot("wind", Unit::Share, 0.3, -3.0, 3.0, None)], &[[255, 255, 255]]),
+    spec("lights", Sort::Live, &[amount(0.5), slot("size", Unit::Size, 0.12, 8.0, 1000.0, None)], &[[255, 214, 140]]),
+    spec("shine", Sort::Near, &[amount(0.5)], &[[255, 246, 226]]),
 ];
 
 pub const GRADES: &[(&str, &str)] = &[
@@ -384,6 +393,14 @@ const MEANT: &[(&str, &str)] = &[
     ("led", "dots"),
     ("look", "grade"),
     ("hue", "hue-rotate"),
+    ("water", "ripple"),
+    ("rings", "ripple"),
+    ("wave", "liquid"),
+    ("heat", "haze"),
+    ("reeded-glass", "fluted"),
+    ("glass", "fluted"),
+    ("snowfall", "snow"),
+    ("sweep", "shine"),
 ];
 
 fn unknown(name: &str, f: &str) -> String {
@@ -415,6 +432,8 @@ pub fn useless(v: &str) -> Option<String> {
         })
     })
 }
+
+mod weather;
 
 type Rgb = [f32; 3];
 
@@ -1558,7 +1577,7 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
                 put(std::array::from_fn(|i| px[i] as f32 + c[i].min(1.0) * (a - px[i] as f32)), px[3], x, y)
             });
         }
-        _ => {}
+        _ => weather::draw(map, e, &s, p),
     }
 }
 

@@ -382,7 +382,7 @@ Times are seconds, `end` or a cause. `start` writes the first promises. Write th
 
 ## Effects
 
-Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
+Besides `blur()` and `drop-shadow()`, `filter` takes 53 effects on any element: a picture, a clip, words, a group or a whole `<scene>`. They work from left to right, and all of them can change in `@keyframes`.
 
 ```html
 <scene duration="4s" style="filter: grade(golden) light-leak(0.6) grain()">
@@ -401,7 +401,9 @@ Besides `blur()` and `drop-shadow()`, `filter` takes 44 effects on any element: 
 - Print and drawing: `halftone(12px 45deg)`, `print(10px)` (four inks), `dither(4px)`, `hatch(11px)`, `sketch()`, `paper(0.5)`, `outline(8px #fff)` (round a cut-out it makes a sticker).
 - Screens: `pixelate(20px)`, `dots(18px)`, `scanlines(0.3)`, `tv()`, `vhs()`.
 - Film: `grain(0.1)`, `dust(0.4)`.
-- `tv`, `vhs`, `grain`, `dust`, `light-leak` and `film-burn` move by themselves.
+- Water and glass: `ripple(0.4 0.5 0.5)` (rings from a place, across and down), `liquid(0.4)` (slow and watery), `haze(0.5)` (hot air, from below), `fluted(40px)` (reeded glass, width of a rib), `bend(0.3)` (a sheet that bows, -1 to 1).
+- Weather and light: `rain(0.6 10deg)`, `snow(0.5 0.3)` (amount, wind), `lights(0.5 80px #ffd68c)` (soft discs that drift up), `shine(0.5)` (a bar of light: from `shine(0)` to `shine(1)` it crosses the thing once).
+- `tv`, `vhs`, `grain`, `dust`, `light-leak`, `film-burn`, `ripple`, `liquid`, `haze`, `rain`, `snow` and `lights` move by themselves. Those that bend the picture belong on a picture, not on words.
 
 **A cut with light:** let `film-burn(0)` rise to `film-burn(1)` in the last 0.4 s of a scene and fall in the next one. **A reveal:** `pixelate(60px)` or `lens-blur(40px)` to `none` in 0.6 s.
 
