@@ -7945,6 +7945,29 @@ fn figures_that_walk_look_alike_on_the_chip_and_the_processor() {
 const SOLID: &str = r##"<film width="320" height="320" fps="10"><scene duration="3s" style="padding:0px"><world light="day" camera="{t*0.2} 1.6 6" look="0 0.6 0" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30" color="#b98a5a" surface="planks"/><mesh shape="sphere" size="1.2" pos="0 0.6 0" color="#d9a441" metal="1" shine="0.9"/><mesh shape="box" size="0.8 0.8 0.8" pos="1.4 0.4 {t*0.3}" color="#c0392b"/></world></scene></film>"##;
 
 #[test]
+fn filmed_leather_cloth_and_round_metal_look_worked_and_plain_ones_stay() {
+    let d = temp("worked");
+    let steps = |name: &str, world: &str, body: &str, x: std::ops::Range<u32>| {
+        let (f, png) = (d.join(format!("{name}.html")), d.join(format!("{name}.png")));
+        std::fs::write(&f, format!(r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world fov="26" camera="0 0.5 4" look="0 0.5 0" light="product" {world} style="position:absolute; inset:0px">{body}</world></scene></film>"##)).unwrap();
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let img = image::open(&png).unwrap().to_luma8();
+        let at = |x: u32, y: u32| img.get_pixel(x, y)[0] as f64;
+        let all: Vec<(f64, f64, f64)> = (150..250).flat_map(|y| x.clone().map(move |x| (x, y))).map(|(x, y)| ((at(x, y + 2) - 2.0 * at(x, y) + at(x, y - 2)).abs(), (at(x + 2, y) - 2.0 * at(x, y) + at(x - 2, y)).abs(), (at(x + 9, y) - at(x, y)).abs())).collect();
+        let mean = |f: fn(&(f64, f64, f64)) -> f64| all.iter().map(f).sum::<f64>() / all.len() as f64;
+        (mean(|v| v.0), mean(|v| v.1), mean(|v| v.2))
+    };
+    let cup = r##"<mesh shape="cylinder" size="1.2 1 1.2" pos="0 0.5 0" color="#8d9094" metal="1" surface="brushed"/>"##;
+    let (down, across, _) = steps("cup", r#"finish="filmed""#, cup, 120..160);
+    assert!(down > across * 2.6, "scratches run around a round thing: {down} {across}");
+    let cloth = r##"<mesh shape="box" size="1.6 1.6 0.6" pos="0 0.5 0" color="#cfc3ae" surface="fabric"/>"##;
+    let (filmed, plain) = (steps("linen", r#"finish="filmed""#, cloth, 100..280).2, steps("weave", r#"finish="plain""#, cloth, 100..280).2);
+    assert!(filmed > plain * 1.3, "threads of linen differ in thickness: {filmed} {plain}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
     let d = temp("ways");
     let ground = r##"<mesh shape="plane" size="30 1 30" color="#4a5a48" surface="grass"/>"##;
@@ -7958,6 +7981,7 @@ fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
         ("avoid", r#"light="day""#, r##"<mesh shape="plane" size="30 1 30" color="#c9b79c"/><mesh shape="sphere" size="0.7" pos="{t*0.4 - 0.4} 1.5 0" color="#e4572e" avoid="words"/><mesh shape="box" size="0.8" pos="0 0.4 0" color="#2f6fed"/>"##.to_string()),
         ("real-glass", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.6 2 0.6" pos="-0.6 1 -1.4" color="#e4572e"/><mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#ffffff" glass/>"##.to_string()),
         ("filmed", r#"light="product""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d6d0"/><mesh shape="box" size="1.2 0.8 0.8" pos="-1.3 0.4 0" color="#c99a62" surface="wood"/><mesh shape="sphere" size="1" pos="0 0.5 0" color="#efece6" surface="marble"/><mesh shape="sphere" size="0.8" pos="1.1 0.4 0" color="#222224" surface="rubber"/><mesh shape="sphere" size="0.6" pos="0.6 0.3 1.2" color="#dca184" surface="skin"/><mesh shape="cylinder" size="0.7 0.9 0.7" pos="-0.7 0.45 1.2" color="#c9ccd2" metal="1" surface="brushed"/>"##.to_string()),
+        ("cloth", r#"light="product" finish="filmed""#, r##"<mesh shape="box" size="1.2 0.9 0.9" pos="-1.4 0.45 0" round="0.12" color="#8a4b2a" surface="leather"/><mesh shape="box" size="1.2 0.9 0.9" pos="0 0.45 0" round="0.12" color="#cfc3ae" surface="fabric"/><mesh shape="cylinder" size="1.1 0.8 1.1" pos="1.4 0.4 0" color="#8d9094" metal="1" surface="brushed"/>"##.to_string()),
         ("fur", r#"light="day""#, format!(r##"{ground}<group pos="{{t*0.2}} 0 0" scale="{{1 + t*0.2}}"><mesh shape="sphere" size="1.6 1.4 1.5" pos="0 0.8 0" turn="0 {{t*40}} 0" color="#f8e6c6" fur="0.08" tones="#dcc19a #cfae84" bare="0.3 0.2 0.6 0.2"/></group>"##)),
     ];
     for (name, world, body) in films {

@@ -213,6 +213,17 @@ fn fan(groove: vec3f, n: vec3f, view: vec3f, light: vec3f) -> f32 {
 fn hide(q: vec3f) -> vec3f {
     return vec3f(q.x * 0.8 + q.z * 0.6, q.y * 0.8 - q.x * 0.36 + q.z * 0.48, q.z * 0.64 - q.y * 0.6 - q.x * 0.48) * 76.0;
 }
+fn crease(q: vec3f, b: f32) -> f32 {
+    let k = fine(b, 18.0);
+    if (k <= 0.0) { return 0.0; }
+    return noise(hide(q) * vec3f(0.05, 0.24, 0.24)) * k;
+}
+
+fn cracks(q: vec3f) -> f32 {
+    let h = hide(q);
+    return ease(0.0, 0.3, min(abs(noise(h)), abs(noise(h.yzx * 1.1 + vec3f(5.3, 1.7, 9.1)))));
+}
+
 fn scratched(along: u32, n: vec3f) -> u32 {
     return select(along, (along + 1u) % 3u, abs(n[along]) > 0.985);
 }
@@ -283,6 +294,18 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
             let u = weave(q, n);
             let w = sin(u.x * 180.0) * sin(u.y * 180.0) * fine(b, 75.0);
             return vec3f(0.96 + w * 0.09 + cloud(q * 3.0, 3, b * 3.0) * 0.1);
+        }
+        case 19u: {
+            let u = weave(q, n);
+            let w = sin(u.x * 180.0) * sin(u.y * 180.0) * fine(b, 75.0);
+            let slub = hair(vec3f(u.x * 86.0, u.y * 5.0, 3.0), b, 86.0) + hair(vec3f(u.x * 5.0, u.y * 86.0, 9.0), b, 86.0);
+            return vec3f(0.96 + w * 0.09 + slub * 0.2 + cloud(q * 3.0, 3, b * 3.0) * 0.1);
+        }
+        case 20u: {
+            let k = fine(b, 76.0);
+            var fold = 0.0;
+            if (k > 0.0) { fold = (cracks(q) - 0.55) * k; }
+            return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.26 + fold * 0.3 + crease(q, b) * 0.1);
         }
         case 10u: {
             let h = 0.51 + (stitch(q, n) - 0.51) * fine(b, 36.0);
@@ -369,7 +392,13 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
             return ease(0.07 - soft * 0.5, 0.07 + soft, min(min(fx, 1.0 - fx) * 2.33, min(fy, 1.0 - fy))) * 0.015;
         }
         case 7u: { return hair(vec3f(q.x * 38.0, q.y * 8.0, q.z * 38.0), b, 38.0) * 0.012; }
-        case 8u: {
+        case 20u: {
+            let k = fine(b, 76.0);
+            var fold = 0.0;
+            if (k > 0.0) { fold = cracks(q) * k * 0.002; }
+            return fold + crease(q, b) * 0.007;
+        }
+        case 8u, 19u: {
             let u = weave(q, n);
             return sin(u.x * 180.0) * sin(u.y * 180.0) * fine(b, 75.0) * 0.002;
         }
@@ -1113,7 +1142,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
         }
         n = unit(n - (t1 * s1 + t2 * s2));
         let filmed = has(s.flags, FILMED);
-        if (things[who].skin == 11u || (filmed && (things[who].skin == 8u || things[who].skin == 10u))) {
+        if (things[who].skin == 11u || (filmed && (things[who].skin == 8u || things[who].skin == 10u || things[who].skin == 19u))) {
             let r = 1.0 - min(abs(dot(n, view)), 1.0);
             var kind = vec3f(0.5, 1.9, 0.05);
             if (filmed) { kind = select(vec3f(0.9, 0.7, 0.05), vec3f(0.36, 3.1, 0.1), things[who].skin == 11u); }
@@ -1123,6 +1152,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
             let o = vec3f(q.z, 0.0, -q.x);
             var g = t1 * dot(o, o1) + t2 * dot(o, o2);
             g /= max(length(g), 1e-6);
+            if (filmed) { across = cross(n, g); }
             let one = fan(g, n, view, s.airs[air].sun);
             let two = fan(g, n, view, s.fill);
             base = base * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - m.metal);
@@ -1236,7 +1266,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     var spec = 0.0;
     if (beam * shine > 0.0) {
         let mid = unit(sun + view);
-        if (has(bits, WOOD)) {
+        if (has(bits, WOOD) || (has(bits, SKIN) && things[who].skin == 13u && has(s.flags, FILMED))) {
             spec = power(max(dot(n, unit(mid - across * (dot(mid, across) * 0.8))), 0.0), gleam) * shine * 0.6 * beam * (1.0 - 0.3 * dot(across, across));
         } else { spec = power(max(dot(n, mid), 0.0), gleam) * shine * 0.6 * beam; }
         if (has(s.flags, FILMED)) { spec *= ease(0.8, 0.5, shine); }
@@ -1256,7 +1286,7 @@ fn shade(id: u32, k: vec3f) -> Shaded {
     let bounce = n * (2.0 * dot(n, view)) - view;
     if (metal > 0.0 || shine > 0.55) {
         var env = vec3f(0.0);
-        if (has(bits, SKIN) && things[who].skin == 14u) {
+        if (has(bits, SKIN) && (things[who].skin == 14u || (things[who].skin == 13u && has(s.flags, FILMED)))) {
             for (var i = -3; i <= 3; i++) {
                 let far = f32(abs(i));
                 let m = unit(n + across * (f32(i) * 0.15));

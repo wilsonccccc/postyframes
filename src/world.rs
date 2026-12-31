@@ -476,6 +476,8 @@ enum Skin {
     Vein,
     Rubber,
     Flesh,
+    Linen,
+    Worn,
 }
 
 const SKINS: [(&str, Skin); 16] = [("wood", Skin::Wood), ("planks", Skin::Planks), ("stone", Skin::Stone), ("marble", Skin::Marble), ("brushed", Skin::Brushed), ("crust", Skin::Crust), ("brick", Skin::Brick), ("grass", Skin::Grass), ("fabric", Skin::Fabric), ("rock", Skin::Rock), ("knit", Skin::Knit), ("velvet", Skin::Velvet), ("leather", Skin::Leather), ("turned", Skin::Turned), ("rubber", Skin::Rubber), ("skin", Skin::Flesh)];
@@ -498,6 +500,21 @@ fn fan(groove: V3, n: V3, view: V3, light: V3) -> f32 {
 
 fn hide(q: V3) -> V3 {
     [q[0] * 0.8 + q[2] * 0.6, q[1] * 0.8 - q[0] * 0.36 + q[2] * 0.48, q[2] * 0.64 - q[1] * 0.6 - q[0] * 0.48].map(|v| v * 76.0)
+}
+
+fn slub(x: f32, y: f32, k: f32) -> f32 {
+    if k > 0.0 { (noise([x * 86.0, y * 5.0, 3.0]) + noise([x * 5.0, y * 86.0, 9.0])) * k } else { 0.0 }
+}
+
+fn cracks(q: V3, held: &mut [Option<Cube>]) -> f32 {
+    let h = hide(q);
+    let (one, two) = held.split_at_mut(1);
+    smooth(0.0, 0.3, noise_in(h, &mut one[0]).abs().min(noise_in([h[1] * 1.1 + 5.3, h[2] * 1.1 + 1.7, h[0] * 1.1 + 9.1], &mut two[0]).abs()))
+}
+
+fn crease(q: V3, k: f32, held: &mut Option<Cube>) -> f32 {
+    let h = hide(q);
+    if k > 0.0 { noise_in([h[0] * 0.05, h[1] * 0.24, h[2] * 0.24], held) * k } else { 0.0 }
 }
 
 fn stitch(q: V3, n: V3) -> f32 {
@@ -566,7 +583,7 @@ fn sheen(skin: Skin, filmed: bool) -> Option<V3> {
     match skin {
         Skin::Velvet if filmed => Some([0.36, 3.1, 0.1]),
         Skin::Velvet => Some([0.5, 1.9, 0.05]),
-        Skin::Fabric | Skin::Knit if filmed => Some([0.9, 0.7, 0.05]),
+        Skin::Fabric | Skin::Linen | Skin::Knit if filmed => Some([0.9, 0.7, 0.05]),
         _ => None,
     }
 }
@@ -694,6 +711,11 @@ impl Surface {
                 let w = wave(x * 180.0) * wave(y * 180.0) * k;
                 grey(0.96 + w * 0.09 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.1)
             }
+            Skin::Linen => {
+                let (x, y) = if n[1].abs() > 0.7 { (q[0], q[2]) } else { (q[0] + q[2], q[1]) };
+                let w = wave(x * 180.0) * wave(y * 180.0) * fine(75.0);
+                grey(0.96 + w * 0.09 + slub(x, y, fine(86.0)) * 0.2 + cloud(q.map(|v| v * 3.0), 3, b * 3.0) * 0.1)
+            }
             Skin::Rock => {
                 let big = cloud(q.map(|v| v * 2.2), 5, b * 2.2);
                 let layer = (wave(q[1] * 9.0 + big * 4.0)) * fine(3.0);
@@ -710,6 +732,11 @@ impl Surface {
                 let k = fine(76.0);
                 let fold = if k > 0.0 { (smooth(0.0, 0.42, noise(hide(q)).abs()) - 0.6) * k } else { 0.0 };
                 grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.22 + fold * 0.15)
+            }
+            Skin::Worn => {
+                let k = fine(76.0);
+                let fold = if k > 0.0 { (cracks(q, &mut [None; 2]) - 0.55) * k } else { 0.0 };
+                grey(0.97 + cloud(q.map(|v| v * 2.0), 3, b * 2.0) * 0.26 + fold * 0.3 + crease(q, fine(18.0), &mut None) * 0.1)
             }
             Skin::Turned => {
                 let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
@@ -775,7 +802,7 @@ impl Surface {
                 smooth(0.07 - soft * 0.5, 0.07 + soft, (fx.min(1.0 - fx) * 2.33).min(fy.min(1.0 - fy))) * 0.015
             }
             Skin::Grass => noise_in([q[0] * 38.0, q[1] * 8.0, q[2] * 38.0], &mut held[0]) * fine(38.0) * 0.012,
-            Skin::Fabric => {
+            Skin::Fabric | Skin::Linen => {
                 let (x, y) = if n[1].abs() > 0.7 { (q[0], q[2]) } else { (q[0] + q[2], q[1]) };
                 wave(x * 180.0) * wave(y * 180.0) * fine(75.0) * 0.002
             }
@@ -784,6 +811,11 @@ impl Surface {
             Skin::Velvet if fine(70.0) > 0.0 => noise_in(q.map(|v| v * 70.0), &mut held[0]) * fine(70.0) * 0.0006,
             Skin::Velvet => 0.0,
             Skin::Leather if fine(76.0) > 0.0 => smooth(0.0, 0.46, noise_in(hide(q), &mut held[0]).abs()) * fine(76.0) * 0.0015,
+            Skin::Worn => {
+                let k = fine(76.0);
+                let fold = if k > 0.0 { cracks(q, &mut held[..2]) * k * 0.002 } else { 0.0 };
+                fold + crease(q, fine(18.0), &mut held[2]) * 0.007
+            }
             Skin::Timber => noise_in([l * 2.4, a * 130.0, c * 130.0], &mut held[0]) * fine(130.0) * 0.0004 - pore([l, a, c], b, &mut held[1]) * 0.0005,
             Skin::Rubber => noise_in(q.map(|v| v * 150.0), &mut held[0]) * fine(150.0) * 0.0005,
             Skin::Flesh => cloud_in(q.map(|v| v * 60.0), 2, b * 60.0, held) * 0.0012,
@@ -3947,9 +3979,12 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         };
         let skin = if skin == Some(Skin::Wood) && g("shape") == Some("plane") { Some(Skin::Planks) } else { skin };
         let skin = skin.map(|s| match s {
+            Skin::Brushed if filmed && matches!(g("shape"), Some("cylinder" | "cone" | "lathe")) => Skin::Turned,
             Skin::Brushed if filmed => Skin::Satin,
             Skin::Wood if filmed => Skin::Timber,
             Skin::Marble if filmed => Skin::Vein,
+            Skin::Fabric if filmed => Skin::Linen,
+            Skin::Leather if filmed => Skin::Worn,
             s => s,
         });
         let surface = skin.map(|skin| -> Result<Surface, String> {
@@ -4009,11 +4044,11 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
             None if sea.is_some() => Some(0.55),
             None if tag == "mesh" => Some(match skin {
                 Some(Skin::Crust) => 0.12,
-                Some(Skin::Stone | Skin::Rock | Skin::Brick | Skin::Fabric | Skin::Grass | Skin::Knit | Skin::Velvet) => 0.05,
+                Some(Skin::Stone | Skin::Rock | Skin::Brick | Skin::Fabric | Skin::Linen | Skin::Grass | Skin::Knit | Skin::Velvet) => 0.05,
                 Some(Skin::Marble | Skin::Vein) => 0.7,
                 Some(Skin::Rubber) => 0.16,
                 Some(Skin::Flesh) => 0.3,
-                Some(Skin::Leather) => 0.5,
+                Some(Skin::Leather | Skin::Worn) => 0.5,
                 None if g("shape").is_some_and(crate::scenery::leafy) => 0.04,
                 None if g("fur").is_some() => 0.08,
                 None if g("hair").is_some() => 0.16,
@@ -5559,6 +5594,9 @@ impl World {
                     let g = [q[2], 0.0, -q[0]];
                     let g = add(mul(t1, dot(g, o1)), mul(t2, dot(g, o2)));
                     let g = mul(g, 1.0 / dot(g, g).sqrt().max(1e-6));
+                    if rig.filmed {
+                        (across, satin) = (Some(cross(n, g)), true);
+                    }
                     let (one, two) = (fan(g, n, view, air.sun), fan(g, n, view, fill));
                     base = base.map(|v| v * (0.48 + 0.85 * one + 0.4 * two) + (0.09 * one + 0.04 * two) * (1.0 - mat.metal));
                     let top = base[0].max(base[1]).max(base[2]).max(1.0);

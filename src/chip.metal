@@ -149,6 +149,16 @@ static float3 hide(float3 q) {
 
 constant float2 SMEAR[7] = {{-0.45f, 0.054f}, {-0.3f, 0.123f}, {-0.15f, 0.203f}, {0.0f, 0.24f}, {0.15f, 0.203f}, {0.3f, 0.123f}, {0.45f, 0.054f}};
 
+static float crease(float3 q, float b) {
+    float k = fine(b, 18.0f);
+    return k > 0.0f ? noise(hide(q) * float3(0.05f, 0.24f, 0.24f)) * k : 0.0f;
+}
+
+static float cracks(float3 q) {
+    float3 h = hide(q);
+    return smooth(0.0f, 0.3f, min(abs(noise(h)), abs(noise(h.yzx * 1.1f + float3(5.3f, 1.7f, 9.1f)))));
+}
+
 static uint scratched(uint along, float3 n) {
     return abs(n[along]) > 0.985f ? (along + 1) % 3 : along;
 }
@@ -212,6 +222,17 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
             float w = sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f);
             return float3(0.96f + w * 0.09f + cloud(q * 3.0f, 3, b * 3.0f) * 0.1f);
+        }
+        case 19: {
+            float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
+            float w = sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f);
+            float slub = hair(float3(u.x * 86.0f, u.y * 5.0f, 3.0f), b, 86.0f) + hair(float3(u.x * 5.0f, u.y * 86.0f, 9.0f), b, 86.0f);
+            return float3(0.96f + w * 0.09f + slub * 0.2f + cloud(q * 3.0f, 3, b * 3.0f) * 0.1f);
+        }
+        case 20: {
+            float k = fine(b, 76.0f);
+            float fold = k > 0.0f ? (cracks(q) - 0.55f) * k : 0.0f;
+            return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.26f + fold * 0.3f + crease(q, b) * 0.1f);
         }
         case 10: {
             float h = 0.51f + (stitch(q, n) - 0.51f) * fine(b, 36.0f);
@@ -285,6 +306,11 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
             return smooth(0.07f - soft * 0.5f, 0.07f + soft, min(min(fx, 1.0f - fx) * 2.33f, min(fy, 1.0f - fy))) * 0.015f;
         }
         case 7: return hair(float3(q.x * 38.0f, q.y * 8.0f, q.z * 38.0f), b, 38.0f) * 0.012f;
+        case 20: {
+            float k = fine(b, 76.0f);
+            return (k > 0.0f ? cracks(q) * k * 0.002f : 0.0f) + crease(q, b) * 0.007f;
+        }
+        case 19:
         case 8: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
             return sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f) * 0.002f;
@@ -848,7 +874,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         }
         n = unit(n - (t1 * s1 + t2 * s2));
         bool filmed = s.flags & FILMED;
-        if (th.skin == 11 || (filmed && (th.skin == 8 || th.skin == 10))) {
+        if (th.skin == 11 || (filmed && (th.skin == 8 || th.skin == 10 || th.skin == 19))) {
             float r = 1.0f - min(abs(dot(n, view)), 1.0f);
             float3 kind = !filmed ? float3(0.5f, 1.9f, 0.05f) : th.skin == 11 ? float3(0.36f, 3.1f, 0.1f) : float3(0.9f, 0.7f, 0.05f);
             base = clamp(base * (kind.x + kind.y * r * r) + kind.z * r * r, 0.0f, 1.0f);
@@ -856,6 +882,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if (th.skin == 13) {
             float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
             g /= max(length(g), 1e-6f);
+            if (filmed) across = cross(n, g);
             float one = fan(g, n, view, float3(s.air.sun)), two = fan(g, n, view, float3(s.fill));
             base = base * (0.48f + 0.85f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal);
             base /= max(max(base.x, max(base.y, base.z)), 1.0f);
@@ -946,7 +973,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float gleam = 8.0f + 120.0f * shine;
     float3 mid = unit(sun + view);
     float slim = 1.0f;
-    if (th.flags & WOOD) {
+    if ((th.flags & WOOD) || ((th.flags & SKIN) && th.skin == 13 && (s.flags & FILMED))) {
         mid = unit(mid - across * (dot(mid, across) * 0.8f));
         slim = 1.0f - 0.3f * dot(across, across);
     }
@@ -963,7 +990,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float3 col, bounce = n * (2.0f * dot(n, view)) - view;
     if (metal > 0.0f || shine > 0.55f) {
         float3 env = 0.0f;
-        if ((th.flags & SKIN) && th.skin == 14) {
+        if ((th.flags & SKIN) && (th.skin == 14 || (th.skin == 13 && (s.flags & FILMED)))) {
             for (uint i = 0; i < 7; i++) {
                 float3 m = unit(n + across * SMEAR[i].x);
                 env += studio(s, m * (2.0f * dot(m, view)) - view, shine) * SMEAR[i].y;
