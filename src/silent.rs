@@ -22,7 +22,7 @@ const OWN: [(&str, &str); 43] = [
     ("film", "width height fps feel grain shutter alive loop brand dir voice sound for loud needs beat"),
     ("scene", "duration enter camera gravity src"),
     ("img", "src"),
-    ("video", "src skip start speed loop volume keep drop pauses punch words autoplay muted playsinline controls preload poster eq clean pitch room echo"),
+    ("video", "src skip start speed loop volume keep drop pauses punch words with show track autoplay muted playsinline controls preload poster eq clean pitch room echo"),
     ("lottie", "src speed start loop"),
     ("captions", "look start words src skip fix key"),
     ("voice", "start src words speaker speed volume eq clean pitch room echo"),

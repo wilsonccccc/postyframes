@@ -117,6 +117,10 @@ pub struct Cut {
     pub tag: u64,
     pub grown: f64,
     pub aim: Option<(f64, f64)>,
+    pub size: Option<(u16, u16)>,
+    pub spot: Option<(f64, f64)>,
+    pub cam: usize,
+    pub piece: usize,
 }
 
 #[derive(Clone, Default)]
@@ -682,6 +686,11 @@ impl Clip {
     pub fn aim(&self, t: f64) -> Option<(f64, f64)> {
         let i = self.index(t);
         self.cuts.iter().rfind(|c| c.first <= i)?.aim
+    }
+
+    pub fn cut_at(&self, t: f64) -> Option<&Cut> {
+        let i = self.index(t);
+        self.cuts.iter().rfind(|c| c.first <= i)
     }
 
     pub fn runs_out(&self, dur: f64) -> Option<f64> {

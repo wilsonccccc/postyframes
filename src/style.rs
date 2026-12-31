@@ -652,14 +652,19 @@ fn shown(all: Vec<(f32, Color)>) -> Vec<(f32, Color)> {
     out
 }
 
-pub fn seat(own: vello_cpu::kurbo::Rect, (w, h): (f64, f64), s: &Style) -> vello_cpu::kurbo::Affine {
+pub fn seat(own: vello_cpu::kurbo::Rect, size: (f64, f64), s: &Style) -> vello_cpu::kurbo::Affine {
+    seated(own, size, s, None)
+}
+
+pub fn seated(own: vello_cpu::kurbo::Rect, (w, h): (f64, f64), s: &Style, spot: Option<(f64, f64)>) -> vello_cpu::kurbo::Affine {
     use vello_cpu::kurbo::Affine;
     let (x, y) = (own.width() / w.max(0.01), own.height() / h.max(0.01));
     if s.stretch {
         return Affine::translate((own.x0, own.y0)) * Affine::scale_non_uniform(x, y);
     }
     let k = if s.cover { x.max(y) } else { x.min(y) };
-    Affine::translate((own.x0 + s.spot.0.of(own.width() - w * k), own.y0 + s.spot.1.of(own.height() - h * k))) * Affine::scale(k)
+    let (x, y) = (own.width() - w * k, own.height() - h * k);
+    Affine::translate((own.x0 + spot.map_or_else(|| s.spot.0.of(x), |p| p.0 * x), own.y0 + spot.map_or_else(|| s.spot.1.of(y), |p| p.1 * y))) * Affine::scale(k)
 }
 
 fn place(s: &str, u: &Units) -> Result<Len, String> {

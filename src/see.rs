@@ -529,10 +529,10 @@ fn trimmed(n: &crate::film::Node, c: &crate::clip::Clip, x: &crate::clip::Shot, 
     let mut plain = false;
     for (i, p) in plan.pieces.iter().enumerate() {
         if let Some(b) = i.checked_sub(1).map(|b| &plan.pieces[b]) {
-            let (old, new) = (&c.cuts[i - 1], &c.cuts[i]);
+            let (Some(old), Some(new)) = (c.cuts.iter().rfind(|k| k.piece == i - 1), c.cuts.iter().find(|k| k.piece == i)) else { continue };
             let jump = apart((&old.dir, old.tag, old.frames - 1, 1.0), (&new.dir, new.tag, 0, 1.0));
             let usual = if old.frames > 1 { apart((&old.dir, old.tag, old.frames - 2, 1.0), (&old.dir, old.tag, old.frames - 1, 1.0)) } else { 0.0 };
-            plain |= old.grown == new.grown;
+            plain |= old.grown == new.grown && old.cam == new.cam;
             out += &format!("    cut at {:.2} s: sound {:.0} and {:.0} dB under the speech; the picture changes by {jump:.1}% (from frame to frame before it {usual:.1}%){}\n", start + p.at, loud.under(b.level[1]), loud.under(p.level[0]), if new.grown != old.grown { format!(", shown ×{:.2}", new.grown) } else { String::new() });
         }
         out += &format!("    {:.2}–{:.2} s  is {:.2}–{:.2} s of the file  \"{}\"\n", start + p.at, start + p.at + p.long, p.from, p.from + p.long, p.said);

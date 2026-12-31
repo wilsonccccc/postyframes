@@ -1,4 +1,4 @@
-use crate::{atword, clip, face, film, hear, past, reel, sound, trim, watch};
+use crate::{atword, cams, clip, face, film, hear, past, reel, sound, trim, watch, who};
 use std::path::{Path, PathBuf};
 
 pub fn is(file: &str) -> bool {
@@ -99,7 +99,42 @@ fn told(words: &[trim::Word], best: &[reel::Choice], slips: &[(f64, f64, String)
     said + &format!("Music, if the short needs some: postyframes music calm, then <audio src=\"…\" loop/> beside the scene: it goes down under the voice by itself. The film lasts {now:.1} s\n")
 }
 
-pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Option<f64>) -> Result<String, String> {
+#[allow(clippy::too_many_arguments)]
+fn cameras(set: &who::Seen, names: &[String], turns: &[who::Turn], shots: &[cams::Shown], words: &[trim::Word], kept: (f64, f64), mixed: bool, narrow: Option<usize>) -> String {
+    let call = |k: usize| cams::name(&names[k]);
+    let mut out = String::from("Cameras, lined up by what they all hear:\n");
+    for (k, src) in names.iter().enumerate() {
+        let what = if set.people.contains(&k) { "one person" } else if set.many[k] > 1 { "all of them" } else if set.face[k].is_some() { "farther away" } else { "no face found" };
+        let late = set.late[k];
+        let begun = if k == 0 { "its clock counts for keep, drop, show and words".to_string() } else if late.0 < 0.0 { format!("began {:.2} s later", -late.0) } else { format!("began {:.2} s earlier", late.0) };
+        let drift = if (late.1 - late.0).abs() > 0.02 { format!(", its clock runs {:.0} ms away over the whole talk, which is evened out", (late.1 - late.0).abs() * 1000.0) } else { String::new() };
+        out += &format!("  {src}: {what}, {begun}{drift}\n");
+    }
+    out += if mixed { "Each speaker has an own microphone: the film uses one sound made of them, in which the one who speaks is up and the others are down\n" } else { "All cameras hear the same sound, so the mouths and the voices tell who speaks. The sound of the first file is used\n" };
+    let mine: Vec<&who::Turn> = turns.iter().filter(|t| t.to > kept.0 && t.from < kept.1).collect();
+    out += &format!("Who speaks, {} turns, {:.0}% of the speech is clear in the picture or the sound:\n", mine.len(), set.told.sure * 100.0);
+    for t in mine.iter().take(16) {
+        out += &format!("  {:.1}s-{:.1}s {}: \"{}\"\n", t.from, t.to, call(t.who), some(&words[t.first..=t.last]));
+    }
+    if mine.len() > 16 {
+        out += &format!("  and {} more\n", mine.len() - 16);
+    }
+    if let Some(k) = narrow.filter(|_| set.wide.is_none()) {
+        out += &format!("{} is not used: in this shape its people do not fit beside each other\n", names[k]);
+    }
+    if set.told.sure < 0.7 {
+        out += "THAT IS NOT CLEAR. Compare the turns with the words before you trust them\n";
+    }
+    out + &format!("{} cuts between the cameras in show=\"…\": to the speaker just before the first word, and in a long turn for a moment to {}. A turn under 1.3 s, like a yes, gets no cut. Change a time or a name there to cut otherwise\n", shots.len().saturating_sub(1), if set.wide.is_some() { "the camera that shows all, or to the listener" } else { "the listener" })
+}
+
+fn sideways(f: face::Face, (w, h): (f64, f64), (fw, fh): (u32, u32)) -> Option<f64> {
+    let (stage, wide) = (fw as f64, w * (fh as f64 / h));
+    (wide > stage * 1.02).then(|| (((stage / 2.0 - (f.x + f.w / 2.0) * wide) / (stage - wide)).clamp(0.0, 1.0) * 100.0).round())
+}
+
+pub fn start(files: &[PathBuf], out: Option<&str>, size: Option<(u32, u32)>, short: Option<f64>) -> Result<String, String> {
+    let file = files.first().ok_or("start needs a clip")?.as_path();
     let size = size.or(short.map(|_| (1080, 1920)));
     let shown = file.display();
     if !file.is_file() {
@@ -119,47 +154,85 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
     let whole = |p: &Path| std::fs::canonicalize(p).map_err(|e| format!("can't read {}: {e}", p.display()));
     let name = dir.is_dir().then(|| whole(dir)).transpose()?.and_then(|d| whole(file).ok()?.strip_prefix(d).ok().map(|p| p.to_string_lossy().replace('\\', "/")));
     let name = name.ok_or(format!("a film only uses files in its own folder, and {shown} is not in the folder of {}. Write it beside the clip: -o {}", out.display(), beside.join("film.html").display()))?;
-    let known = known(file, dir, &name)?;
+    let mut names = vec![name.clone()];
+    for f in &files[1..] {
+        if !f.is_file() {
+            return Err(format!("can't read {}: there is no such file", f.display()));
+        }
+        let own = std::fs::canonicalize(f).ok().zip(whole(dir).ok()).and_then(|(f, d)| f.strip_prefix(d).ok().map(|p| p.to_string_lossy().replace('\\', "/")));
+        names.push(own.ok_or(format!("a film only uses files in its own folder, and {} is not in the folder of {}. Put all cameras into one folder", f.display(), out.display()))?);
+    }
+    let track = out.with_file_name(format!("{}-sound.wav", out.file_stem().map_or("film".into(), |s| s.to_string_lossy().to_string())));
+    let mut set = if files.len() > 1 {
+        if track.exists() {
+            return Err(format!("{} is already there. Give the film another name with -o, or remove it first", track.display()));
+        }
+        Some(who::look(files, &track)?)
+    } else {
+        None
+    };
+    let mixed = set.as_ref().and_then(|s| s.track.clone());
+    let sounds = mixed.clone().unwrap_or(file.to_path_buf());
+    let sounds_name = mixed.as_ref().map_or(name.clone(), |t| Path::new(&name).with_file_name(t.file_name().unwrap_or_default()).to_string_lossy().replace('\\', "/"));
+    let known = known(&sounds, dir, &sounds_name)?;
+    if let Some(m) = known.missing.as_ref().filter(|_| set.is_some()) {
+        if let Some(t) = &mixed {
+            let _ = std::fs::remove_file(t);
+        }
+        return Err(format!("the cuts from one speaker to the other are placed on what is said, and {m}. Nothing was written"));
+    }
     if known.missing.is_none() && known.words.is_empty() {
         return Err(format!("nobody is heard speaking in {shown}, so no film was written. To show the clip in a film: <video src=\"{name}\" volume=\"1\"/>"));
     }
-    let loud = trim::loud(file, &known.words)?;
+    let loud = trim::loud(&sounds, &known.words)?;
     let turns: Vec<f64> = watch::watch(file).map(|w| w.seen.into_iter().filter(|s| s.kind == watch::Kind::Big).map(|s| s.from).collect()).unwrap_or_default();
     if let Some(m) = known.missing.as_ref().filter(|_| short.is_some()) {
         return Err(format!("--short chooses by what is said, and {m}. Nothing was written"));
     }
     let mut rests = {
-        let wave = wave(file);
+        let wave = wave(&sounds);
         trim::rests(&known.words, &loud, &turns, |a, b| tuned(&wave, a, b))
     };
 
     let pauses = rests.out.len();
     let mut slips = if short.is_some() { reel::slips(&known.words) } else { vec![] };
     let mut best = vec![];
+    let speakers: Vec<(usize, usize)> = set.as_ref().map_or(vec![], |s| s.shots(&known.words, who::LONG).0.iter().map(|t| (t.first, t.last)).collect());
     if let Some(most) = short {
         rests.out.extend(slips.iter().map(|s| trim::Rest { from: s.0, to: s.1, before: String::new(), after: String::new() }));
         rests.out = joined(rests.out);
         let gone: Vec<(f64, f64)> = rests.out.iter().map(|r| (r.from, r.to)).collect();
         if long - gone.iter().map(|g| g.1 - g.0).sum::<f64>() > most {
-            best = reel::choices(&known.words, &gone, &turns, long, most);
+            best = reel::choices(&known.words, &gone, &turns, &speakers, long, most);
             let first = best.first().ok_or(format!("no part of {shown} up to {most:.0} s begins and ends with a whole sentence. Give more seconds, like --short {:.0}, or choose by its words: postyframes hear {shown}, then keep=\"first words .. last words\"", (most * 1.6).min(180.0)))?;
             rests.out = reel::inside(first, rests.out);
             slips.retain(|s| s.1 > first.from && s.0 < first.to);
         }
     }
+    let own = stage(w, h);
+    let (fw, fh) = size.unwrap_or(own);
+    let narrow = set.as_ref().and_then(|s| s.wide.filter(|k| s.face[*k].is_none_or(|f| f.w * s.shape[*k].0 * (fh as f64 / s.shape[*k].1).max(fw as f64 / s.shape[*k].0) > fw as f64 * 0.94)).filter(|k| s.shape[*k].0 / s.shape[*k].1 > fw as f64 / fh as f64 * 1.05));
+    if let Some(s) = set.as_mut().filter(|s| narrow.is_some() && s.people.len() > 1) {
+        s.wide = None;
+    }
     let kept = best.first().map_or((0.0, long), |c| (c.from, c.to));
     let whole_words: Vec<trim::Word> = known.words.iter().filter(|w| w.2 > kept.0 && w.1 < kept.1).cloned().collect();
     let own_words: Vec<trim::Word> = known.words.iter().filter(|w| w.2 > kept.0 && w.1 < kept.1 && !slips.iter().any(|s| w.1 >= s.0 - 0.01 && w.2 <= s.1 + 0.01)).cloned().collect();
 
-    let own = stage(w, h);
-    let (fw, fh) = size.unwrap_or(own);
+    let attr = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
     let group = face::group(file, kept.0, kept.1);
-    let seen = group.map(|g| g.0);
+    let (said_by, mut shots) = set.as_ref().map_or((vec![], vec![]), |s| s.shots(&known.words, if short.is_some() { 7.5 } else { who::LONG }));
+    let begin = shots.iter().rposition(|s| s.at <= kept.0 + 0.3).unwrap_or(0);
+    shots.drain(..begin);
+    if let Some(s) = shots.first_mut() {
+        s.at = (kept.0 * 100.0).floor() / 100.0;
+    }
+    shots.retain(|s| s.at < kept.1 - 0.4);
+    let lead = shots.first().map_or(0, |s| s.cam);
+    let seen = set.as_ref().map_or(group.map(|g| g.0), |s| s.face[lead]);
+    let group = if set.is_some() { group.filter(|g| g.2 == 1) } else { group };
     let cropped = group.is_some_and(|g| g.2 > 1 && g.0.w * w * (fh as f64 / h) > fw as f64 * 0.85);
-    let across = group.map(|g| if cropped { g.1 } else { g.0 }).and_then(|f| {
-        let (stage, wide) = (fw as f64, w * (fh as f64 / h));
-        (wide > stage * 1.02).then(|| (((stage / 2.0 - (f.x + f.w / 2.0) * wide) / (stage - wide)).clamp(0.0, 1.0) * 100.0).round())
-    });
+    let across = group.map(|g| if cropped { g.1 } else { g.0 }).and_then(|f| sideways(f, (w, h), (fw, fh)));
     let spot = across.map_or(String::new(), |x| format!("; object-position: {x}% 50%"));
     let inner = rests.out.iter().any(|r| r.from > kept.0 && r.to < kept.1);
     let large = (fw as f64 / w).max(fh as f64 / h);
@@ -170,13 +243,35 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
     });
     let close = if near >= 1.12 && inner { format!(" punch=\"{near} face\"") } else { String::new() };
     let fps = clip::rate(file).map_or(30, |r| r.round().clamp(24.0, 60.0) as u32);
-    let attr = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
     let words = known.list.as_ref().map_or(String::new(), |l| format!(" words=\"{}\"", attr(l)));
     let keep = best.first().map_or(String::new(), |c| format!("\n    keep=\"exactly {:.2}s-{:.2}s\"", c.from, c.to));
-    let drop = if rests.out.is_empty() && (known.words.is_empty() || !best.is_empty()) { String::new() } else { format!("\n    drop=\"{}\"", listed(&rests.out)) };
+    let drop = if rests.out.is_empty() && (known.words.is_empty() || !best.is_empty() || set.is_some()) { String::new() } else { format!("\n    drop=\"{}\"", listed(&rests.out)) };
     let captions = if known.words.is_empty() { "" } else if short.is_some() { "\n  <captions look=\"karaoke\"/>" } else { "\n  <captions/>" };
     let cut = |t: f64| t - kept.0 - rests.out.iter().map(|r| (r.to.min(t) - r.from.max(kept.0)).max(0.0)).sum::<f64>();
-    let looks = face::faces(file, kept.0, kept.1).unwrap_or_default();
+    let looks: Vec<face::Face> = match &set {
+        None => face::faces(file, kept.0, kept.1).unwrap_or_default(),
+        Some(s) => shots.iter().enumerate().flat_map(|(i, one)| {
+            let (late, to) = (s.late[one.cam].0, shots.get(i + 1).map_or(kept.1, |n| n.at));
+            let all = face::faces(&files[one.cam], 0.0, s.long[one.cam]).unwrap_or_default();
+            let at = one.at;
+            all.into_iter().map(move |f| face::Face { at: f.at - late, ..f }).filter(move |f| f.at >= at && f.at < to)
+        }).collect(),
+    };
+    let angles = set.as_ref().map_or(String::new(), |s| {
+        let time = |t: f64| format!("{t:.3}s");
+        let used: Vec<usize> = (1..names.len()).filter(|k| narrow != Some(*k) || s.wide.is_some()).collect();
+        let with: Vec<String> = used.iter().map(|k| {
+            let late = if (s.late[*k].0 - s.late[*k].1).abs() < 0.001 { time(s.late[*k].0) } else { format!("{} to {}", time(s.late[*k].0), time(s.late[*k].1)) };
+            let spot = s.face[*k].and_then(|f| sideways(f, s.shape[*k], (fw, fh))).map_or(String::new(), |x| format!(" {x}% 50%"));
+            format!("{} {late}{spot}", attr(&names[*k]))
+        }).collect();
+        let short: Vec<String> = names.iter().map(|n| cams::name(n)).collect();
+        let call = |k: usize| if short.iter().filter(|n| **n == short[k]).count() > 1 { names[k].clone() } else { short[k].clone() };
+        let list: Vec<String> = shots.iter().map(|s| format!("{} {:.2}s", attr(&call(s.cam)), s.at)).collect();
+        let list = list.chunks(6).map(|c| c.join(" | ")).collect::<Vec<_>>().join(" |\n      ");
+        let sound = mixed.as_ref().map_or(String::new(), |_| format!("\n    track=\"{}\"", attr(&sounds_name)));
+        format!("\n    with=\"{}\"\n    show=\"{list}\"{sound}", with.join(" | "))
+    });
     let stage = atword::Stage { size: (fw as f64, fh as f64), clip: (w, h), across: across.unwrap_or(50.0) / 100.0, near: if close.is_empty() { 1.0 } else { near }, face: seen, faces: &looks };
     let pictures = atword::find(dir, &own_words, cut, long, &stage);
     let shown_too = &pictures.tags;
@@ -189,13 +284,16 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
         let reel::Place { top: high, letters, free } = spot_of(t);
         format!("\n  <div id=\"title\" until=\"3.4s\"{} style=\"position: absolute; left: 0px; top: {high:.0}px; width: {fw}px; display: flex; justify-content: center\">\n    <h1 style=\"margin: 0px; max-width: {:.0}px; padding: {:.0}px {:.0}px; border-radius: {:.0}px; background: #ffffff; color: #111111; font-size: {letters:.0}px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; text-align: center\">{}</h1>\n  </div>", if free { "" } else { " over=\"face\"" }, fw64 * 0.84, letters * 0.22, letters * 0.4, letters * 0.28, attr(t))
     });
-    let text = format!("<film width=\"{fw}\" height=\"{fh}\" fps=\"{fps}\">\n<scene id=\"talk\" duration=\"video\">\n  <video id=\"clip\" src=\"{}\"{words} volume=\"1\"{sound}{close}{keep}{drop}\n    style=\"position: absolute; left: 0px; top: 0px; width: {fw}px; height: {fh}px; object-fit: cover{spot}\"/>{shown_too}{captions}{head}\n</scene>\n</film>\n", attr(&name));
+    let text = format!("<film width=\"{fw}\" height=\"{fh}\" fps=\"{fps}\">\n<scene id=\"talk\" duration=\"video\">\n  <video id=\"clip\" src=\"{}\"{words} volume=\"1\"{sound}{close}{angles}{keep}{drop}\n    style=\"position: absolute; left: 0px; top: 0px; width: {fw}px; height: {fh}px; object-fit: cover{spot}\"/>{shown_too}{captions}{head}\n</scene>\n</film>\n", attr(&name));
     film::room_for(&out)?;
     std::fs::write(&out, text).map_err(|e| format!("can't write {}: {e}", out.display()))?;
     past::start(&out, file);
 
     let gone: f64 = rests.out.iter().map(|r| r.to.min(kept.1) - r.from.max(kept.0)).sum::<f64>() + long - (kept.1 - kept.0);
     let mut said = format!("Wrote {}: {fw}×{fh}, {:.1} s of the {long:.1} s of {shown}. The clip itself is unchanged.\n", out.display(), long - gone);
+    if let Some(set) = &set {
+        said += &cameras(set, &names, &said_by, &shots, &known.words, kept, mixed.is_some(), narrow);
+    }
     if short.is_some() {
         said += &told(&known.words, &best, &slips, title.as_deref(), sound, quiet, pauses, long - gone);
     } else if !rests.out.is_empty() {

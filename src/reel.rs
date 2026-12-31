@@ -88,7 +88,7 @@ pub fn slips(words: &[Word]) -> Vec<(f64, f64, String)> {
     out
 }
 
-pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], long: f64, most: f64) -> Vec<Choice> {
+pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], speakers: &[(usize, usize)], long: f64, most: f64) -> Vec<Choice> {
     let all = lines(words);
     let left = |a: f64, b: f64| b - a - gone.iter().map(|g| (g.1.min(b) - g.0.max(a)).max(0.0)).sum::<f64>();
     let least = (most * 0.35).min(18.0);
@@ -118,6 +118,11 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], long: f64, mo
             let inner = all.iter().filter(|l| l.i >= first.i && l.j <= last.j).map(|l| pull(&words[l.i..=l.j])).sum::<f64>() / (len / 10.0).max(1.0);
             let still = said.windows(2).map(|w| left(w[0].2, w[1].1.max(w[0].2)).max(0.0)).fold(0.0, f64::max);
             let score = open + inner * 0.8 + quick.min(3.2) + stop * 1.5 + rest + next - asks * 3.0 - cards.min(4.0) * 1.2 - (still - 1.5).max(0.0) - ((len - most * 0.6).abs() / most) * 1.5;
+            let whose = |w: usize| speakers.iter().find(|s| s.0 <= w && w <= s.1);
+            let barely = whose(last.j).is_some_and(|s| s.0 > first.i && words[last.j].2 - words[s.0].1 < 6.0 && s.1 > last.j);
+            let begins_turn = whose(first.i).is_some_and(|s| s.0 == first.i);
+            let ends_turn = whose(last.j).is_some_and(|s| s.1 == last.j);
+            let score = score - f64::from(u8::from(barely)) * 5.0 + f64::from(u8::from(begins_turn)) * 0.8 + f64::from(u8::from(ends_turn)) * 0.8;
             out.push(Choice { from, to, first: first.i, last: last.j, score });
         }
     }
@@ -216,7 +221,7 @@ mod tests {
         let good = "Why do most people never finish a book? You only need 10 pages a day. That is 12 books in one year. Nobody tells you that when you start. I learned it from my first teacher in a small school. She gave me one page and one pencil and she waited. ";
         let words = said(&format!("{filler}And it was like this for him. {good}{filler}"));
         let long = words[words.len() - 1].2 + 1.0;
-        let c = &choices(&words, &[], &[], long, 30.0)[0];
+        let c = &choices(&words, &[], &[], &[], long, 30.0)[0];
         assert!(words[c.first].0 == "Why" && ends(&words[c.last].0), "{} … {}", words[c.first].0, words[c.last].0);
         assert!(c.to - c.from <= 30.0 && c.to - c.from >= 10.0);
     }
@@ -225,8 +230,17 @@ mod tests {
     fn a_short_stays_inside_one_picture() {
         let words = said("Why do most people never finish a book? You only need 10 pages a day. That is 12 books in one year. Nobody tells you that when you start.");
         let last = words[words.len() - 1].2;
-        let c = &choices(&words, &[], &[0.05, last + 0.2], last + 3.0, 30.0)[0];
+        let c = &choices(&words, &[], &[0.05, last + 0.2], &[], last + 3.0, 30.0)[0];
         assert!(c.from > 0.05 && c.from < 0.18 && (c.to - last - 0.08).abs() < 0.01, "{} {}", c.from, c.to);
+    }
+
+    #[test]
+    fn a_short_of_a_talk_does_not_end_on_the_first_words_of_an_answer() {
+        let words = said("Why do most people never finish a book? You only need 10 pages a day. That is 12 books in one year. Nobody tells you that when you start. Thanks for that, Sarah. It is about time and it takes a while to say why that is so.");
+        let turn = words.iter().position(|w| w.0 == "Thanks").unwrap();
+        let last = words.len() - 1;
+        let c = &choices(&words, &[], &[], &[(0, turn - 1), (turn, last)], words[last].2 + 2.0, words[turn + 4].2 + 0.6)[0];
+        assert_eq!(c.last, turn - 1);
     }
 
     #[test]

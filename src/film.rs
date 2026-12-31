@@ -2157,9 +2157,26 @@ impl Loader<'_> {
         let own = |k: &str| e.value().attr(k);
         let place = bare(e);
         let src = own("src").unwrap_or("");
+        let track = own("track").unwrap_or(src);
+        if own("track").is_some() {
+            took(track.to_string());
+        }
+        let cams = match (own("with"), own("show")) {
+            (None, None) => Ok((vec![], vec![])),
+            (Some(w), Some(s)) => crate::cams::read(w).map_err(|m| format!("with=\"{w}\": {m}")).and_then(|c| crate::cams::show(s, src, &c).map(|s| (c, s)).map_err(|m| format!("show: {m}"))),
+            (Some(w), None) => Err(format!("with=\"{w}\" names more cameras, and show is missing: which one is seen from which second of \"{src}\" on, like show=\"{} 0s | …\". postyframes start with all the files writes it", crate::cams::name(src))),
+            (None, Some(_)) => Err("show says when which camera is seen, and with is missing: the other cameras, like with=\"guest.mp4 1.24s\"".to_string()),
+        };
+        let cams = match cams {
+            Ok(c) => Arc::new(c),
+            Err(m) => {
+                self.fail("cameras", &place, m);
+                return None;
+            }
+        };
         for k in ["skip", "speed", "loop", "until"] {
             if own(k).is_some() {
-                self.fail("cut", &place, format!("{k} does not work together with keep, drop or pauses: they already say which parts of \"{src}\" play, one after the other. Take {k} out"));
+                self.fail("cut", &place, format!("{k} does not work together with keep, drop, pauses or with: they already say which parts of \"{src}\" play, one after the other. Take {k} out"));
                 return None;
             }
         }
@@ -2168,16 +2185,16 @@ impl Loader<'_> {
         }
         let pauses = own("pauses").and_then(longest_pause);
         let start = attr_seconds(e, "start").ok().flatten().unwrap_or(0.0);
-        let made = inside(self.dir, src).map_err(|m| format!("the video {m}")).and_then(|file| {
+        let made = inside(self.dir, track).map_err(|m| format!("the video {m}")).and_then(|file| {
             let cache = self.dir.join(".postyframes");
             let exact = pauses.is_none() && own("pauses").is_none() && [own("keep"), own("drop")].into_iter().flatten().all(crate::trim::timed);
-            let away = own("words").is_none() && if exact { sound::unheard(self.dir, &cache, src).is_some() } else { self.unheard(src, &cache) };
+            let away = own("words").is_none() && if exact { sound::unheard(self.dir, &cache, track).is_some() } else { self.unheard(track, &cache) };
             let needs = !away && [own("keep"), own("drop")].into_iter().flatten().any(|v| !crate::trim::timed(v));
             let drop = own("drop").and_then(|d| if away { crate::trim::seconds(d) } else { Some(d.to_string()) });
             let words = match own("words") {
                 None if away => vec![],
                 Some(w) => sound::words(self.dir, w)?.words,
-                None => match sound::heard(self.dir, &self.dir.join(".postyframes"), src) {
+                None => match sound::heard(self.dir, &self.dir.join(".postyframes"), track) {
                     Ok(s) => s.words,
                     Err(m) if needs => return Err(m),
                     Err(_) => vec![],
@@ -2187,7 +2204,7 @@ impl Loader<'_> {
             crate::trim::plan(&words, &loud, &crate::trim::Ask { name: src, keep: own("keep").filter(|k| !away || crate::trim::timed(k)), drop: drop.as_deref(), pauses, fps: self.fps as f64 }).map(|p| (p, loud))
         });
         match made {
-            Ok((plan, loud)) => Some(Trim { node: e.id(), src: src.to_string(), start, plan: Arc::new(plan), loud }),
+            Ok((plan, loud)) => Some(Trim { node: e.id(), src: src.to_string(), start, plan: Arc::new(plan), loud, track: track.to_string(), cams }),
             Err(m) => {
                 self.fail("cut", &place, m);
                 None
@@ -2212,12 +2229,34 @@ impl Loader<'_> {
                 (1.0, crate::trim::Aim::Middle)
             }
         };
+        let mut files = vec![file.clone()];
+        for c in &x.cams.0 {
+            match inside(self.dir, &c.src) {
+                Ok(f) => files.push(f),
+                Err(m) => {
+                    self.fail("cameras", place, format!("the camera {m}"));
+                    return None;
+                }
+            }
+            took(c.src.clone());
+        }
+        let parts = crate::cams::split(&x.plan.pieces, &x.cams.1, self.fps as f64);
+        let moment = |cam: usize, t: f64| if cam == 0 { t } else { x.cams.0[cam - 1].moment(t, x.plan.whole) };
         let mut all: Vec<Clip> = vec![];
-        for p in &x.plan.pieces {
-            let wish = Wish { skip: p.from, start: 0.0, length: p.long, speed: Ramp::plain(1.0), repeat: false, most: (self.w as u32, self.h as u32), fps: self.fps };
-            match clip::open(&self.dir.join(".postyframes"), &file, &wish) {
+        for (cam, p, _) in &parts {
+            let from = moment(*cam, p.from);
+            if *cam > 0 {
+                let long = sound::length(&files[*cam]).unwrap_or(f64::MAX);
+                if from < -0.02 || from + p.long > long + 0.1 {
+                    let c = &x.cams.0[*cam - 1];
+                    self.fail("cameras", place, format!("\"{}\" is shown from {:.2} s to {:.2} s of \"{}\", but that camera ran only from {:.2} s to {:.2} s of it. Show another camera there", c.name, p.from, p.from + p.long, x.src, -c.late.0, long - c.late.1));
+                    return None;
+                }
+            }
+            let wish = Wish { skip: from.max(0.0), start: 0.0, length: p.long, speed: Ramp::plain(1.0), repeat: false, most: (self.w as u32, self.h as u32), fps: self.fps };
+            match clip::open(&self.dir.join(".postyframes"), &files[*cam], &wish) {
                 Ok(c) => {
-                    self.lost(place, &x.src, &c);
+                    self.lost(place, if *cam == 0 { &x.src } else { &x.cams.0[*cam - 1].src }, &c);
                     all.push(c);
                 }
                 Err(m) => {
@@ -2226,24 +2265,30 @@ impl Loader<'_> {
                 }
             }
         }
-        let tag = hash(all.iter().map(|c| format!("{:x}|", c.tag)).collect::<String>().as_bytes());
+        let tag = hash(all.iter().zip(&parts).map(|(c, p)| if p.0 == 0 { format!("{:x}|", c.tag) } else { format!("{:x}{:?}|", c.tag, x.cams.0[p.0 - 1].spot) }).collect::<String>().as_bytes());
         let mut first = 0;
         let (mut turned, mut large) = (0.0, false);
-        let cuts: Vec<clip::Cut> = all.iter().zip(&x.plan.pieces).enumerate().map(|(i, (c, p))| {
+        let cuts: Vec<clip::Cut> = all.iter().zip(&parts).enumerate().map(|(i, (c, (cam, p, piece)))| {
             let long = (p.long * self.fps as f64).round() as usize;
-            if i > 0 && p.at - turned >= PUNCH - 1e-6 {
+            if i > 0 && parts[i - 1].0 != *cam {
+                (turned, large) = (p.at, false);
+            } else if i > 0 && p.at - turned >= PUNCH - 1e-6 {
                 (turned, large) = (p.at, !large);
             }
             let (grown, aim) = match aim {
                 _ if !large => (1.0, None),
                 crate::trim::Aim::Middle => (punch, None),
                 crate::trim::Aim::At(x, y) => (punch, Some((x, y))),
-                crate::trim::Aim::Face => match crate::face::main(&file, p.from, p.from + p.long) {
-                    Some(f) => (punch.min(0.45 / f.h.max(0.01)).max(1.0), Some((f.x + f.w / 2.0, f.y + f.h * 0.4))),
-                    None => (punch, None),
-                },
+                crate::trim::Aim::Face => {
+                    let from = moment(*cam, p.from);
+                    match crate::face::main(&files[*cam], from, from + p.long) {
+                        Some(f) => (punch.min(0.45 / f.h.max(0.01)).max(1.0), Some((f.x + f.w / 2.0, f.y + f.h * 0.4))),
+                        None => (punch, None),
+                    }
+                }
             };
-            let cut = clip::Cut { first, frames: c.frames.min(long).max(1), dir: c.dir.clone(), tag: c.tag, grown, aim };
+            let other = cam.checked_sub(1).map(|k| &x.cams.0[k]);
+            let cut = clip::Cut { first, frames: c.frames.min(long).max(1), dir: c.dir.clone(), tag: c.tag, grown, aim, size: other.map(|_| c.size), spot: other.map(|o| o.spot.unwrap_or((0.5, 0.5))), cam: *cam, piece: *piece };
             first += long;
             cut
         }).collect();
@@ -2257,7 +2302,8 @@ impl Loader<'_> {
         }
         if volume > 0.0 {
             let from = self.scene.0 + x.start;
-            self.cues.push(Cue { source: Source::File(file, tag), start: from, end: self.scene.0 + end, skip: 0.0, volume, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: x.plan.pieces.iter().map(|p| [p.at, p.from, p.long]).collect(), desk, pace: None, under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: volume } });
+            let sound = inside(self.dir, &x.track).unwrap_or(file);
+            self.cues.push(Cue { source: Source::File(sound, tag), start: from, end: self.scene.0 + end, skip: 0.0, volume, fade: (0.0, 0.0), speech: true, repeat: false, round: None, cuts: x.plan.pieces.iter().map(|p| [p.at, p.from, p.long]).collect(), desk, pace: None, under: None, from: sound::Written { before: format!("On {} write: ", named(e)), text: String::new(), gain: volume } });
         }
         for (t, text) in &x.plan.notes {
             let at = x.plan.pieces.iter().find(|p| (p.from - t).abs() < 0.1 || (p.from + p.long - t).abs() < 0.1).map_or(0.0, |p| if (p.from - t).abs() < 0.1 { p.at } else { p.at + p.long }) + self.scene.0 + x.start;
@@ -4326,7 +4372,7 @@ fn longest_pause(v: &str) -> Option<f64> {
 
 fn is_cut(e: ElementRef) -> bool {
     let own = |k: &str| e.value().attr(k);
-    own("keep").is_some() || own("drop").is_some() || own("pauses").and_then(longest_pause).is_some()
+    own("keep").is_some() || own("drop").is_some() || own("with").is_some() || own("show").is_some() || own("track").is_some() || own("pauses").and_then(longest_pause).is_some()
 }
 
 #[derive(Clone)]
@@ -4336,6 +4382,8 @@ struct Trim {
     start: f64,
     plan: Arc<crate::trim::Plan>,
     loud: Arc<crate::trim::Loud>,
+    track: String,
+    cams: Arc<(Vec<crate::cams::Cam>, Vec<crate::cams::Shown>)>,
 }
 
 type Voice = (ego_tree::NodeId, f64, Speech);

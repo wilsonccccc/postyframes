@@ -534,7 +534,7 @@ pub fn english(words: &[Word]) -> Option<bool> {
     let all: Vec<String> = words.iter().map(|w| plain(&w.0).concat().to_lowercase()).collect();
     let of = |list: &[&str]| all.iter().filter(|w| list.contains(&w.as_str())).count();
     let (own, others) = (of(&ENGLISH), of(&OTHERS));
-    if own >= 3 && own > others * 3 { Some(true) } else if others >= 2 && others >= own { Some(false) } else { None }
+    if own >= 3 && own > others * 3 || own == 2 && others == 0 { Some(true) } else if others >= 2 && others >= own { Some(false) } else { None }
 }
 
 pub fn fillers(words: &[Word], known: bool) -> Vec<usize> {

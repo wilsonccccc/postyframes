@@ -19122,6 +19122,71 @@ fn a_raw_clip_becomes_a_short_in_one_command() {
 }
 
 #[test]
+fn a_clip_changes_between_cameras_while_its_sound_goes_on() {
+    let d = temp("cameras");
+    let make = |args: &[&str]| assert!(Command::new("ffmpeg").current_dir(&d).args(["-v", "error", "-y"]).args(args).status().unwrap().success());
+    make(&["-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=6", "-f", "lavfi", "-i", "sine=f=300:d=6", "-pix_fmt", "yuv420p", "host.mp4"]);
+    make(&["-f", "lavfi", "-i", "color=yellow:s=360x360:r=30:d=2", "-f", "lavfi", "-i", "color=blue:s=360x360:r=30:d=4", "-filter_complex", "[0:v][1:v]concat=n=2:v=1", "-pix_fmt", "yuv420p", "guest.mp4"]);
+    let f = d.join("f.html");
+    let film = |more: &str| {
+        std::fs::write(&f, format!("<film width=\"320\" height=\"180\" fps=\"30\"><scene id=\"a\" duration=\"video\"><video id=\"v\" src=\"host.mp4\" volume=\"1\" {more} style=\"position: absolute; left: 0px; top: 0px; width: 320px; height: 180px; object-fit: cover\"/></scene></film>")).unwrap();
+        f.to_str().unwrap().to_string()
+    };
+    let page = film("with=\"guest.mp4 1s 50% 50%\" show=\"host 0s | guest 0.5s | host 3s\" drop=\"3.5s-4.5s\"");
+    let out = d.join("f.mp4");
+    let (code, text) = run(&["render", &page, "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let at = |t: &str| {
+        let p = pixel(&out, &["-ss", t], 160, 90);
+        match (p[0] > 128, p[1] > 128, p[2] > 128) { (true, false, false) => "red", (true, true, false) => "yellow", (false, false, true) => "blue", _ => "other" }
+    };
+    assert_eq!(["0.2", "0.7", "1.3", "2.8", "3.2", "4.5"].map(at), ["red", "yellow", "blue", "blue", "red", "red"]);
+    assert!((numbers(&String::from_utf8(Command::new("ffprobe").args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(&out).output().unwrap().stdout).unwrap())[0] - 5.0).abs() < 0.1);
+    for (more, why) in [("with=\"guest.mp4 1s\"", "show is missing"), ("show=\"host 0s\"", "with is missing"), ("with=\"guest.mp4\" show=\"host 0s\"", "names the moment"), ("with=\"guest.mp4 1s\" show=\"anna 0s\"", "there is no camera \\\"anna\\\""), ("with=\"guest.mp4 1s\" show=\"guest 0s\"", "that camera ran only"), ("with=\"gone.mp4 1s\" show=\"gone 0s\"", "gone.mp4")] {
+        let why = if why == "names the moment" { "write each camera as its file" } else { why };
+        let (code, text) = run(&["check", &film(more)]);
+        assert!(code == 1 && text.contains(&why.replace("\\\"", "\"")), "{more}: {text}");
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn two_cameras_become_a_film_that_cuts_to_the_one_who_speaks() {
+    let d = temp("conversation");
+    let make = |args: &[&str]| assert!(Command::new("ffmpeg").current_dir(&d).args(["-v", "error", "-y"]).args(args).status().unwrap().success());
+    let old = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/words-behind/clip.mp4");
+    let said = "(between(t,0.4,5)+between(t,10.4,15))";
+    let asked = "between(t,5.4,10)";
+    make(&["-f", "lavfi", "-i", "anoisesrc=d=16:c=pink:r=48000:a=0.8:s=5", "-af", "volume='if(gt(sin(t*t*3)+sin(t*13),0),1,0.03)':eval=frame", "room.wav"]);
+    for (name, own, other, skip, turn) in [("host", said, asked, "0", "null"), ("guest", asked, said, "1.5", "hflip")] {
+        make(&["-stream_loop", "8", "-i", old.to_str().unwrap(), "-i", "room.wav", "-vf", &format!("scale=640:360,{turn}"), "-af", &format!("volume='0.001+0.6*{own}+0.03*{other}':eval=frame,atrim=start={skip},asetpts=PTS-STARTPTS"), "-map", "0:v", "-map", "1:a", "-t", "14.4", "-pix_fmt", "yuv420p", &format!("{name}.mp4")]);
+    }
+    let list = |from: f64, words: &[&str]| words.iter().enumerate().map(|(i, w)| format!("[\"{w}\", {:.2}, {:.2}]", from + i as f64 * 0.9, from + i as f64 * 0.9 + 0.8)).collect::<Vec<_>>().join(",");
+    std::fs::write(d.join("film-sound.json"), format!("{{\"words\": [{},{},{}], \"length\": 14.4}}", list(0.4, &["How", "is", "a", "lid", "made?"]), list(5.4, &["You", "press", "it", "very", "hard."]), list(10.4, &["And", "then", "it", "stays."]))).unwrap();
+    let (host, guest, out) = (d.join("host.mp4"), d.join("guest.mp4"), d.join("film.html"));
+    let (code, text) = run(&["start", host.to_str().unwrap(), guest.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let page = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains("Each speaker has an own microphone") && text.contains("Who speaks, 3 turns"), "{text}");
+    let late = numbers(page.split("with=\"guest.mp4 ").nth(1).unwrap())[0];
+    assert!((late.abs() - 1.5).abs() < 0.02 && page.contains("with=\"guest.mp4 -1.") && page.contains("track=\"film-sound.wav\""), "{page}");
+    let show = page.split("show=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    let shots: Vec<(String, f64)> = show.split('|').map(|s| s.trim().rsplit_once(' ').unwrap()).map(|(a, b)| (a.to_string(), b.trim_end_matches('s').parse().unwrap())).collect();
+    assert!(shots.len() == 3 && shots[0].0 == "host" && shots[1].0 == "guest" && shots[2].0 == "host", "{show}");
+    assert!((shots[1].1 - 5.3).abs() < 0.3 && (shots[2].1 - 10.3).abs() < 0.3, "{show}");
+    let loud = |from: &str| {
+        let o = Command::new("ffmpeg").args(["-hide_banner", "-nostats", "-ss", from, "-t", "4", "-i"]).arg(d.join("film-sound.wav")).args(["-af", "volumedetect", "-f", "null", "-"]).output().unwrap();
+        String::from_utf8_lossy(&o.stderr).split("mean_volume: ").nth(1).unwrap().split(' ').next().unwrap().parse::<f64>().unwrap()
+    };
+    assert!((loud("0.7") - loud("5.7")).abs() < 3.0, "{} {}", loud("0.7"), loud("5.7"));
+    assert_eq!(run(&["check", out.to_str().unwrap()]).0, 0);
+    make(&["-f", "lavfi", "-i", "color=gray:s=640x360:r=10:d=12", "-f", "lavfi", "-i", "anoisesrc=d=12:r=48000:a=0.5:s=77", "-af", "volume='gt(sin(t*7+sin(t*3)*4),0)':eval=frame", "-pix_fmt", "yuv420p", "other.mp4"]);
+    let (code, text) = run(&["start", host.to_str().unwrap(), d.join("other.mp4").to_str().unwrap(), "-o", d.join("no.html").to_str().unwrap()]);
+    assert!(code != 0 && text.contains("does not hear the same talk") && !d.join("no.html").exists(), "{text}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
 fn a_talking_clip_becomes_a_film_without_its_long_pauses() {
     let d = temp("talking");
     let clip = d.join("talk.mov");

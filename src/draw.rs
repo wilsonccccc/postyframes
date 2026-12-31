@@ -1306,11 +1306,12 @@ impl Walk<'_> {
             Kind::Image(..) | Kind::Clip(_) => {
                 let (w, h) = match &n.kind {
                     Kind::Image(p, _) => (p.width() as f64, p.height() as f64),
-                    Kind::Clip(c) => (c.size.0 as f64, c.size.1 as f64),
+                    Kind::Clip(c) => c.cut_at(self.t).and_then(|c| c.size).map_or((c.size.0 as f64, c.size.1 as f64), |s| (s.0 as f64, s.1 as f64)),
                     _ => return,
                 };
                 let grown = if let Kind::Clip(c) = &n.kind { c.pick(self.t).3 } else { 1.0 };
-                let seat = crate::style::seat(own, (w, h), s);
+                let spot = if let Kind::Clip(c) = &n.kind { c.cut_at(self.t).and_then(|c| c.spot) } else { None };
+                let seat = crate::style::seated(own, (w, h), s, spot);
                 let aim = if let Kind::Clip(c) = &n.kind { c.aim(self.t).filter(|_| grown > 1.0) } else { None };
                 let middle = aim.map_or(own.center(), |(x, y)| {
                     let at = seat * vello_cpu::kurbo::Point::new(x * w, y * h);

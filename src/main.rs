@@ -29,6 +29,8 @@ mod back;
 mod bare;
 mod beat;
 mod brief;
+mod cams;
+mod who;
 mod carry;
 mod cause;
 mod check;
@@ -1681,7 +1683,7 @@ fn run() -> Result<bool, String> {
         let schema = json!({
             "film": {"width": "even, 64-4096", "height": "same", "fps": "10-120 (30)", "feel": style::FEELS, "lang": "en fr de es it pt nl hi", "sound": "auto", "loud": "yes", "alive": "yes", "beat": "auto", "loop": "0.4s: seamless", "contains": "style scene note source"},
             "scene": {"id": "name", "duration": "2.5s, voice, video or story", "enter": "fade 0.5s, one of changes", "changes": changes, "camera": "1 to 2: push in", "contains": "HTML, svg, parts, camera, voice"},
-            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.08, 1.3 face, 1.3 40% 30%)", "audio": "src volume loop start until skip under drop", "sound": "name or make, at, volume, over-music", "captions": "src look key fix", "use": "eq clean pitch room echo: guide sound"},
+            "media": {"video": "src start skip until volume; speed: 2 or 1 0s, 3 1s; by words: keep drop pauses punch (1.3 face); cameras: with show track", "audio": "src volume loop start until skip under drop", "sound": "name or make, at, volume, over-music", "captions": "src look key fix", "use": "eq clean pitch room echo: guide sound"},
             "element": {"at": "1.2s, spoken words or a cause: #lid starts|lands|ends|leaves + 0.3s, #a meets #b", "until": "it leaves, same", "join": "#cup: goes on at its speed", "motion": "crumble fall stamp settle unfold hinge roll gather scatter", "fit": "largest in 1 to 8 lines", "split": "words letters voice", "stagger": "seconds", "count-from": "number", "style": "CSS, with animation: <name> <seconds> <easing> <delay>"},
             "expect": {"use": "<expect what=\"#lid\" touches=\"#jar\"/>: check answers", "kinds": expect::KINDS},
             "story": "one event a line, timed: <story>add #a; type #a; click #b; #b becomes #c; mark #c on; remove #a; count #n; look #c; read #c; #c becomes the next scene</story>",
@@ -1752,7 +1754,7 @@ fn run() -> Result<bool, String> {
             return Ok(true);
         }
         if talk::is(file) {
-            print!("{}", talk::start(Path::new(file), a.out.as_deref(), a.size, a.short)?);
+            print!("{}", talk::start(&a.files.iter().map(std::path::PathBuf::from).collect::<Vec<_>>(), a.out.as_deref(), a.size, a.short)?);
             return Ok(true);
         }
         let text = std::fs::read_to_string(file).map_err(|e| format!("can't read {file}: {e}"))?;
