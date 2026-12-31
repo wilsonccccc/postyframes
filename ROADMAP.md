@@ -1,6 +1,6 @@
 # Roadmap
 
-Last change: 30 December 2026. What is finished stands in [the roadmap to 1.0 and 1.1](ROADMAP-1.0.md).
+Last change: 31 December 2026. What is finished stands in [the roadmap to 1.0 and 1.1](ROADMAP-1.0.md).
 
 Tasks in order, without dates. When one is finished, the next one starts at once. A version comes out when its block is done.
 
@@ -46,7 +46,7 @@ First what the judges marked down in our own films.
 | | Task | Done when |
 |---|---|---|
 | 🙋 | 3D faster than both others | The race on a quiet Mac |
-| 🔨 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real |
+| 🔨 | Finished models before built ones: a draft takes a good free model with its credit when one exists | Shoe, headphones, cup, bottle, car, phone, chair and plant look real. 92 finished products are in, with shoes, headphones, chairs and plants. Cup, bottle, car and phone are still missing |
 | 🙋 | Materials that look real: leather, fabric, brushed metal, wood, skin, rubber, liquid in glass | Side by side with photos |
 | 🙋 | Light like in a studio: ready light sets for product, food, night, beauty | A draft picks one that fits |
 | 🙋 | No floating or cut-off sets: ground, shadow and background behind every camera path | Named by `check` |
