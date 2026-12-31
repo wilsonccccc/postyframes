@@ -520,7 +520,34 @@ pub fn plan(words: &[Word], l: &Loud, ask: &Ask) -> Result<Plan, String> {
     Ok(out)
 }
 
-pub const FILLERS: [&str; 26] = ["um", "umm", "uhm", "uh", "uhh", "er", "erm", "hm", "hmm", "mhm", "mm", "ah", "eh", "äh", "ähm", "öh", "öhm", "euh", "heu", "ehm", "eeh", "este", "ehh", "ähh", "uhu", "ahm"];
+const FILLERS: [&str; 26] = ["um", "umm", "uhm", "uh", "uhh", "er", "erm", "hm", "hmm", "mhm", "mm", "ah", "eh", "äh", "ähm", "öh", "öhm", "euh", "heu", "ehm", "eeh", "este", "ehh", "ähh", "uhu", "ahm"];
+
+const NEVER_WORDS: [&str; 19] = ["umm", "uhm", "uh", "uhh", "erm", "hm", "hmm", "äh", "ähm", "öh", "öhm", "euh", "heu", "ehm", "eeh", "ehh", "ähh", "ahm", "uhhh"];
+const ENGLISH: [&str; 24] = ["the", "and", "of", "is", "you", "that", "it", "we", "was", "are", "this", "have", "with", "they", "my", "what", "but", "not", "to", "for", "be", "i", "do", "your"];
+const OTHERS: [&str; 62] = ["der", "die", "das", "und", "ist", "ich", "nicht", "ein", "eine", "mit", "zu", "den", "wir", "sie", "auf", "el", "la", "los", "las", "que", "en", "un", "una", "es", "por", "con", "para", "no", "se", "mi", "yo", "le", "les", "des", "est", "et", "je", "nous", "vous", "pas", "dans", "o", "os", "uma", "não", "eu", "meu", "ele", "do", "da", "em", "il", "di", "che", "sono", "per", "het", "een", "van", "ik", "de", "y"];
+
+pub fn hum(bare: &str) -> bool {
+    NEVER_WORDS.contains(&bare) || ["um", "er"].contains(&bare)
+}
+
+pub fn english(words: &[Word]) -> Option<bool> {
+    let all: Vec<String> = words.iter().map(|w| plain(&w.0).concat().to_lowercase()).collect();
+    let of = |list: &[&str]| all.iter().filter(|w| list.contains(&w.as_str())).count();
+    let (own, others) = (of(&ENGLISH), of(&OTHERS));
+    if own >= 3 && own > others * 3 { Some(true) } else if others >= 2 && others >= own { Some(false) } else { None }
+}
+
+pub fn fillers(words: &[Word], known: bool) -> Vec<usize> {
+    let tongue = english(words);
+    let whole = |i: usize| (i == 0 || crate::lang::stops(&words[i - 1].0) && !words[i - 1].0.ends_with(',')) && crate::lang::stops(&words[i].0) && !words[i].0.ends_with(',');
+    (0..words.len()).filter(|i| {
+        let w = &words[*i];
+        let bare = plain(&w.0).concat().to_lowercase();
+        let shouted = bare.chars().count() > 1 && w.0.chars().any(char::is_alphabetic) && w.0.chars().filter(|c| c.is_alphabetic()).all(char::is_uppercase);
+        let sure = NEVER_WORDS.contains(&bare.as_str()) || ["um", "er"].contains(&bare.as_str()) && if known { tongue == Some(true) } else { tongue != Some(false) };
+        sure && !shouted && !whole(*i)
+    }).collect()
+}
 
 pub fn again(words: &[Word]) -> Vec<(usize, usize, usize)> {
     let mut all: Vec<(String, usize)> = vec![];
@@ -614,7 +641,7 @@ pub fn talk(words: &[Word], l: Option<&Loud>) -> String {
 
 pub fn hints(words: &[Word], l: Option<&Loud>) -> String {
     let mut out = String::new();
-    let um: Vec<&Word> = words.iter().filter(|w| FILLERS.contains(&plain(&w.0).concat().as_str())).collect();
+    let um: Vec<&Word> = fillers(words, false).into_iter().map(|i| &words[i]).collect();
     if !um.is_empty() {
         let mut kinds: Vec<String> = um.iter().map(|w| plain(&w.0).concat()).collect();
         kinds.sort();

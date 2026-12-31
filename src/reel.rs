@@ -1,6 +1,6 @@
 use crate::face::Face;
 use crate::sound::plain;
-use crate::trim::{again, Rest, Word, FILLERS};
+use crate::trim::{again, fillers, Rest, Word};
 
 pub const LONG: f64 = 58.0;
 
@@ -65,10 +65,22 @@ fn opens(words: &[Word]) -> f64 {
     pull(words) * 1.4 - f64::from(u8::from(lean)) * 4.0 - f64::from(u8::from(small)) * 2.0 - f64::from(u8::from(long)) * 1.5
 }
 
+const OPEN: [&str; 50] = [
+    "the", "a", "an", "of", "and", "because", "i", "we", "my", "our", "your", "their", "if", "der", "die", "das", "ein", "eine", "einen", "und", "weil", "ich", "wir", "mein", "el", "los", "las", "un", "una", "y", "porque", "yo", "mi", "le", "les", "une", "et", "je", "nous", "mon", "os", "uma", "e", "eu", "meu", "il", "gli", "io", "di", "del",
+];
+
+fn broken(words: &[Word]) -> bool {
+    let long = words.iter().rposition(|w| !crate::trim::hum(&low(w))).map_or(0, |i| i + 1);
+    let Some(last) = words[..long].last() else { return false };
+    let cut = last.0.trim_end().ends_with(['-', '–', '—', '…']) || last.0.ends_with("...");
+    let stop = |w: &Word| ends(&w.0) && !title_of(&w.0);
+    !words[..long - 1].iter().any(stop) && (cut || !stop(last) && OPEN.contains(&low(last).as_str()))
+}
+
 pub fn slips(words: &[Word]) -> Vec<(f64, f64, String)> {
-    let mut out: Vec<(f64, f64, String)> = again(words).into_iter().filter(|(i, j, n)| *n >= 3 && j - i <= n + 4).map(|(i, j, n)| (words[i].1, words[j - 1].2, format!("said again right after: \"{}\"", words[i..i + n].iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ")))).collect();
-    for w in words {
-        if FILLERS.contains(&low(w).as_str()) && !out.iter().any(|o| w.1 >= o.0 && w.2 <= o.1) {
+    let mut out: Vec<(f64, f64, String)> = again(words).into_iter().filter(|(i, j, n)| *n >= 3 && j - i <= n + 4 && broken(&words[*i..*j])).map(|(i, j, n)| (words[i].1, words[j - 1].2, format!("said again right after: \"{}\"", words[i..i + n].iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ")))).collect();
+    for w in fillers(words, true).into_iter().map(|i| &words[i]) {
+        if !out.iter().any(|o| w.1 >= o.0 && w.2 <= o.1) {
             out.push((w.1, w.2, format!("\"{}\"", w.0.trim_matches(|c: char| !c.is_alphanumeric()))));
         }
     }
@@ -119,27 +131,17 @@ pub fn choices(words: &[Word], gone: &[(f64, f64)], turns: &[f64], long: f64, mo
     best
 }
 
-pub fn title(words: &[Word]) -> Option<String> {
+pub fn title(words: &[Word], cut: &[(f64, f64, String)]) -> Option<String> {
     let start = words.first()?.1;
-    let stop = |k: usize| crate::lang::stops(&words[k].0) && !title_of(&words[k].0) || k + 1 == words.len();
-    let opens = |k: usize| k == 0 || ends(&words[k - 1].0) && !title_of(&words[k - 1].0);
-    let mut parts: Vec<(&[Word], bool)> = vec![];
-    for i in (0..words.len()).filter(|i| *i == 0 || stop(i - 1)) {
-        for k in (i..words.len().min(i + 8)).filter(|k| stop(*k)) {
-            parts.push((&words[i..=k], opens(i)));
-            if ends(&words[k].0) {
-                break;
-            }
-        }
-    }
-    let fits = |(p, _): &&(&[Word], bool)| (3..=8).contains(&p.len()) && p.iter().map(|w| w.0.chars().count() + 1).sum::<usize>() <= 44 && !LEAN.contains(&low(&p[0]).as_str()) && !p.iter().any(|w| FILLERS.contains(&low(w).as_str()));
-    let bare = |p: &[Word]| ["the", "a", "an", "my", "your", "our", "his", "their", "el", "la", "los", "las", "un", "una", "mi", "der", "die", "ein", "eine", "le", "les", "une", "o", "os", "as", "um", "uma", "il", "lo"].contains(&low(&p[0]).as_str());
-    let score = |(p, first): &(&[Word], bool)| pull(p) - if bare(p) && !ends(&p[p.len() - 1].0) { 2.0 } else { 0.0 } + if ends(&p[p.len() - 1].0) { 0.6 } else { 0.0 } + if *first { 0.9 } else { 0.0 } + if p.len() > 3 { 0.2 } else { 0.0 } - if p[0].1 - start < 3.0 { 1.0 } else { 0.0 };
-    let best = parts.iter().filter(fits).max_by(|a, b| score(a).total_cmp(&score(b)).then(b.0[0].1.total_cmp(&a.0[0].1)))?;
-    if score(best) < 1.0 {
+    let whole = lines(words).into_iter().filter(|l| ends(&words[l.j].0) && (l.i == 0 || ends(&words[l.i - 1].0))).map(|l| &words[l.i..=l.j]);
+    let same = |p: &&[Word]| !cut.iter().any(|c| c.1 > p[0].1 && c.0 < p[p.len() - 1].2);
+    let fits = |p: &&[Word]| (3..=8).contains(&p.len()) && p.iter().map(|w| w.0.chars().count() + 1).sum::<usize>() <= 44 && !LEAN.contains(&low(&p[0]).as_str());
+    let score = |p: &[Word]| pull(p) + 1.5 + if p.len() > 3 { 0.2 } else { 0.0 } - if p[0].1 - start < 3.0 { 1.0 } else { 0.0 };
+    let best = whole.filter(same).filter(fits).max_by(|a, b| score(a).total_cmp(&score(b)).then(b[0].1.total_cmp(&a[0].1)))?;
+    if pull(best) <= 0.0 {
         return None;
     }
-    let text = best.0.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" ");
+    let text = best.iter().map(|w| w.0.trim()).collect::<Vec<_>>().join(" ");
     let text = text.trim_end_matches(['.', ',', ';', ':']).to_string();
     let mut c = text.chars();
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str())
@@ -228,16 +230,34 @@ mod tests {
     }
 
     #[test]
-    fn a_title_is_said_in_the_clip_word_for_word() {
-        let words = said("Welcome to the garden show of today. We talk about soil. Never water at noon. And then we go home, slowly and gladly.");
-        assert_eq!(title(&words).as_deref(), Some("Never water at noon"));
-        assert_eq!(title(&said("And so on and so on")), None);
+    fn a_title_is_a_whole_sentence_of_the_clip() {
+        let title = |text: &str| title(&said(text), &[]);
+        assert_eq!(title("Welcome to the garden show of today. We talk about soil. Never water at noon. And then we go home, slowly and gladly.").as_deref(), Some("Never water at noon"));
+        assert_eq!(title("And so on and so on"), None);
+        assert_eq!(title("People ask me about medicine a lot. It is simply wrong to say, vaccines are the biggest mistake ever. We measured it for years."), None);
+        assert_eq!(title("I have seen many plans in my life. I do not think, you should always buy this fund. Good work takes time."), None);
+        assert_eq!(title("I have seen many plans in my life. If someone always promises you more, you should run away from them as fast as you can."), None);
+        let words = said("Dort hat er Brot verkauft und Kuchen. Er war immer der beste Bäcker. So war das.");
+        assert!(super::title(&words, &[]).is_some());
+        assert_eq!(super::title(&words, &[(words[7].1, words[7].2, String::new())]), None);
     }
 
     #[test]
-    fn only_a_repeat_right_after_is_a_slip() {
+    fn only_a_sentence_that_breaks_off_is_a_slip() {
         let words = said("First we open the um First we open the box. Then we wait. Later first we open the window.");
         let s = slips(&words);
         assert!(s.len() == 1 && s[0].0 == 0.0 && s[0].1 < words[5].1, "{s:?}");
+        for meant in ["We have a plan now. We will not give up. We will not give up. We will not give up. That is my promise today.", "First you take the box. You open the box. You open the bag. Then you close it.", "You open the box, you open the bag, you open the door.", "Yes we can, yes we can, yes we can do it.", "I told you so, I told you so."] {
+            assert!(slips(&said(meant)).is_empty(), "{meant}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_the_language_is_no_filler() {
+        for whole in ["Mein Vater war Bäcker. Er stand um vier Uhr auf. Dann fuhr er um fünf in die Stadt.", "Mi padre fue panadero. Con este horno hizo todo. Yo aprendí en este lugar.", "Meu pai era um padeiro. Tinha um forno pequeno. Um dia comprou um carro.", "Um dia.", "The ER is full and we wait for the doctor of the day.", "Was that good? Mhm. The pipe is 5 mm wide."] {
+            assert!(slips(&said(whole)).is_empty(), "{whole}");
+        }
+        assert_eq!(slips(&said("So, um, the plan is that we, uh, go to the lake.")).len(), 2);
+        assert_eq!(slips(&said("Wir gehen, ähm, um vier Uhr in die Stadt und er kommt mit.")).len(), 1);
     }
 }

@@ -148,6 +148,7 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
         }
     }
     let kept = best.first().map_or((0.0, long), |c| (c.from, c.to));
+    let whole_words: Vec<trim::Word> = known.words.iter().filter(|w| w.2 > kept.0 && w.1 < kept.1).cloned().collect();
     let own_words: Vec<trim::Word> = known.words.iter().filter(|w| w.2 > kept.0 && w.1 < kept.1 && !slips.iter().any(|s| w.1 >= s.0 - 0.01 && w.2 <= s.1 + 0.01)).cloned().collect();
 
     let own = stage(w, h);
@@ -181,7 +182,7 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
     let shown_too = &pictures.tags;
     let quiet = loud.under(f64::NEG_INFINITY);
     let sound = if short.is_some() && quiet < 32.0 { " clean=\"0.6\" eq=\"clear\"" } else { "" };
-    let title = short.and_then(|_| reel::title(&own_words));
+    let title = short.and_then(|_| reel::title(&whole_words, &slips));
     let (fw64, fh64) = (fw as f64, fh as f64);
     let spot_of = |t: &String| reel::place(t, seen, (fw64, fh64), (w, h), if close.is_empty() { 1.0 } else { near });
     let head = title.as_ref().map_or(String::new(), |t| {
@@ -220,8 +221,8 @@ pub fn start(file: &Path, out: Option<&str>, size: Option<(u32, u32)>, short: Op
     match &known.missing {
         Some(m) => said += &format!("No captions, because {m}. Then write <captions/> under the <video>. Whether someone speaks was not judged either\n"),
         None => {
-            let hints = trim::hints(&known.words, Some(&loud));
-            if !hints.is_empty() && short.is_none() {
+            let hints = trim::hints(if short.is_some() { &own_words } else { &known.words }, Some(&loud));
+            if !hints.is_empty() {
                 said += &format!("Not cut, only suggested. Add what is in drop=\"…\" to the drop of the film, with | between:\n{hints}");
             }
         }
