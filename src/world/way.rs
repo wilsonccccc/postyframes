@@ -313,7 +313,7 @@ impl World {
         }
         let step = ((fps / 10.0).round() as usize).max(1);
         let boxes = |t: f64| {
-            let pick: Vec<bool> = (0..self.things.len()).map(|k| loose.contains(&k)).collect();
+            let pick: Vec<bool> = loose.iter().fold(vec![false; self.things.len()], |mut all, k| { all[*k] = true; all });
             let mut b = vec![([f32::MAX; 3], [f32::MIN; 3]); self.things.len()];
             for l in self.set_of(t, true, Some(&pick)).iter() {
                 let (lo, hi) = &mut b[l.who];

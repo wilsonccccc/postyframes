@@ -133,10 +133,10 @@ impl World {
         Some(Pin { who: Some(anchor), mid: shares(&f, mid), sides: sides.map(|d| shares(&f, add(mid, d))), scale: spread(&f), tall, from })
     }
 
-    fn raised(&self, chain: &[usize], p: V3, at: &[[V3; 3]]) -> V3 {
+    fn raised(&self, chain: &[usize], p: V3, at: &[super::Pose]) -> V3 {
         chain.iter().fold(p, |v, g| {
-            let [pos, turn, k] = at[*g];
-            add(super::turned([v[0] * k[0], v[1] * k[1], v[2] * k[2]], turn), pos)
+            let ([pos, _, k], spin) = &at[*g];
+            add(spin.turn([v[0] * k[0], v[1] * k[1], v[2] * k[2]]), *pos)
         })
     }
 

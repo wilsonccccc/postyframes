@@ -4798,9 +4798,14 @@ struct Lit {
 #[derive(Clone, Copy)]
 struct Spin([(f32, f32); 3]);
 
+type Pose = ([V3; 3], Spin);
+
 impl Spin {
     fn new(r: V3) -> Spin {
         Spin(r.map(|v| {
+            if v == 0.0 {
+                return (0.0, 1.0);
+            }
             let (s, c) = crate::exact::sin_cos(v.to_radians() as f64);
             (s as f32, c as f32)
         }))
@@ -5041,11 +5046,11 @@ impl World {
         out
     }
 
-    fn poses(&self, t: f64) -> Vec<([V3; 3], Spin)> {
+    fn poses(&self, t: f64) -> Vec<Pose> {
         (0..self.groups.len()).map(|g| self.group(g, t)).map(|p| (p, Spin::new(p[1]))).collect()
     }
 
-    fn carry(&self, who: usize, at: &[([V3; 3], Spin)], p: &mut [V3], n: &mut [V3]) {
+    fn carry(&self, who: usize, at: &[Pose], p: &mut [V3], n: &mut [V3]) {
         let inside = &self.things[who].inside;
         let placed = inside.iter().any(|k| self.groups[*k].scenery);
         for g in inside {
@@ -8119,6 +8124,18 @@ mod tests {
         let page = scraper::Html::parse_fragment(&format!("<world camera=\"0 2 8\" look=\"0 1 0\">{inside}</world>"));
         let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
         read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"))
+    }
+
+    #[test]
+    fn one_part_alone_stands_where_it_stands_among_all_the_others() {
+        let w = world(r##"<group pos="{t} 1 0" turn="0 {40*t} 0" scale="1.5"><group pos="0 0 {2*t}" turn="{30*t} 0 10"><mesh shape="box" size="1 2 0.5" turn="0 0 {20*t}" pos="0.3 0 0"/></group><mesh shape="sphere" size="0.4" pos="1 0 0"/></group><mesh shape="box" size="1 1 1"/>"##);
+        for t in [0.0, 0.7, 2.3] {
+            let at = w.at_all(t);
+            assert!((0..w.things.len()).all(|k| w.corners(k, t, &at) == w.corners_alone(k, t)));
+        }
+        assert!(w.corners_alone(0, 0.0) != w.corners_alone(0, 2.3));
+        let p = [0.3, -0.7, 1.9];
+        assert_eq!(Spin::new([0.0; 3]).turn(p), p);
     }
 
     #[test]

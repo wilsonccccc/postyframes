@@ -247,7 +247,7 @@ impl World {
             e.2.push(k);
         }
         let base = |k: usize| { let th = &self.things[k]; th.ground || th.endless || th.sea.is_some() || matches!(th.kind, "sweep" | "panes" | "plane" | "hills" | "mountain" | "grass" | "curtain") };
-        let large = self.groups.iter().zip(&at).filter(|(g, _)| g.scenery).map(|(_, a)| a[2][0].abs()).fold(1.0f32, f32::max);
+        let large = self.groups.iter().zip(&at).filter(|(g, _)| g.scenery).map(|(_, a)| a.0[2][0].abs()).fold(1.0f32, f32::max);
         pieces.retain(|_, p| {
             let mut wide = sub(p.1, p.0);
             wide.sort_by(|a, b| b.total_cmp(a));
@@ -273,15 +273,25 @@ impl World {
         gone.iter().flat_map(|p| pieces[p].2.iter().copied()).collect()
     }
 
-    pub(super) fn at_all(&self, t: f64) -> Vec<[V3; 3]> {
-        (0..self.groups.len()).map(|g| self.group(g, t)).collect()
+    pub(super) fn at_all(&self, t: f64) -> Vec<Pose> {
+        self.poses(t)
     }
 
-    pub(super) fn corners(&self, who: usize, t: f64, at: &[[V3; 3]]) -> [V3; 8] {
+    pub(super) fn corners(&self, who: usize, t: f64, at: &[Pose]) -> [V3; 8] {
+        self.edges(who, t, |v| self.outward(who, v, at))
+    }
+
+    pub(super) fn corners_alone(&self, who: usize, t: f64) -> [V3; 8] {
+        let at: Vec<Pose> = self.things[who].inside.iter().map(|g| self.group(*g, t)).map(|p| (p, Spin::new(p[1]))).collect();
+        self.edges(who, t, |v| at.iter().fold(v, |v, p| placed_by(p, v)))
+    }
+
+    fn edges(&self, who: usize, t: f64, outward: impl Fn(V3) -> V3) -> [V3; 8] {
         let th = &self.things[who];
         let of = |v: &[Num]| -> V3 { [0, 1, 2].map(|i| v[i].at(t)) };
         let (pos, turn, scale) = (of(&th.pos), of(&th.turn), of(&th.scale));
         let size = th.size.as_ref().map_or([1.0; 3], |s| of(s));
+        let spin = Spin::new(turn);
         let (mut lo, mut hi) = self.bulk[who];
         if let Some(w) = th.weave.as_ref().filter(|w| w.spun.is_some()) {
             (lo, hi) = w.at(t).iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
@@ -298,15 +308,14 @@ impl World {
         }
         std::array::from_fn(|k| {
             let v = [if k & 1 == 0 { lo[0] } else { hi[0] }, if k & 2 == 0 { lo[1] } else { hi[1] }, if k & 4 == 0 { lo[2] } else { hi[2] }];
-            let v = if th.emit.is_some() { v } else { add(turned([0, 1, 2].map(|c| v[c] * scale[c] * size[c]), turn), pos) };
-            self.outward(who, v, at)
+            let v = if th.emit.is_some() { v } else { add(spin.turn([0, 1, 2].map(|c| v[c] * scale[c] * size[c])), pos) };
+            outward(v)
         })
     }
 
-    pub(super) fn outward(&self, who: usize, v: V3, at: &[[V3; 3]]) -> V3 {
+    pub(super) fn outward(&self, who: usize, v: V3, at: &[Pose]) -> V3 {
         self.things[who].inside.iter().fold(v, |v, g| {
-            let [pos, turn, sc] = at[*g];
-            add(turned([v[0] * sc[0], v[1] * sc[1], v[2] * sc[2]], turn), pos)
+            placed_by(&at[*g], v)
         })
     }
 
@@ -356,13 +365,13 @@ impl World {
         })
     }
 
-    pub(super) fn aside(&self, who: usize, t: f64) -> Option<(View, Vec<[V3; 3]>)> {
+    pub(super) fn aside(&self, who: usize, t: f64) -> Option<(View, Vec<Pose>)> {
         (self.shy[who] && !self.said.is_empty()).then(|| (self.view_by(t, 1000, (1000.0 / self.wide).round() as usize, &Twist::default()), self.at_all(t)))
     }
 
-    pub(super) fn spare(&self, who: usize, t: f64, p: V3, r: f32, (v, at): &(View, Vec<[V3; 3]>)) -> f32 {
+    pub(super) fn spare(&self, who: usize, t: f64, p: V3, r: f32, (v, at): &(View, Vec<Pose>)) -> f32 {
         let Some([x, y, z]) = World::seen(v, self.outward(who, p, at)) else { return 1.0 };
-        let r = r * self.things[who].inside.iter().map(|g| at[*g][2].iter().copied().fold(0.0, f32::max)).product::<f32>() * v.f / z / 2.0;
+        let r = r * self.things[who].inside.iter().map(|g| at[*g].0[2].iter().copied().fold(0.0, f32::max)).product::<f32>() * v.f / z / 2.0;
         self.room(&self.said, t, &[x - r / v.aspect, y - r, x + r / v.aspect, y + r])
     }
 
@@ -398,8 +407,7 @@ impl World {
 
     fn still(&self, who: usize, t: f64, v: &View, size: f32) -> bool {
         let mid = |t: f64| {
-            let at = if self.things[who].inside.is_empty() { vec![] } else { self.at_all(t) };
-            let c = self.corners(who, t, &at);
+            let c = self.corners_alone(who, t);
             World::seen(v, mul(add(c[0], c[7]), 0.5))
         };
         match (mid(t), mid(t + 0.15)) {
@@ -1111,18 +1119,34 @@ impl Grid {
 
 thread_local! {
     static SOURCE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static LINES: std::cell::RefCell<HashMap<String, Option<usize>>> = std::cell::RefCell::new(HashMap::new());
 }
 
 pub fn source(src: &str) {
     SOURCE.with_borrow_mut(|s| *s = src.to_string());
+    LINES.with_borrow_mut(HashMap::clear);
+}
+
+fn placed_by(([pos, _, size], spin): &Pose, v: V3) -> V3 {
+    add(spin.turn([v[0] * size[0], v[1] * size[1], v[2] * size[2]]), *pos)
 }
 
 fn line_of(head: &str) -> Option<usize> {
+    if let Some(known) = LINES.with_borrow(|l| l.get(head).copied()) {
+        return known;
+    }
+    let found = searched(head);
+    LINES.with_borrow_mut(|l| l.insert(head.to_string(), found));
+    found
+}
+
+fn searched(head: &str) -> Option<usize> {
     let parts: Vec<&str> = head.split("\" ").map(|p| p.trim().trim_start_matches(|c: char| c != ' ').trim()).chain(head.split("\" ").skip(1)).map(|p| p.trim_end_matches('"')).filter(|p| p.contains("=\"") && !p.ends_with("=\"")).collect();
     if parts.is_empty() {
         return None;
     }
+    let parts: Vec<(String, usize)> = parts.iter().map(|p| (format!("{p}\""), p.len().min(24) + 6)).collect();
     SOURCE.with_borrow(|s| {
-        s.lines().enumerate().map(|(i, l)| (i + 1, parts.iter().filter(|p| l.contains(&format!("{p}\""))).map(|p| p.len().min(24) + 6).sum::<usize>())).filter(|x| x.1 >= 24).min_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0))).map(|x| x.0)
+        s.lines().enumerate().map(|(i, l)| (i + 1, parts.iter().filter(|p| l.contains(&p.0)).map(|p| p.1).sum::<usize>())).filter(|x| x.1 >= 24).min_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0))).map(|x| x.0)
     })
 }

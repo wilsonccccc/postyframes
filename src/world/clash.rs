@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use super::{cross, dot, mul, sub, V3, World};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -192,7 +193,7 @@ impl World {
         if firm.len() < 2 || times.len() < 3 {
             return vec![];
         }
-        let ats: Vec<Vec<[V3; 3]>> = times.iter().map(|t| self.at_all(*t)).collect();
+        let ats: Vec<Vec<super::Pose>> = times.par_iter().map(|t| self.at_all(*t)).collect();
         let spots: Vec<Vec<[V3; 8]>> = times.iter().zip(&ats).map(|(t, at)| firm.iter().map(|k| World::corners(self, *k, *t, at)).collect()).collect();
         let parts = self.rigid(&firm, &times, &spots);
         if parts.len() < 2 {
@@ -201,90 +202,90 @@ impl World {
         let fades: Vec<Vec<f32>> = times.iter().map(|t| self.fades(*t)).collect();
         let boxes: Vec<Vec<Option<Bounds>>> = (0..times.len()).map(|i| parts.iter().map(|p| bounds(p.iter().filter(|k| fades[i][firm[**k]] > 0.9).flat_map(|k| &spots[i][*k]))).collect()).collect();
         let near = |i: usize, a: usize, b: usize| boxes[i][a].zip(boxes[i][b]).is_some_and(|(x, y)| common(&x, &y).is_some());
-        let mut out = vec![];
-        for a in 0..parts.len() {
-            for b in a + 1..parts.len() {
-                let both: Vec<usize> = (0..times.len()).filter(|i| boxes[*i][a].is_some() && boxes[*i][b].is_some()).collect();
-                if !both.iter().any(|i| near(*i, a, b)) {
-                    continue;
-                }
-                let live = |i: usize, p: usize| parts[p].iter().map(|k| firm[*k]).filter(|k| fades[i][*k] > 0.9).collect::<Vec<_>>();
-                let mut last: Option<(Vec<V3>, (f32, f32, f32))> = None;
-                let mut free = None;
-                let mut found: Vec<(usize, (f32, f32, f32))> = vec![];
-                for i in &both {
-                    let got = if near(*i, a, b) {
-                        let (p, q) = (live(*i, a), live(*i, b));
-                        let (base, of) = (&spots[*i][parts[a][0]], &spots[*i][parts[b][0]]);
-                        let pose = frame(base).map(|f| seat(base, &f, of).to_vec()).unwrap_or_default();
-                        match last.as_ref().filter(|l| !pose.is_empty() && l.0.len() == pose.len() && l.0.iter().flatten().zip(pose.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-3)) {
-                            Some(l) => l.1,
-                            None => {
-                                let got = self.lap(times[*i], &p, &q);
-                                last = Some((pose, got));
-                                got
-                            }
-                        }
-                    } else {
-                        (0.0, 0.0, 0.0)
-                    };
-                    if got.0 < APART {
-                        if found.is_empty() {
-                            free = Some(*i);
-                        }
-                    } else if free.is_some() {
-                        found.push((*i, got));
-                    } else {
-                        break;
-                    }
-                }
-                let Some(free) = free else { continue };
-                let first = found.first().map_or(free, |f| f.0);
-                let grows = |p: usize| parts[p].iter().any(|k| {
-                    let long = |i: usize| [1, 2, 4].map(|c| { let v = sub(spots[i][*k][c], spots[i][*k][0]); dot(v, v).sqrt() });
-                    let (then, now) = (long(free), long(found.last().map_or(first, |f| f.0)));
-                    let most = then.iter().fold(1e-6f32, |x, y| x.max(*y));
-                    then.iter().zip(now).any(|(x, y)| (x - y).abs() > most * 0.02)
-                });
-                if grows(a) || grows(b) {
-                    continue;
-                }
-                let across = |p: usize| boxes[first][p].map_or(0.0, |b| dot(sub(b.1, b.0), sub(b.1, b.0)).sqrt());
-                let (small, large) = (across(a).min(across(b)), across(a).max(across(b)));
-                if small * 4.0 < large {
-                    continue;
-                }
-                let bad: Vec<&(usize, (f32, f32, f32))> = found.iter().filter(|f| f.1.0 >= DEEP && f.1.1 > (f.1.2 * 0.12).max(small * 0.03)).collect();
-                let Some(worst) = bad.iter().max_by(|x, y| x.1.0.total_cmp(&y.1.0)) else { continue };
-                if bad.len() as f64 * PACE < HOLDS || found.last().is_some_and(|f| f.1.0 > SWALLOWED) || worst.1.0 > SWALLOWED {
-                    continue;
-                }
-                let (p, q) = (live(worst.0, a), live(worst.0, b));
-                let view = self.view_by(times[worst.0], 1000, (1000.0 / self.wide).round() as usize, &Default::default());
-                let shown = |who: &[usize]| who.iter().any(|k| World::frame_of(&view, &World::corners(self, *k, times[worst.0], &ats[worst.0])).is_some_and(|b| super::keep::meets(&b.0, &[0.0, 0.0, 1.0, 1.0]) && (b.0[2] - b.0[0]).max(b.0[3] - b.0[1]) > SEEN));
-                if !shown(&p) || !shown(&q) {
-                    continue;
-                }
-                let (mut lo, mut hi) = (times[free], times[found[0].0]);
-                for _ in 0..5 {
-                    let mid = (lo + hi) / 2.0;
-                    if self.lap(mid, &p, &q).0 < APART { lo = mid } else { hi = mid }
-                }
-                let bigger = |who: &[usize]| {
-                    let size = |k: &usize| { let c = World::corners(self, *k, times[worst.0], &ats[worst.0]); bounds(c.iter()).map_or(0.0, |b| dot(sub(b.1, b.0), sub(b.1, b.0))) };
-                    let named = |k: &usize| self.props.iter().any(|x| x.named && x.who.len() == 1 && x.who[0] == *k);
-                    who.iter().copied().max_by(|x, y| (named(x), size(x)).partial_cmp(&(named(y), size(y))).unwrap_or(std::cmp::Ordering::Equal)).map_or(String::new(), |k| self.told(&[k], false))
-                };
-                let (one, other) = (bigger(&p), bigger(&q));
-                let kind = |n: &str| n.split([',', '(']).nth(usize::from(n.contains('('))).unwrap_or(n).split(" in line").next().unwrap_or("").to_lowercase();
-                if one.contains("sphere") && kind(&one) == kind(&other) {
-                    continue;
-                }
-                let end = bad.last().map_or(worst.0, |f| f.0);
-                let lets = self.lets.iter().map(|(n, v)| (n.clone(), v.at(lo), v.at(times[worst.0]))).filter(|(_, x, y)| x.is_finite() && y.is_finite() && (x - y).abs() > 0.02 * x.abs().max(y.abs()).max(0.05)).collect();
-                out.push(Clash { from: times[bad[0].0] - 0.02, to: (times[end] - 0.02 + PACE).min(long), touch: lo, a: one, b: other, part: worst.1.0, deep: worst.1.1, lets });
+        let meet = |(a, b): (usize, usize)| {
+            let both: Vec<usize> = (0..times.len()).filter(|i| boxes[*i][a].is_some() && boxes[*i][b].is_some()).collect();
+            let across = |i: usize, p: usize| boxes[i][p].map_or(0.0, |b| dot(sub(b.1, b.0), sub(b.1, b.0)).sqrt());
+            let sizes = |i: usize| (across(i, a).min(across(i, b)), across(i, a).max(across(i, b)));
+            let uneven = |i: usize| { let (small, large) = sizes(i); small * 4.0 < large };
+            if !both.iter().any(|i| near(*i, a, b)) || both.iter().all(|i| uneven(*i)) {
+                return None;
             }
-        }
+            let live = |i: usize, p: usize| parts[p].iter().map(|k| firm[*k]).filter(|k| fades[i][*k] > 0.9).collect::<Vec<_>>();
+            let mut last: Option<(Vec<V3>, (f32, f32, f32))> = None;
+            let mut free = None;
+            let mut found: Vec<(usize, (f32, f32, f32))> = vec![];
+            for i in &both {
+                let got = if near(*i, a, b) {
+                    let (p, q) = (live(*i, a), live(*i, b));
+                    let (base, of) = (&spots[*i][parts[a][0]], &spots[*i][parts[b][0]]);
+                    let pose = frame(base).map(|f| seat(base, &f, of).to_vec()).unwrap_or_default();
+                    match last.as_ref().filter(|l| !pose.is_empty() && l.0.len() == pose.len() && l.0.iter().flatten().zip(pose.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-3)) {
+                        Some(l) => l.1,
+                        None => {
+                            let got = self.lap(times[*i], &p, &q);
+                            last = Some((pose, got));
+                            got
+                        }
+                    }
+                } else {
+                    (0.0, 0.0, 0.0)
+                };
+                if got.0 < APART {
+                    if found.is_empty() {
+                        free = Some(*i);
+                    }
+                } else if free.is_some() {
+                    found.push((*i, got));
+                } else {
+                    break;
+                }
+            }
+            let Some(free) = free else { return None };
+            let first = found.first().map_or(free, |f| f.0);
+            let grows = |p: usize| parts[p].iter().any(|k| {
+                let long = |i: usize| [1, 2, 4].map(|c| { let v = sub(spots[i][*k][c], spots[i][*k][0]); dot(v, v).sqrt() });
+                let (then, now) = (long(free), long(found.last().map_or(first, |f| f.0)));
+                let most = then.iter().fold(1e-6f32, |x, y| x.max(*y));
+                then.iter().zip(now).any(|(x, y)| (x - y).abs() > most * 0.02)
+            });
+            if grows(a) || grows(b) {
+                return None;
+            }
+            if uneven(first) {
+                return None;
+            }
+            let small = sizes(first).0;
+            let bad: Vec<&(usize, (f32, f32, f32))> = found.iter().filter(|f| f.1.0 >= DEEP && f.1.1 > (f.1.2 * 0.12).max(small * 0.03)).collect();
+            let Some(worst) = bad.iter().max_by(|x, y| x.1.0.total_cmp(&y.1.0)) else { return None };
+            if bad.len() as f64 * PACE < HOLDS || found.last().is_some_and(|f| f.1.0 > SWALLOWED) || worst.1.0 > SWALLOWED {
+                return None;
+            }
+            let (p, q) = (live(worst.0, a), live(worst.0, b));
+            let view = self.view_by(times[worst.0], 1000, (1000.0 / self.wide).round() as usize, &Default::default());
+            let shown = |who: &[usize]| who.iter().any(|k| World::frame_of(&view, &World::corners(self, *k, times[worst.0], &ats[worst.0])).is_some_and(|b| super::keep::meets(&b.0, &[0.0, 0.0, 1.0, 1.0]) && (b.0[2] - b.0[0]).max(b.0[3] - b.0[1]) > SEEN));
+            if !shown(&p) || !shown(&q) {
+                return None;
+            }
+            let (mut lo, mut hi) = (times[free], times[found[0].0]);
+            for _ in 0..5 {
+                let mid = (lo + hi) / 2.0;
+                if self.lap(mid, &p, &q).0 < APART { lo = mid } else { hi = mid }
+            }
+            let bigger = |who: &[usize]| {
+                let size = |k: &usize| { let c = World::corners(self, *k, times[worst.0], &ats[worst.0]); bounds(c.iter()).map_or(0.0, |b| dot(sub(b.1, b.0), sub(b.1, b.0))) };
+                let named = |k: &usize| self.props.iter().any(|x| x.named && x.who.len() == 1 && x.who[0] == *k);
+                who.iter().copied().max_by(|x, y| (named(x), size(x)).partial_cmp(&(named(y), size(y))).unwrap_or(std::cmp::Ordering::Equal))
+            };
+            let who = (bigger(&p), bigger(&q));
+            let end = bad.last().map_or(worst.0, |f| f.0);
+            let lets = self.lets.iter().map(|(n, v)| (n.clone(), v.at(lo), v.at(times[worst.0]))).filter(|(_, x, y)| x.is_finite() && y.is_finite() && (x - y).abs() > 0.02 * x.abs().max(y.abs()).max(0.05)).collect();
+            Some((who, Clash { from: times[bad[0].0] - 0.02, to: (times[end] - 0.02 + PACE).min(long), touch: lo, a: String::new(), b: String::new(), part: worst.1.0, deep: worst.1.1, lets }))
+        };
+        let pairs: Vec<(usize, usize)> = (0..parts.len()).flat_map(|a| (a + 1..parts.len()).map(move |b| (a, b))).collect();
+        let met: Vec<((Option<usize>, Option<usize>), Clash)> = pairs.into_par_iter().filter_map(meet).collect();
+        let name = |k: Option<usize>| k.map_or(String::new(), |k| self.told(&[k], false));
+        let kind = |n: &str| n.split([',', '(']).nth(usize::from(n.contains('('))).unwrap_or(n).split(" in line").next().unwrap_or("").to_lowercase();
+        let mut out: Vec<Clash> = met.into_iter().map(|(who, c)| Clash { a: name(who.0), b: name(who.1), ..c }).filter(|c| !(c.a.contains("sphere") && kind(&c.a) == kind(&c.b))).collect();
         out.sort_by(|x, y| y.part.total_cmp(&x.part));
         out
     }
