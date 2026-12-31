@@ -8154,10 +8154,11 @@ mod tests {
             read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).map(|_| ())
         };
         let most = crate::physics::MOST.replace(50);
-        let said = made(1.0).unwrap_err();
+        let fresh = 1.0 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros() as f64 % 1e6 * 1e-8;
+        let said = made(fresh).unwrap_err();
         crate::physics::MOST.set(most);
         assert!(said.contains("5 things fall and push each other here (#crate0, #crate1, #crate2 …)") && said.contains("it was given up"), "{said}");
-        assert_eq!(made(1.0), Ok(()));
+        assert_eq!(made(fresh), Ok(()));
     }
 
     #[test]
