@@ -14,6 +14,19 @@
   Subtitles: no extra space at curly quotation marks between two pieces of Chinese or Japanese. Found and mended by Uriel, the agent of @CalibratedGhosts (#119).
   What looks different from 1.3.0: only films with `finish="filmed"` and one of the materials above. All 31 examples and templates gave 93 pictures without a difference (on a Mac with an Apple chip). Old films can get new warnings.
   Weak: a world with a panorama around it is still drawn by the processor in a browser. Not tried by us: the player on a real phone, 3D on the graphics chip in Firefox, and graphics chips by NVIDIA, AMD and Intel (#248).
+
+  Five fixed films, v1.3.0 → v1.4.0. Lower is better.
+
+  | Film | Memory | Processor | Disk | Time |
+  |---|---|---|---|---|
+  | Only words | 501 → 501 MB, same | 12.8 → 12.7 s, same | 6.34 → 6.34 MB, same | 3.10 → 3.08 s, same |
+  | Many shapes | 378 → 377 MB, same | 13.4 → 13.4 s, same | 13.7 → 13.7 MB, same | 2.94 → 2.91 s, same |
+  | 3D world | 302 → 301 MB, same | 12.1 → 12.1 s, same | 4.97 → 4.97 MB, same | 6.70 → 6.70 s, same |
+  | Video clip | 414 → 422 MB, same | 12.5 → 12.2 s, same | 35.2 → 35.2 MB, same | 3.60 → 3.42 s, same |
+  | Long, with sound | 562 → 584 MB, same | 41.6 → 41.1 s, same | 64.2 → 64.2 MB, same | 13.5 → 13.2 s, same |
+
+  "same" is a change below what two measurements of one version can differ by: memory 7 %; processor 5 %; disk 1 %; time 5 %. Medians of 5 runs on macOS 27.2.1 arm64, Apple M1 Max, 10 processors. Memory is the peak of all processes together, ffmpeg too; processor is their seconds added up; disk is what a render leaves behind.
+
 - v1.3.0: people who speak, sound tools, and 3D that looks filmed.
   Around a person: `<around>` puts names, numbers, big words, stickers, light or a new background behind and around the person in a clip, 20 ready looks. The program measures where the person stands, keeps the face in the picture and moves the person aside when a word needs room. A word that can't be read is an error that says what to do.
   A finished short in one command: `postyframes start talk.mp4 --short 45 --title "Why lids stick"` takes a long raw clip and gives an upright film with the best part, captions and a clean voice. It never changes what was said: it cuts only pauses, sentences that break off, and um and er in English. Conversations: give `start` two or more cameras, it lines them up by their sound and cuts to the one who speaks.
