@@ -171,8 +171,18 @@ static float crease(float3 q, float b) {
 }
 
 static float cracks(float3 q) {
-    float3 h = hide(q);
-    return smooth(0.0f, 0.3f, min(abs(noise(h)), abs(noise(h.yzx * 1.1f + float3(5.3f, 1.7f, 9.1f)))));
+    float3 p = hide(q) * float3(0.8f, 1.35f, 1.35f);
+    float3 b = floor(p), f = p - b;
+    int3 i = int3(b);
+    float one = 9.0f, two = 9.0f;
+    for (int k = 0; k < 27; k++) {
+        int3 d = int3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1), c = i + d;
+        float3 far = float3(d) + 0.5f + 0.42f * float3(dice(c.x, c.y, c.z), dice(c.x + 57, c.y, c.z), dice(c.x + 114, c.y, c.z)) - f;
+        float e = dot(far, far);
+        two = min(two, max(e, one));
+        one = min(one, e);
+    }
+    return smooth(0.02f, 0.24f, sqrt(two) - sqrt(one));
 }
 
 static uint scratched(uint along, float3 n) {
@@ -245,8 +255,8 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 20: {
             float k = fine(b, 76.0f);
-            float fold = k > 0.0f ? (cracks(q) - 0.55f) * k : 0.0f;
-            return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.1f + fold * 0.24f + crease(q, b) * 0.05f);
+            float fold = k > 0.0f ? (cracks(q) - 0.86f) * k : 0.0f;
+            return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.1f + fold * 0.5f + crease(q, b) * 0.07f);
         }
         case 10: {
             float h = 0.51f + (stitch(q, n) - 0.51f) * fine(b, 36.0f);
@@ -322,7 +332,7 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         case 7: return hair(float3(q.x * 38.0f, q.y * 8.0f, q.z * 38.0f), b, 38.0f) * 0.012f;
         case 20: {
             float k = fine(b, 76.0f);
-            return (k > 0.0f ? cracks(q) * k * 0.0036f : 0.0f) + crease(q, b) * 0.007f;
+            return (k > 0.0f ? cracks(q) * k * 0.0032f : 0.0f) + crease(q, b) * 0.009f;
         }
         case 19: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);

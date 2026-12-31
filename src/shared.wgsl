@@ -240,8 +240,21 @@ fn crease(q: vec3f, b: f32) -> f32 {
 }
 
 fn cracks(q: vec3f) -> f32 {
-    let h = hide(q);
-    return ease(0.0, 0.3, min(abs(noise(h)), abs(noise(h.yzx * 1.1 + vec3f(5.3, 1.7, 9.1)))));
+    let p = hide(q) * vec3f(0.8, 1.35, 1.35);
+    let b = floor(p);
+    let f = p - b;
+    let i = vec3i(b);
+    var one = 9.0;
+    var two = 9.0;
+    for (var k = 0; k < 27; k++) {
+        let d = vec3i(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1);
+        let c = i + d;
+        let far = vec3f(d) + 0.5 + 0.42 * vec3f(dice(c.x, c.y, c.z), dice(c.x + 57, c.y, c.z), dice(c.x + 114, c.y, c.z)) - f;
+        let e = dot(far, far);
+        two = min(two, max(e, one));
+        one = min(one, e);
+    }
+    return ease(0.02, 0.24, sqrt(two) - sqrt(one));
 }
 
 fn scratched(along: u32, n: vec3f) -> u32 {
@@ -322,8 +335,8 @@ fn tinted(who: u32, p: vec3f, n: vec3f, blur: f32) -> vec3f {
         case 20u: {
             let k = fine(b, 76.0);
             var fold = 0.0;
-            if (k > 0.0) { fold = (cracks(q) - 0.55) * k; }
-            return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.1 + fold * 0.24 + crease(q, b) * 0.05);
+            if (k > 0.0) { fold = (cracks(q) - 0.86) * k; }
+            return vec3f(0.97 + cloud(q * 2.0, 3, b * 2.0) * 0.1 + fold * 0.5 + crease(q, b) * 0.07);
         }
         case 10u: {
             let h = 0.51 + (stitch(q, n) - 0.51) * fine(b, 36.0);
@@ -413,8 +426,8 @@ fn high(who: u32, p: vec3f, n: vec3f, blur: f32) -> f32 {
         case 20u: {
             let k = fine(b, 76.0);
             var fold = 0.0;
-            if (k > 0.0) { fold = cracks(q) * k * 0.0036; }
-            return fold + crease(q, b) * 0.007;
+            if (k > 0.0) { fold = cracks(q) * k * 0.0032; }
+            return fold + crease(q, b) * 0.009;
         }
         case 19u: {
             let u = weave(q, n);

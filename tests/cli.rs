@@ -7992,6 +7992,21 @@ fn filmed_leather_cloth_and_round_metal_look_worked_and_plain_ones_stay() {
 }
 
 #[test]
+fn filmed_leather_has_dark_lines_between_its_grains() {
+    let d = temp("grains");
+    let (f, png) = (d.join("hide.html"), d.join("hide.png"));
+    std::fs::write(&f, r##"<film width="400" height="400" fps="10"><scene duration="1s" style="padding:0px"><world fov="26" camera="0 0.5 2.4" look="0 0.5 0" light="product" finish="filmed" style="position:absolute; inset:0px"><mesh shape="box" size="1.6 1.6 0.6" pos="0 0.5 0" color="#9a5a34" surface="leather"/></world></scene></film>"##).unwrap();
+    let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "0.5", "-o", png.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let img = image::open(&png).unwrap().to_luma8();
+    let mut tones: Vec<u8> = (100..300).flat_map(|y| (100..300).map(move |x| (x, y))).map(|(x, y)| img.get_pixel(x, y)[0]).collect();
+    tones.sort_unstable();
+    let dark = tones[tones.len() / 50] as f64 / tones[tones.len() / 2] as f64;
+    assert!(dark < 0.62, "the darkest fiftieth against the middle: {dark}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
     let d = temp("ways");
     let ground = r##"<mesh shape="plane" size="30 1 30" color="#4a5a48" surface="grass"/>"##;

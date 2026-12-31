@@ -406,8 +406,8 @@ fn tint<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>) -> V<S> {
         }
         Skin::Worn => {
             let k = fine(76.0);
-            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (cracks(s, q, &mut [None, None]) - 0.55) * k };
-            [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.1 + fold * 0.24 + crease(s, q, fine(18.0), &mut None) * 0.05; 3]
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { (cracks(s, q) - 0.86) * k };
+            [0.97 + fog(times(q, [2.0; 3]), 3, b * 2.0) * 0.1 + fold * 0.5 + crease(s, q, fine(18.0), &mut None) * 0.07; 3]
         }
         Skin::Turned => {
             let r = (q[0] * q[0] + q[2] * q[2]).sqrt();
@@ -475,11 +475,32 @@ fn grain<S: Simd>(s: S, q: V<S>, k: F<S>) -> F<S> {
 }
 
 #[inline(always)]
-fn cracks<S: Simd>(s: S, q: V<S>, held: &mut [Option<Cube<S>>]) -> F<S> {
+fn cracks<S: Simd>(s: S, q: V<S>) -> F<S> {
     let h = hide(q);
-    let (one, two) = held.split_at_mut(1);
-    let (a, b) = (noise(s, h, &mut one[0]).abs(), noise(s, [h[1] * 1.1 + 5.3, h[2] * 1.1 + 1.7, h[0] * 1.1 + 9.1], &mut two[0]).abs());
-    ramp(s, 0.0, 0.3, a.min(b))
+    let p = [h[0] * 0.8, h[1] * 1.35, h[2] * 1.35];
+    let b = [p[0].floor(), p[1].floor(), p[2].floor()];
+    let f = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
+    let key = tie(#[inline(always)] |v: F<S>, k: u32| {
+        let a = v.to_int::<i32x8<S>>().bitcast::<u32x8<S>>() * u32x8::splat(s, k);
+        [a - u32x8::splat(s, k), a, a + u32x8::splat(s, k)]
+    });
+    let (x, y, z) = (key(b[0], 0x9E3779B1), key(b[1], 0x85EBCA77), key(b[2], 0xC2B2AE3D));
+    let step = u32x8::splat(s, 57u32.wrapping_mul(0x9E3779B1));
+    let (mut one, mut two) = (all(s, 9.0), all(s, 9.0));
+    for (k, z) in z.into_iter().enumerate() {
+        for (j, y) in y.into_iter().enumerate() {
+            for (i, x) in x.into_iter().enumerate() {
+                let yz = y ^ z;
+                let u = hash(s, x ^ yz) * 0.42 + (i as f32 - 0.5) - f[0];
+                let v = hash(s, (x + step) ^ yz) * 0.42 + (j as f32 - 0.5) - f[1];
+                let w = hash(s, (x + step + step) ^ yz) * 0.42 + (k as f32 - 0.5) - f[2];
+                let e = u * u + v * v + w * w;
+                two = two.min(e.max(one));
+                one = one.min(e);
+            }
+        }
+    }
+    ramp(s, 0.02, 0.24, two.sqrt() - one.sqrt())
 }
 
 #[inline(always)]
@@ -549,8 +570,8 @@ fn high<S: Simd>(s: S, sf: &Surface, p: V<S>, n: V<S>, blur: F<S>, held: &mut Cu
         Skin::Velvet => hair(times(q, [70.0; 3]), 70.0, 0.0006),
         Skin::Worn => {
             let k = fine(76.0);
-            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { cracks(s, q, &mut held[..2]) * k * 0.0036 };
-            fold + crease(s, q, fine(18.0), &mut held[2]) * 0.007
+            let fold = if k.simd_le(0.0).all_true() { all(s, 0.0) } else { cracks(s, q) * k * 0.0032 };
+            fold + crease(s, q, fine(18.0), &mut held[0]) * 0.009
         }
         Skin::Leather => {
             let k = fine(76.0);
