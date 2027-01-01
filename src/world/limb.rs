@@ -141,24 +141,41 @@ impl Limb {
         norm(e.back.iter().rev().fold(out, |v, f| home(&Spin::new([0, 1, 2].map(|i| f[1][i].at(t))), v, [1.0; 3])))
     }
 
-    fn clear(&self, film: f64, way: impl Fn(f64) -> V3) -> (f64, f32) {
+    fn lines(&self, film: f64) -> Vec<(f64, V3)> {
         times(film).filter_map(|t| {
             let [a, b] = self.reach(t);
             let d = sub(b, a);
             let far = dot(d, d).sqrt();
-            (far > 1e-3 && far < self.long * 0.998).then(|| { let c = cross(mul(d, 1.0 / far), self.outward(t, way(t))); (t, dot(c, c).sqrt()) })
+            (far > 1e-3 && far < self.long * 0.998).then(|| (t, mul(d, 1.0 / far)))
+        }).collect()
+    }
+
+    fn clear(&self, lines: &[(f64, V3)], way: impl Fn(f64) -> V3) -> (f64, f32) {
+        lines.iter().map(|(t, d)| {
+            let c = cross(*d, self.outward(*t, way(*t)));
+            (*t, dot(c, c).sqrt())
         }).fold((0.0, 1.0), |m, x| if x.1 < m.1 { x } else { m })
     }
 
-    fn best(&self, film: f64) -> V3 {
-        let seen = SIDES.map(|v| (v, self.clear(film, |_| v).1));
-        seen.iter().find(|s| s.1 >= SURE).or(seen.iter().max_by(|a, b| a.1.total_cmp(&b.1))).map_or(SIDES[0], |s| s.0)
+    fn best(&self, lines: &[(f64, V3)]) -> V3 {
+        let mut top = (SIDES[0], -1.0);
+        for v in SIDES {
+            let least = self.clear(lines, |_| v).1;
+            if least > top.1 {
+                top = (v, least);
+            }
+            if least >= SURE {
+                break;
+            }
+        }
+        top.0
     }
 
     pub fn flips(&self, film: f64) -> Option<(f64, V3)> {
         let way = self.way.as_ref().filter(|_| !self.loose)?;
-        let (t, least) = self.clear(film, |t| [0, 1, 2].map(|i| way[i].at(t)));
-        (least < CROSSES).then(|| (t, self.best(film)))
+        let lines = self.lines(film);
+        let (t, least) = self.clear(&lines, |t| [0, 1, 2].map(|i| way[i].at(t)));
+        (least < CROSSES).then(|| (t, self.best(&lines)))
     }
 
     fn fits(&mut self, film: f64) -> Result<(), String> {
@@ -171,11 +188,13 @@ impl Limb {
             return Err(format!("long=\"{own}\" is too short: at {at:.2} s the two ends are {most:.2} apart. Use long=\"{:.2}\" or more, or let the ends stay nearer to each other", most * 1.02));
         }
         self.long = self.asked.unwrap_or((most * 1.06).max(1e-3));
-        self.side = self.best(film);
-        if let Some(way) = self.way.as_ref().filter(|_| self.loose) {
-            if self.clear(film, |t| [0, 1, 2].map(|i| way[i].at(t))).1 < CROSSES {
-                self.way = None;
-            }
+        if self.way.is_some() && !self.loose {
+            return Ok(());
+        }
+        let lines = self.lines(film);
+        if self.way.as_ref().is_none_or(|way| self.clear(&lines, |t| [0, 1, 2].map(|i| way[i].at(t))).1 < CROSSES) {
+            self.way = None;
+            self.side = self.best(&lines);
         }
         Ok(())
     }

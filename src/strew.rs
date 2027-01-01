@@ -191,11 +191,14 @@ pub fn copies(attrs: &HashMap<String, String>, n: Option<usize>) -> Result<Vec<C
     let mut dice = fresh();
     let places: Vec<(V, V)> = if let Over::Line(p) = &over {
         let fit = apart.map(|a| (length(p) / a + 1e-6) as usize + 1);
+        if n.is_none() && fit.is_some_and(|f| f > MOST) {
+            return Err(many(apart));
+        }
         let n = n.or(fit).ok_or("<repeat over> needs n=\"40\", how many, or apart=\"1\", how far from each other")?;
         if let Some(fit) = fit.filter(|f| *f < n) {
             return Err(crowded(n, fit, apart.unwrap_or(0.0), (length(p) / (n - 1) as f64 * 1000.0).floor() / 1000.0));
         }
-        along(p, n.min(MOST))
+        along(p, n)
     } else {
         if n.is_none() && apart.is_none() {
             return Err("<repeat over> needs n=\"40\", how many, or apart=\"1\", how far from each other".into());
@@ -218,6 +221,9 @@ pub fn copies(attrs: &HashMap<String, String>, n: Option<usize>) -> Result<Vec<C
                     }
                     return Err(crowded(wanted, out.len(), a, nearer));
                 }
+                if n.is_none() && out.len() == MOST {
+                    return Err(many(apart));
+                }
                 out
             }
         }
@@ -239,6 +245,10 @@ pub fn copies(attrs: &HashMap<String, String>, n: Option<usize>) -> Result<Vec<C
         };
         Copy { at, open: format!("<group pos=\"{x} {y} {z}\" turn=\"{} {} 0\"><group turn=\"{own}\" scale=\"{}\">", short(lean), short(face), short(size)), close: "</group></group>" }
     }).collect())
+}
+
+fn many(apart: Option<f64>) -> String {
+    format!("<repeat apart=\"{}\">: more than {MOST} fit there, and {MOST} is the most. Write n=\"{MOST}\" or fewer, which then stand farther from each other, or a larger apart=", short(apart.unwrap_or(0.0)))
 }
 
 fn crowded(wanted: usize, fit: usize, apart: f64, nearer: f64) -> String {
@@ -284,6 +294,9 @@ mod tests {
         assert!(made("floor 8 6", Some(20), &[("clear", "2")]).unwrap().iter().all(|c| gap(c.at, [0.0; 3]) >= 2.0));
         let l = made("line 0 0 0, 4 0 0, 4 0 3", None, &[("apart", "1")]).unwrap();
         assert!(l.len() == 8 && l[7].at == [4.0, 0.0, 3.0] && l[0].at == [0.0; 3]);
+        for over in ["line 0 0 0, 1000 0 0", "floor 90 90"] {
+            assert!(made(over, None, &[("apart", "1")]).err().unwrap().contains("more than 500 fit"), "{over}");
+        }
         for bad in ["floor", "floor 2", "roof 2 3", "ball -1", "line 0 0 0", "dome 0 0"] {
             assert!(made(bad, Some(3), &[]).err().unwrap().contains("floor 8 6"), "{bad}");
         }
