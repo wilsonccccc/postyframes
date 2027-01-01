@@ -22,6 +22,7 @@ mod track;
 mod way;
 mod land;
 mod stride;
+mod hull;
 mod limb;
 mod loft;
 pub use land::Field;
@@ -4672,6 +4673,7 @@ struct Fixed {
     fan: Vec<[u32; 3]>,
     spans: Vec<std::ops::Range<usize>>,
     boxes: Vec<[V3; 2]>,
+    hulls: hull::Hulls,
 }
 
 fn boxed(points: &[V3]) -> [V3; 2] {
@@ -4972,6 +4974,12 @@ impl World {
         self.firm(th) && one(&th.fade) && th.tint.is_none() && th.show.is_none() && th.inside.iter().map(|g| &self.groups[*g]).all(|g| one(&g.fade) && g.show.is_none())
     }
 
+    fn covers(&self, who: usize, mat: u16) -> bool {
+        let th = &self.things[who];
+        let m = th.mesh.mats.get(mat as usize).or(th.mesh.mats.last());
+        th.live.is_none() && th.glass.is_none() && !th.soft && m.is_some_and(|m| !m.blend && m.alpha >= 1.0 && m.cut.is_none() && m.texture.as_ref().is_none_or(|x| x.a.is_none()))
+    }
+
     fn firm(&self, th: &Thing) -> bool {
         !th.dent && self.steady(th)
     }
@@ -5042,7 +5050,8 @@ impl World {
                 spans[run[0].who] = start..corners.len();
             }
             let boxes = spans.iter().map(|s| boxed(&corners[s.clone()])).collect();
-            Fixed { lits, parts, corners, fan, spans, boxes }
+            let hulls = hull::Hulls::new(&lits, &corners, &fan, &spans, &|who, mat| self.covers(who, mat));
+            Fixed { lits, parts, corners, fan, spans, boxes, hulls }
         });
         let all = self.laid(t, false, Some(fixed), &|who| fades[who] > 0.0 && self.things[who].fur.is_none());
         let all = self.warm(t, false, None, fades, all);
@@ -5708,17 +5717,28 @@ impl World {
                     if outside(&f.boxes[f.lits[r.start].who]) {
                         continue;
                     }
-                    spots.clear();
-                    spots.extend(f.corners[f.spans[f.lits[r.start].who].clone()].iter().map(|p| spot(*p)));
-                    let (common, some) = spots.iter().fold((u8::MAX, 0), |(a, o), s| (a & s.2, o | s.2));
-                    if unseen(common, some) {
-                        continue;
-                    }
-                    for i in r.clone() {
-                        let at = f.fan[i].map(|k| spots[k as usize]);
-                        if !unseen(at[0].2 & at[1].2 & at[2].2, at[0].2 | at[1].2 | at[2].2) {
+                    let who = f.lits[r.start].who;
+                    let corners = &f.corners[f.spans[who].clone()];
+                    for b in f.hulls.of(who) {
+                        if outside(&b.size) {
+                            continue;
+                        }
+                        spots.clear();
+                        spots.extend(corners[b.corners.clone()].iter().map(|p| spot(*p)));
+                        let (common, some) = spots.iter().fold((u8::MAX, 0), |(a, o), s| (a & s.2, o | s.2));
+                        if unseen(common, some) {
+                            continue;
+                        }
+                        let out = if fades[who] >= 1.0 { b.seen_from(eye) } else { 0.0 };
+                        for i in b.lits.clone() {
                             let l = &f.lits[i];
-                            one(Place::Fixed, i, Face { p: l.p, who: l.who, mat: l.mat, from: From::Lit(l) }, at);
+                            if out != 0.0 && hull::turned(&l.p, eye, out) {
+                                continue;
+                            }
+                            let at = f.fan[i].map(|k| spots[k as usize - b.corners.start]);
+                            if !unseen(at[0].2 & at[1].2 & at[2].2, at[0].2 | at[1].2 | at[2].2) {
+                                one(Place::Fixed, i, Face { p: l.p, who: l.who, mat: l.mat, from: From::Lit(l) }, at);
+                            }
                         }
                     }
                 }

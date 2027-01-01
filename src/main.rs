@@ -53,6 +53,7 @@ mod figures;
 mod film;
 mod fit;
 mod formula;
+mod frame;
 mod format;
 mod found;
 mod guard;
@@ -1424,6 +1425,10 @@ fn drafted(text: &str, pick: Option<usize>, out: &Path) -> Result<Drafted, Strin
 fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<Drafted, String> {
     let (film, said, plot) = brief::start(text, pick, flat)?;
     let part = brief::section(text, pick)?;
+    if let Some((film, said)) = frame::instead(part.lines().find(|l| l.starts_with("## ")).unwrap_or(""), &brief::labelled(&part, "seen"), &film, &said) {
+        let (film, wishes) = wish::first(&film, &asked::around(text, pick)?, &part);
+        return Ok(Drafted { film, said, lively: String::new(), more: String::new(), wishes, told: vec![] });
+    }
     let (film, told) = if film.contains("<world") { objects::polished(&part, film, &|w| asked::HUES.iter().any(|h| h.0 == w)) } else { (film, vec![]) };
     cause::keep(true);
     world::trying(true);
