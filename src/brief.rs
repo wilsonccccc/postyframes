@@ -52,7 +52,7 @@ fn deed(part: &str) -> bool {
     })
 }
 
-fn commission(s: &str) -> bool {
+pub fn commission(s: &str) -> bool {
     let mut parts = s.split(',');
     let order: Vec<&str> = parts.next().unwrap_or("").split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
     let said = order.join(" ");

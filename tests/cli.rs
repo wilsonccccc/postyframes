@@ -6340,6 +6340,31 @@ fn a_part_of_a_drawing_is_taken_over_by_the_next_scene() {
 }
 
 #[test]
+fn a_brief_about_things_the_library_lacks_gets_a_frame_with_their_places_and_no_stand_in() {
+    let d = temp("frame");
+    let (b, f) = (d.join("brief.md"), d.join("f.html"));
+    let write = |head: &str, seen: &str| {
+        let _ = std::fs::remove_file(&f);
+        std::fs::write(&b, format!("# {head}\n\n## 1. Darnwell (mending by post)\n- **Shape:** Tall (1080x1920). **Length:** 10 seconds.\n- **On-screen words, in order:** \"Ripped it?\" / \"We stitch it back\" / \"Darnwell\"\n- **Mood:** Cosy\n- **Colours:** Denim (#2E4A7D), oat (#F3EAD9), red (#D8432F)\n- **What is seen and moves:** {seen}\n")).unwrap();
+        let (code, text) = run(&["start", b.to_str().unwrap(), "--film", "1", "-o", f.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let (code, told) = run(&["check", f.to_str().unwrap()]);
+        assert!(code == 0 && told.contains(" 0 errors") && told.contains("film length 10.00 s"), "{told}");
+        (text, std::fs::read_to_string(&f).unwrap(), told)
+    };
+    let (said, film, told) = write("Flat films", "A trouser knee fills the screen and a tear rips across it. A needle dives in and out, and its red thread pulls the two edges together into a small star patch.");
+    assert!(said.contains("A FRAME, not a draft") && said.contains("To draw yourself, each in its own marked <g>: knee, tear, needle, thread, patch"), "{said}");
+    assert!(!film.contains("<thing ") && film.contains("data-empty=\"knee\"") && film.contains("<let beat2=\"ramp(t, 3.8, 7.0)\"/> <!-- A needle dives in"), "{film}");
+    assert!(film.contains(">We stitch it back</h1>") && film.contains("<ending name=\"Darnwell\""), "{film}");
+    assert!(told.contains("#knee, #tear, #needle, #thread, #patch are each still an empty place"), "{told}");
+    let (said, film, _) = write("Real 3D scenes", "A plain green hill with a small wooden door. A little boat with one lantern glides on still black water. The camera rises until the whole dome surrounds the boat.");
+    assert!(said.contains("A FRAME, not a draft") && film.contains("<group id=\"door\" data-empty=\"door\"") && film.contains("id=\"lantern\"") && film.contains("<shot on=\"hill door boat lantern dome\""), "{said}\n{film}");
+    let (said, film, _) = write("Flat films", "A teapot tilts over a cup and pours. A needle lies beside it.");
+    assert!(!said.contains("A FRAME") && film.contains("<thing name=\"teapot\""), "{said}\n{film}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn start_gives_the_opening_movement_and_carries_the_object_into_the_close() {
     let d = temp("startalive");
     let (b, f) = (d.join("brief.md"), d.join("f.html"));

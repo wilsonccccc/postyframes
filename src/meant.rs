@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::{HashMap, HashSet}, sync::OnceLock};
 
 const NOUNS: &str = include_str!("../assets/nouns.txt");
 const MARK: &str = "data-stand-in";
-const COUNTS: [&str; 24] = ["a", "an", "the", "one", "two", "three", "four", "five", "six", "ten", "many", "several", "some", "each", "every", "its", "their", "his", "her", "this", "another", "more", "our", "your"];
+pub const COUNTS: [&str; 24] = ["a", "an", "the", "one", "two", "three", "four", "five", "six", "ten", "many", "several", "some", "each", "every", "its", "their", "his", "her", "this", "another", "more", "our", "your"];
 const ENDS: [&str; 70] = ["with", "on", "in", "of", "at", "to", "from", "by", "for", "into", "onto", "over", "under", "through", "across", "behind", "beside", "before", "after", "between", "against", "above", "below", "around", "along", "near", "next", "inside", "outside", "that", "which", "who", "where", "while", "when", "as", "is", "are", "was", "has", "have", "can", "will", "already", "slowly", "gently", "stand", "sit", "lie", "hang", "float", "roll", "fall", "drop", "slide", "rise", "turn", "spin", "swing", "fly", "move", "run", "drive", "hop", "appear", "grow", "land", "open", "and", "or"];
 const PLAIN: [&str; 82] = ["small", "big", "large", "huge", "tiny", "little", "tall", "short", "long", "wide", "narrow", "thick", "thin", "round", "square", "flat", "old", "new", "red", "white", "black", "blue", "green", "yellow", "orange", "pink", "purple", "brown", "grey", "gray", "gold", "golden", "silver", "cream", "mint", "coral", "teal", "wooden", "iron", "brass", "metal", "steel", "copper", "glass", "paper", "clay", "stone", "leather", "plastic", "empty", "open", "closed", "full", "shiny", "bright", "dark", "light", "warm", "single", "simple", "plain", "heavy", "electric", "jointed", "folded", "striped", "clear", "soft", "low", "high", "young", "friendly", "cute", "classic", "modern", "vintage", "fresh", "hot", "cold", "wet", "good", "beautiful"];
 const PART_OF: [&str; 19] = ["pair", "set", "row", "stack", "pile", "group", "line", "piece", "kind", "part", "half", "number", "couple", "handful", "queue", "lot", "field", "string", "bit"];
@@ -199,7 +199,7 @@ pub fn a_can(text: &str) -> bool {
     all.iter().enumerate().any(|(i, w)| (w == "can" || w == "cans") && i > 0 && (COUNTS.contains(&all[i - 1].as_str()) || PLAIN.contains(&all[i - 1].as_str()) || ["drinks", "drink", "soda", "beer", "cola", "aluminium", "aluminum", "tin"].contains(&all[i - 1].as_str())))
 }
 
-fn phrase(sentence: &str) -> Option<Vec<String>> {
+pub fn phrase(sentence: &str) -> Option<Vec<String>> {
     let text: String = sentence.to_lowercase().chars().map(|c| if ",;:()".contains(c) { " | ".to_string() } else if c.is_alphanumeric() || c == '-' { c.to_string() } else { " ".into() }).collect();
     let mut all: Vec<&str> = text.split_whitespace().collect();
     if ["it", "they", "he", "she", "you", "we", "then", "as"].contains(all.first()?) {
@@ -586,6 +586,10 @@ pub fn problems(film: &crate::film::Film, src: &str) -> Vec<crate::film::Problem
             let word = id.replace('-', " ");
             out.push(format!("#{id} is still a stand-in: plain blocks where the brief wants {} {word}. A viewer sees blocks. Build it from <mesh> and <group> (its <note> has the recipe), then delete {MARK} and the note", article(&word)));
         }
+    }
+    let places: Vec<String> = src.match_indices(" data-empty=\"").filter_map(|(i, k)| Some(format!("#{}", src[i + k.len()..].split('"').next()?))).collect();
+    if !places.is_empty() {
+        out.push(format!("{} {} still an empty place: the library has no such thing. Draw it there, then take out data-empty", places.join(", "), if places.len() > 1 { "are each" } else { "is" }));
     }
     for n in crate::note::all(src).iter().filter(|n| n.text.starts_with("Stand-in") && !ids.contains(&n.about.trim_start_matches('#'))) {
         let word = n.text.split("Meant as: ").nth(1).and_then(|t| t.split('.').next()).unwrap_or("thing");
