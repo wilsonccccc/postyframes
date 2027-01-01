@@ -17472,6 +17472,16 @@ fn a_cushion_takes_the_shape_of_what_presses_it_and_comes_back() {
         let (first, down, back) = (high(&f, "0.5", 200, way), high(&f, "1.5", 200, way), high(&f, "2.9", 200, way));
         assert!(first.abs_diff(before) <= 1 && down > before + 6 && back.abs_diff(before) <= 1, "{way}: {before} {first} {down} {back}");
     }
+    let limb = film(r##"<mesh id="leg" shape="limb" path="-1 2 0.9, -1 {t < 1 ? 1.5 : 0.7} 0.9" size="0.5" long="1.4" color="#7a2338"/><press on="#cushion" by="#leg"/>"##);
+    let lit = |at: &str| {
+        let png = d.join("leg.png");
+        let (code, text) = run(&["still", limb.to_str().unwrap(), "--at", at, "--big", "-o", png.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let p = image::open(&png).unwrap().to_luma8();
+        (215..245).map(|y| p.get_pixel(168, y)[0] as i32).max().unwrap()
+    };
+    let (first, down) = (lit("0.5"), lit("1.5"));
+    assert!(down > first + 20, "{first} {down}");
     for (more, want) in [
         (r##"<press on="#cushion" by="#cup"/>"##, "is not in this world. It has"),
         (r##"<press on="#cushion"/>"##, "<press> needs by"),
@@ -20997,7 +21007,6 @@ fn a_figure_in_a_world_puts_its_hands_and_feet_where_it_is_told_from_every_side(
     let twice = shot("two", r##"<person pos="-1 0 0" sleeves="short"/><person id="bo" pos="1 0 0" look="curly" size="1.4"/><mesh shape="sphere" size="0.1" pos="0 1 0"/>"##, "1");
     assert!(twice.pixels().filter(|p| p[0] > 180 && p[1] < 110 && p[2] < 80).count() > 1500);
     for (inner, say) in [
-        (r##"<person right-hand="3 1 0"/>"##, "cannot reach that far"),
         (r##"<person right-hand="#cap"/>"##, "#cap is not a thing in this world"),
         (r##"<person does="wave"/>"##, "say where the hands and feet go"),
         (r##"<person look="punk"/>"##, "There are: short, long, bun"),
@@ -21010,6 +21019,12 @@ fn a_figure_in_a_world_puts_its_hands_and_feet_where_it_is_told_from_every_side(
         let (code, text) = run(&["check", file.to_str().unwrap()]);
         assert!(code != 0 && text.contains(say), "{inner}\n{text}");
     }
+    let hops = |at: &str| green(&shot("hops", r##"<person turn="0 180 0" skin="#10c010" look="hijab" hair="#202020" right-hand="0.5 0.9 0.1, #high at 1s" left-hand="0.5 0.9 0.1, #high at 1s"/><mesh id="high" shape="sphere" size="0.02" pos="0.5 1.5 0.1" color="#ffffff"/>"##, at));
+    let (low, rest, high) = (hops("0.5"), hops("0.95"), hops("2"));
+    assert!((low.1 - rest.1).abs() < 1.0 && low.1 > high.1 + 40.0, "{low:?} {rest:?} {high:?}");
+    std::fs::write(dir.join("far.html"), film(r##"<person id="ana" right-hand="-0.6 1 0.2, -3 1 0 at 1s"/>"##)).unwrap();
+    let (code, text) = run(&["check", dir.join("far.html").to_str().unwrap()]);
+    assert!(code == 0 && text.contains("out-of-reach") && text.contains("#ana right hand") && !text.contains("left hand"), "{text}");
     let flat = dir.join("flat.html");
     std::fs::write(&flat, r##"<film width="600" height="600"><scene duration="2s"><svg viewBox="0 0 600 600"><person x="300" y="560" size="400" does="wave"/></svg></scene></film>"##).unwrap();
     assert_eq!(run(&["check", flat.to_str().unwrap()]).0, 0);

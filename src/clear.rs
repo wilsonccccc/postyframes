@@ -585,6 +585,24 @@ pub fn lamps(film: &Film) -> Vec<(usize, crate::world::lamps::Lit)> {
     out
 }
 
+pub fn misses(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            let all = spots.world.get().as_ref().as_ref().map_or(vec![], |w| w.misses(film.reads(s)));
+            let Some(first) = all.first() else { continue };
+            let each: Vec<String> = all.iter().map(|(name, from, at, by)| {
+                let name = ["right", "left"].iter().find_map(|side| Some(format!("{} {side} {}", name.strip_suffix(&format!("-{side}-arm")).or(name.strip_suffix(&format!("-{side}-leg")))?, if name.ends_with("arm") { "hand" } else { "foot" }))).unwrap_or(name.clone());
+                format!("#{name} {by:.2} short at {at:.1} s (from {from:.1} s)")
+            }).collect();
+            let text = format!("a place out of reach, so the limb is stretched and does not touch it: {}. Bring the body nearer then with pos, let the hand or foot leave earlier, or make the figure larger with size", each.join(", "));
+            out.push(Problem { error: false, code: "out-of-reach", text, place: s.id.clone(), time: Some((s.start + first.1, s.start + first.2)) });
+        }
+    }
+    out
+}
+
 pub fn flips(film: &Film) -> Vec<Problem> {
     let mut out = vec![];
     for s in &film.scenes {

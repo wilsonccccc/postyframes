@@ -4973,6 +4973,10 @@ impl World {
     }
 
     fn firm(&self, th: &Thing) -> bool {
+        !th.dent && self.steady(th)
+    }
+
+    fn steady(&self, th: &Thing) -> bool {
         let still = |v: &[Num]| v.iter().all(|n| matches!(n, Num::Still(_)));
         let one = |n: &Num| matches!(n, Num::Still(_));
         still(&th.pos)
@@ -4982,7 +4986,7 @@ impl World {
             && th.bend.as_ref().is_none_or(|b| one(&b.1))
             && th.sea.as_ref().is_none_or(|s| s.amp <= 0.0)
             && th.sway.as_ref().is_none_or(|s| matches!(s.0, Num::Still(v) if v <= 0.0))
-            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.jets.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()) && !th.limb.as_ref().is_some_and(|l| l.moves()))
+            && (th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.jets.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()) && !th.limb.as_ref().is_some_and(|l| l.moves()))
             && th.inside.iter().map(|g| &self.groups[*g]).all(|g| still(&g.pos) && still(&g.turn) && still(&g.scale) && !g.float)
     }
 

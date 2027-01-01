@@ -4,7 +4,9 @@ const ROUND: usize = 20;
 const CAP: usize = 6;
 const ALONG: usize = 26;
 const FIRM: f32 = 1e-3;
-pub const TOLD: &str = "a limb goes from one point to another and bends on its way, like an arm from the shoulder to the hand: path=\"0 1.4 0, {1 + sin(t)} 2 0.4\". An end can sit on a thing and goes with it: path=\"#body 0.3 0.4 0, #cup\"";
+pub const TOLD: &str = "a limb goes from one point to another and bends on its way, like an arm from the shoulder to the hand: path=\"0 1.4 0, {1 + sin(t)} 2 0.4\". An end can sit on a thing and goes with it: path=\"#body 0.3 0.4 0, #cup\". Then it may go on: path=\"#body, #hold-1, #hold-2 at 1s, #hold-3 at 2s for 0.5s\"";
+const ELASTIC: f32 = 1.35;
+const STEP: f64 = 0.35;
 
 type Frame = [Vec<Num>; 3];
 
@@ -17,7 +19,15 @@ struct End {
 }
 
 #[derive(Clone)]
+struct Step {
+    end: End,
+    at: f64,
+    long: f64,
+}
+
+#[derive(Clone)]
 pub struct Limb {
+    steps: Vec<Step>,
     ends: [End; 2],
     way: Option<Vec<Num>>,
     side: V3,
@@ -27,7 +37,13 @@ pub struct Limb {
     thick: [f32; 3],
     cuts: Vec<f32>,
     tip: Option<f32>,
-    knob: Option<f32>,
+    knob: Option<Knob>,
+}
+
+#[derive(Clone, Copy)]
+enum Knob {
+    Ball(f32),
+    Shoe(V3),
 }
 
 fn apart(v: &str) -> Vec<&str> {
@@ -75,10 +91,22 @@ const SIDES: [V3; 14] = [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], [1
 const SURE: f32 = 0.5;
 const CROSSES: f32 = 0.12;
 
+impl End {
+    fn place(&self, t: f64) -> V3 {
+        let p: V3 = [0, 1, 2].map(|i| self.at[i].at(t));
+        if self.on.is_none() {
+            return p;
+        }
+        let pose = |f: &Frame| -> [V3; 3] { [0, 1, 2].map(|k| [0, 1, 2].map(|i| f[k][i].at(t))) };
+        let out = self.frames.iter().map(pose).fold(p, |p, [pos, turn, sc]| add(Spin::new(turn).turn([0, 1, 2].map(|i| p[i] * sc[i])), pos));
+        self.back.iter().rev().map(pose).fold(out, |p, [pos, turn, sc]| home(&Spin::new(turn), sub(p, pos), sc))
+    }
+}
+
 impl Limb {
     pub fn read(path: Option<&str>, long: Option<&str>, bend: Option<&str>, size: &str, tip: Option<&str>, end: Option<&str>, loose: bool) -> Result<(Limb, Option<V3>), String> {
         let points = apart(path.unwrap_or(""));
-        let [a, b] = points[..] else { return Err(format!("needs path= with two points, it has {}: {TOLD}", points.len())) };
+        let [a, b, ref more @ ..] = points[..] else { return Err(format!("needs path= with two points, it has {}: {TOLD}", points.len())) };
         let place = |v: &str| {
             let (on, rest) = match v.strip_prefix('#') {
                 Some(v) => { let (id, rest) = v.split_once(char::is_whitespace).unwrap_or((v, "")); (Some(id.to_string()), rest.trim()) }
@@ -88,6 +116,17 @@ impl Limb {
             Ok::<_, String>(End { on, at, frames: vec![], back: vec![] })
         };
         let ends = [place(a)?, place(b)?];
+        let mut steps: Vec<Step> = vec![];
+        for said in more {
+            let (to, when) = said.rsplit_once(" at ").ok_or(format!("path: \"{said}\" needs its time, like {said} at 1s: a limb has two points, and each further one is where its end goes then. {TOLD}"))?;
+            let (at, long) = when.split_once(" for ").map_or((when, None), |(a, b)| (a, Some(b)));
+            let time = |v: &str| crate::style::seconds(v.trim()).map_err(|m| format!("path: \"{said}\": {m}"));
+            let (at, long) = (time(at)?, long.map(time).transpose()?.unwrap_or(STEP).max(0.01));
+            if let Some(last) = steps.last().filter(|s| at < s.at) {
+                return Err(format!("path: \"{said}\" comes after one at {} s. Write the times in order", last.at));
+            }
+            steps.push(Step { end: place(to)?, at, long });
+        }
         let way = bend.map(|v| nums(v, 3, 0.0)).transpose().map_err(|m| format!("bend=\"{}\" is the side to which the elbow or knee goes, like bend=\"0 -1 0\" for down: {m}", bend.unwrap_or("")))?;
         let wide: Vec<f32> = size.split_whitespace().filter_map(|v| v.parse().ok()).filter(|v| *v > 0.0).collect();
         let thick = match wide[..] {
@@ -97,9 +136,16 @@ impl Limb {
             [a, b, c] => Some([a, b, c]),
             _ => None,
         }.ok_or(format!("size=\"{size}\" is how thick a limb is, in units: at its start and at its end, like size=\"0.3 0.2\", or with the joint between them, size=\"0.3 0.22 0.2\""))?.map(|v| v / 2.0);
-        let knob = end.map(|v| v.trim().parse::<f32>().ok().filter(|v| *v > 0.0).map(|v| v / 2.0).ok_or(format!("end=\"{v}\" is how wide the ball at the far end is, a hand or a shoe, in units, like end=\"0.25\""))).transpose()?;
+        let knob = end.map(|v| {
+            let n: Vec<f32> = v.split_whitespace().filter_map(|v| v.parse().ok()).filter(|v| *v > 0.0).map(|v: f32| v / 2.0).collect();
+            match n[..] {
+                [a] if v.split_whitespace().count() == 1 => Ok(Knob::Ball(a)),
+                [a, b, c] if v.split_whitespace().count() == 3 => Ok(Knob::Shoe([a, b, c])),
+                _ => Err(format!("end=\"{v}\" is how wide the ball at the far end is, a hand, like end=\"0.25\", or a shoe: wide, high and long, like end=\"0.16 0.12 0.3\"")),
+            }
+        }).transpose()?;
         let asked = long.map(|v| v.trim().parse::<f32>().ok().filter(|v| *v > 0.0).ok_or(format!("long=\"{v}\" is the length of the stretched limb, in units, like long=\"1.2\""))).transpose()?;
-        let mut it = Limb { ends, way, side: SIDES[0], asked, loose, long: asked.unwrap_or(1.0), thick, cuts: vec![], tip: None, knob };
+        let mut it = Limb { steps, ends, way, side: SIDES[0], asked, loose, long: asked.unwrap_or(1.0), thick, cuts: vec![], tip: None, knob };
         let skin = tip.map(|v| {
             let mut parts = v.split_whitespace();
             let c = parts.next().unwrap_or("");
@@ -117,20 +163,50 @@ impl Limb {
     }
 
     pub fn moves(&self) -> bool {
+        if !self.steps.is_empty() {
+            return true;
+        }
         let frames = self.ends.iter().filter(|e| e.on.is_some()).flat_map(|e| e.frames.iter().chain(&e.back)).flatten().flatten();
         self.ends.iter().flat_map(|e| &e.at).chain(self.way.iter().flatten()).chain(frames).any(|n| !matches!(n, Num::Still(_)))
     }
 
     fn reach(&self, t: f64) -> [V3; 2] {
-        [0, 1].map(|e| {
-            let e = &self.ends[e];
-            let p: V3 = [0, 1, 2].map(|i| e.at[i].at(t));
-            if e.on.is_none() {
-                return p;
+        let [a, b] = self.wish(t);
+        let Some(most) = self.asked.filter(|_| self.loose).map(|v| v * ELASTIC) else { return [a, b] };
+        let d = sub(b, a);
+        let far = dot(d, d).sqrt();
+        [a, if far > most { add(a, mul(d, most / far)) } else { b }]
+    }
+
+    pub fn misses(&self, film: f64) -> Option<(f64, f64, f32)> {
+        let most = self.asked.filter(|_| self.loose)? * ELASTIC;
+        let over: Vec<(f64, f32)> = times(film).map(|t| { let [a, b] = self.wish(t); let d = sub(b, a); (t, dot(d, d).sqrt() - most) }).filter(|x| x.1 > most * 0.04).collect();
+        let worst = over.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+        Some((over[0].0, worst.0, worst.1))
+    }
+
+    fn wish(&self, t: f64) -> [V3; 2] {
+        let [a, mut b] = [0, 1].map(|e| self.ends[e].place(t));
+        for s in self.steps.iter().take_while(|s| t > s.at) {
+            let u = ((t - s.at) / s.long).min(1.0) as f32;
+            let to = s.end.place(t);
+            let d = sub(to, b);
+            let lift = mul(self.outward(t, [0.0, 0.5, -0.85]), (u * std::f32::consts::PI).sin() * dot(d, d).sqrt() * 0.2);
+            b = add(add(b, mul(d, soft(u))), lift);
+        }
+        [a, b]
+    }
+
+    fn ball(&self, t: f64) -> Option<(V3, [V3; 3], V3)> {
+        let b = self.reach(t)[1];
+        Some(match self.knob? {
+            Knob::Ball(r) => (b, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [r; 3]),
+            Knob::Shoe(r) => {
+                let f = self.outward(t, [0.0, 0.0, 1.0]);
+                let f = if f[0].abs() + f[2].abs() > 1e-3 { norm([f[0], 0.0, f[2]]) } else { [0.0, 0.0, 1.0] };
+                let up = [0.0, 1.0, 0.0];
+                (add(b, add(mul(up, -0.35 * r[1]), mul(f, 0.31 * r[2]))), [cross(up, f), up, f], r)
             }
-            let pose = |f: &Frame| -> [V3; 3] { [0, 1, 2].map(|k| [0, 1, 2].map(|i| f[k][i].at(t))) };
-            let out = e.frames.iter().map(pose).fold(p, |p, [pos, turn, sc]| add(Spin::new(turn).turn([0, 1, 2].map(|i| p[i] * sc[i])), pos));
-            e.back.iter().rev().map(pose).fold(out, |p, [pos, turn, sc]| home(&Spin::new(turn), sub(p, pos), sc))
         })
     }
 
@@ -181,10 +257,7 @@ impl Limb {
     fn fits(&mut self, film: f64) -> Result<(), String> {
         let far = |t: f64| { let [a, b] = self.reach(t); dot(sub(b, a), sub(b, a)).sqrt() };
         let (at, most) = times(film).map(|t| (t, far(t))).fold((0.0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
-        if let Some(own) = self.asked.filter(|v| v * if self.loose { 1.35 } else { 1.005 } < most) {
-            if self.loose {
-                return Err(format!("cannot reach that far: at {at:.2} s its two ends are {most:.2} apart and it reaches {:.2}. Bring the body nearer with pos, give the place nearer, or make the figure larger with size", own * 1.35));
-            }
+        if let Some(own) = self.asked.filter(|v| !self.loose && v * 1.005 < most) {
             return Err(format!("long=\"{own}\" is too short: at {at:.2} s the two ends are {most:.2} apart. Use long=\"{:.2}\" or more, or let the ends stay nearer to each other", most * 1.02));
         }
         self.long = self.asked.unwrap_or((most * 1.06).max(1e-3));
@@ -263,18 +336,18 @@ impl Limb {
                 nor.push(norm(add(mul(d, out), mul(*w, lean))));
             }
         }
-        if let Some(wide) = self.knob {
-            let b = self.reach(t)[1];
+        if let Some((mid, axes, r)) = self.ball(t) {
+            let along = |v: V3| (0..3).fold([0.0; 3], |s, k| add(s, mul(axes[k], v[k])));
             for n in knob() {
-                pos.push(add(b, mul(n, wide)));
-                nor.push(n);
+                pos.push(add(mid, along([0, 1, 2].map(|k| n[k] * r[k]))));
+                nor.push(norm(along([0, 1, 2].map(|k| n[k] / r[k]))));
             }
         }
         (pos, nor)
     }
 
     pub fn bulk(&self, t: f64) -> (V3, V3) {
-        let ball = self.knob.map(|w| (self.reach(t)[1], [0.0; 3], w));
+        let ball = self.ball(t).map(|(p, _, r)| (p, [0.0; 3], r[0].max(r[1]).max(r[2])));
         self.rings(t).iter().copied().chain(ball).fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), (p, w, r)| {
             let wide = w.map(|v: f32| r * (1.0 - v * v).max(0.0).sqrt() + FIRM * r);
             ([0, 1, 2].map(|i| lo[i].min(p[i] - wide[i])), [0, 1, 2].map(|i| hi[i].max(p[i] + wide[i])))
@@ -312,6 +385,14 @@ impl Limb {
 }
 
 impl World {
+    pub fn misses(&self, film: f64) -> Vec<(String, f64, f64, f32)> {
+        self.things.iter().enumerate().filter_map(|(who, th)| {
+            let (from, t, by) = th.limb.as_ref()?.misses(film)?;
+            let name = self.props.iter().find(|p| p.named && p.who == [who])?.name.trim_start_matches('#').to_string();
+            Some((name, from, t, by))
+        }).collect()
+    }
+
     pub fn flips(&self, film: f64) -> Vec<(String, f64, V3)> {
         self.things.iter().enumerate().filter_map(|(who, th)| {
             let (t, v) = th.limb.as_ref()?.flips(film)?;
@@ -331,7 +412,7 @@ impl World {
             let group = |g: &usize| -> Frame { let g = &self.groups[*g]; [g.pos.clone(), g.turn.clone(), g.scale.clone()] };
             let thing = |k: usize| -> Frame { let th = &self.things[k]; [th.pos.clone(), th.turn.clone(), th.scale.clone()] };
             let mine = self.things[who].inside.clone();
-            for e in &mut l.ends {
+            for e in l.ends.iter_mut().chain(l.steps.iter_mut().map(|s| &mut s.end)) {
                 let Some(id) = &e.on else { continue };
                 let (frames, chain) = if let Some(g) = self.groups.iter().position(|g| g.id.as_ref() == Some(id)) {
                     let inside = self.things.iter().find_map(|th| th.inside.iter().position(|k| *k == g).map(|i| th.inside[i..].to_vec())).unwrap_or(vec![g]);
@@ -421,6 +502,18 @@ mod tests {
         assert!(steps(&l) > 3.0);
         let l = made("0.34 1.7 0, 0.34 0.95 {0.45*sin(t*3)}", "0.9", Some(&format!("{x} {y} {z}")));
         assert!(l.flips(4.0).is_none() && steps(&l) < 3.0);
+    }
+
+    #[test]
+    fn the_end_of_a_limb_goes_from_place_to_place_at_its_times_and_rests_there() {
+        let l = limb("0 2 0, 0.5 1 0, 0.5 1.5 0 at 1s, {0.2*t} 1 0 at 2s for 0.5s", Some("2.4"), "0 -1 0");
+        for (t, want) in [(0.0, [0.5, 1.0, 0.0]), (1.0, [0.5, 1.0, 0.0]), (1.4, [0.5, 1.5, 0.0]), (2.0, [0.5, 1.5, 0.0]), (2.6, [0.52, 1.0, 0.0]), (3.0, [0.6, 1.0, 0.0])] {
+            assert!(far(l.reach(t)[1], want) < 1e-4, "{t}: {:?}", l.reach(t)[1]);
+        }
+        assert!(l.reach(1.17)[1][2] < -0.02 && l.moves());
+        for (path, say) in [("0 0 0, 1 0 0, 2 0 0", "needs its time"), ("0 0 0, 1 0 0, 2 0 0 at 2s, 1 1 0 at 1s", "in order"), ("0 0 0, 1 0 0, 2 0 0 at soon", "soon")] {
+            assert!(Limb::read(Some(path), None, None, "0.2", None, None, false).err().unwrap().contains(say), "{path}");
+        }
     }
 
     #[test]

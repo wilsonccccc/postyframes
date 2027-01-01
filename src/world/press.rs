@@ -1,5 +1,5 @@
 use super::{dot, norm, mul, add, cross, sub, smooth, Lit, Mesh, V3, World};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const N: usize = 80;
 const TICK: f64 = 1.0 / 30.0;
@@ -12,6 +12,7 @@ pub struct Press {
     sign: f32,
     soft: f32,
     seen: Mutex<Vec<(u64, Arc<Vec<f32>>)>>,
+    base: OnceLock<Option<Arc<Ground>>>,
 }
 
 pub struct Field {
@@ -220,11 +221,30 @@ impl World {
         self.placed_raw(t, self.alone(t, false, &|k| who.contains(&k), None))
     }
 
+    fn under(&self, p: &Press, t: f64) -> Option<Arc<Ground>> {
+        let made = || ground(&self.shape_of(&p.who, t), p.axis, p.sign).map(Arc::new);
+        if p.who.iter().all(|k| self.steady(&self.things[*k])) { p.base.get_or_init(made).clone() } else { made() }
+    }
+
+    fn apart(&self, p: &Press, t: f64) -> bool {
+        let wild = |k: &usize| { let th = &self.things[*k]; th.rig.is_some() || th.wave.is_some() || th.flow.is_some() || th.sway.is_some() || th.weave.is_some() || th.bend.is_some() };
+        if p.who.iter().chain(&p.by).any(wild) {
+            return false;
+        }
+        let at = self.at_all(t);
+        let body = |who: &[usize]| who.iter().flat_map(|k| self.corners(*k, t, &at)).fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi): (V3, V3), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
+        let (a, b) = (body(&p.who), body(&p.by));
+        (0..3).any(|i| {
+            let spare = 0.05 * (a.1[i] - a.0[i]).abs().max((b.1[i] - b.0[i]).abs());
+            a.0[i] - b.1[i] > spare || b.0[i] - a.1[i] > spare
+        })
+    }
+
     fn touch(&self, p: &Press, t: f64) -> Arc<Vec<f32>> {
         if let Some(f) = p.seen.lock().ok().and_then(|s| s.iter().find(|s| s.0 == t.to_bits()).map(|s| s.1.clone())) {
             return f;
         }
-        let made = Arc::new(ground(&self.shape_of(&p.who, t), p.axis, p.sign).map_or(vec![0.0; N * N], |g| {
+        let made = Arc::new(Some(()).filter(|_| !self.apart(p, t)).and_then(|_| self.under(p, t)).map_or(vec![0.0; N * N], |g| {
             let by = self.shape_of(&p.by, t);
             let (mut front, mut rear) = (vec![f32::MIN; N * N], vec![f32::MAX; N * N]);
             lay(&by, p.axis, p.sign, g.lo, g.cell, &mut front, f32::max);
@@ -241,9 +261,7 @@ impl World {
     }
 
     fn field(&self, p: &Press, t: f64) -> Option<Field> {
-        let g = ground(&self.shape_of(&p.who, t), p.axis, p.sign)?;
         let mut touch = self.touch(p, t).to_vec();
-        let ends = [g.top.iter().copied().fold(f32::MAX, f32::min), g.back.iter().copied().fold(f32::MIN, f32::max)];
         let rest = 0.12 + 0.55 * p.soft as f64;
         let mut k = (t / TICK).floor();
         while k >= 0.0 && t - k * TICK < rest {
@@ -252,6 +270,11 @@ impl World {
             self.touch(p, k * TICK).iter().zip(&mut touch).for_each(|(a, b)| *b = b.max(a * left));
             k -= 1.0;
         }
+        if touch.iter().all(|d| *d <= 0.0) {
+            return None;
+        }
+        let g = self.under(p, t)?;
+        let ends = [g.top.iter().copied().fold(f32::MAX, f32::min), g.back.iter().copied().fold(f32::MIN, f32::max)];
         for _ in 0..2 {
             let was = touch.clone();
             for y in 0..N {
@@ -272,7 +295,7 @@ impl World {
         let thick = g.top.iter().zip(&g.back).map(|(a, b)| b - a).sum::<f32>() / (N * N) as f32;
         deep.iter_mut().for_each(|d| *d -= 0.35 * sunk * (1.0 - *d / most).max(0.0));
         let mid = [0, 1].map(|c| g.lo[c] + g.cell[c] * N as f32 * 0.5);
-        Some(Field { axis: p.axis, sign: p.sign, lo: g.lo, cell: g.cell, deep, ends, top: g.top, back: g.back, mid, wider: 0.45 * (sunk / thick.max(1e-5)).min(0.5) })
+        Some(Field { axis: p.axis, sign: p.sign, lo: g.lo, cell: g.cell, deep, ends, top: g.top.clone(), back: g.back.clone(), mid, wider: 0.45 * (sunk / thick.max(1e-5)).min(0.5) })
     }
 
     pub(super) fn fields(&self, who: usize, t: f64) -> Vec<Field> {
@@ -334,7 +357,7 @@ impl World {
                 }
                 (t.dent, t.outer, t.grain, t.block) = (true, None, None, 0);
             }
-            self.presses.push(Press { who, by, axis, sign, soft, seen: Mutex::new(vec![]) });
+            self.presses.push(Press { who, by, axis, sign, soft, seen: Mutex::new(vec![]), base: OnceLock::new() });
         }
         Ok(())
     }

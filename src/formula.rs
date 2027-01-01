@@ -457,7 +457,33 @@ fn hued(body: &str) -> std::borrow::Cow<'_, str> {
     if out.is_empty() { body.into() } else { (out + rest).into() }
 }
 
+fn picked(inner: &str, names: &Names) -> Option<String> {
+    let v = inner.trim();
+    if let Some(own) = v.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+        return (!own.contains(['\'', '{', '}', '<', '>'])).then(|| own.to_string());
+    }
+    let (when, two) = v.split_once('?')?;
+    let mut open = false;
+    let (cut, _) = two.char_indices().find(|(_, c)| { open ^= *c == '\''; *c == ':' && !open })?;
+    let (yes, no) = (picked(&two[..cut], names)?, picked(&two[cut + 1..], names)?);
+    let when = read(when, names, false).ok().filter(|e| e.fixed())?.at(&Now { t: 0.0, u: 0.0, slots: &[] });
+    Some(if when != 0.0 { yes } else { no })
+}
+
+fn chosen(body: &str, names: &Names) -> String {
+    let (mut out, mut rest) = (String::new(), body);
+    while let Some(a) = rest.find("=\"{") {
+        let Some(b) = rest[a + 2..].find('"').map(|b| a + 2 + b) else { break };
+        let whole = rest[a + 2..b].strip_prefix('{').and_then(|v| v.strip_suffix('}')).filter(|v| v.contains('?') && !v.contains(['{', '}']));
+        out.push_str(&rest[..a + 2]);
+        out.push_str(&whole.and_then(|v| picked(v, names)).unwrap_or_else(|| rest[a + 2..b].to_string()));
+        rest = &rest[b..];
+    }
+    out + rest
+}
+
 fn fill(body: &str, names: &Names) -> Result<String, String> {
+    let body = &*chosen(body, names);
     let body = &*hued(body);
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
@@ -622,6 +648,13 @@ mod tests {
         assert_eq!(hued(&page), format!(r##"<a fill="#000 #fff {{k > 1 ? 1 : 0}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"##));
         assert_eq!(hued(script), script);
         assert_eq!(hued(r#"<a fill="{t > 1 ? 'red' : 'blue'}" b="{t > 1 ? 'on' : 'off'}"/>"#), r##"<a fill="#0000ff #ff0000 {t > 1 ? 1 : 0}" b="{t > 1 ? 'on' : 'off'}"/>"##);
+    }
+
+    #[test]
+    fn a_repeat_picks_one_of_several_words_for_each_copy() {
+        let mut left = 10_000;
+        let made = repeat(r##"<repeat n="3" as="k"><a fill="{k % 3 == 0 ? '#111' : k % 3 == 1 ? 'red' : '#333'}" side="{k > 1 ? 'left' : 'right'}" x="{t > 1 ? 2 : 3}"/></repeat>"##, &Names::new(), &mut left).unwrap();
+        assert_eq!(made, r##"<a fill="#111" side="right" x="{t > 1 ? 2 : 3}"/><a fill="red" side="right" x="{t > 1 ? 2 : 3}"/><a fill="#333" side="left" x="{t > 1 ? 2 : 3}"/>"##);
     }
 
     #[test]
