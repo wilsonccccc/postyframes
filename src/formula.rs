@@ -426,7 +426,33 @@ fn holder(before: &str) -> String {
     format!("<{name}> {key}: ")
 }
 
+fn either(inner: &str) -> Option<String> {
+    let (when, two) = inner.split_once('?')?;
+    let (yes, no) = two.split_once(':')?;
+    let bare = |v: &str| {
+        let v = v.trim();
+        let own = ['\'', '"'].into_iter().find_map(|q| v.strip_prefix(q)?.strip_suffix(q)).unwrap_or(v);
+        (own.starts_with('#') && crate::style::color(own).is_ok()).then(|| own.to_string())
+    };
+    Some(format!("{} {} {{{} ? 1 : 0}}", bare(no)?, bare(yes)?, when.trim()))
+}
+
+pub fn hues(v: &str) -> std::borrow::Cow<'_, str> {
+    if !v.contains('?') || !v.contains('#') {
+        return v.into();
+    }
+    let (mut out, mut rest) = (String::new(), v);
+    while let Some(a) = rest.find('{') {
+        let Some(b) = rest[a..].find('}').map(|b| a + b) else { break };
+        out.push_str(&rest[..a]);
+        out.push_str(&either(&rest[a + 1..b]).unwrap_or_else(|| rest[a..=b].to_string()));
+        rest = &rest[b + 1..];
+    }
+    (out + rest).into()
+}
+
 fn fill(body: &str, names: &Names) -> Result<String, String> {
+    let body = &*hues(body);
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
     while let Some(a) = rest.find('{') {

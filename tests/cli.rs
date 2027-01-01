@@ -2691,13 +2691,63 @@ fn one_value_drives_a_whole_drawing() {
     let body = r##"<path d="M 0 0 H 80 V 80 H 0 Z" morph="M 120 120 H 200 V 200 H 120 Z" at="1s" each="1s" fill="#00f"/>"##;
     assert!(blue(&see(body, "0.9"), 20, 20) && blue(&see(body, "1.5"), 100, 100) && blue(&see(body, "3"), 180, 180));
     assert!(blue(&see(r##"<curve u="0 6.2832" x="100 + 50*cos(u)" y="100 + 50*sin(u)" close fill="#00f"/>"##, "0"), 130, 100));
-    for (body, want) in [(r#"<circle cx="{wide}" cy="5" r="5"/>"#, "not known"), (r#"<circle cx="5" cy="5" r="5" fill="{t}"/>"#, "can't hold a formula"), (r#"<text x="{t}" y="5">a<tspan x="4">b</tspan></text>"#, "does not follow"), (r#"<let a="b" b="a"/>"#, "depend on each other")] {
+    for (body, want) in [(r#"<circle cx="{wide}" cy="5" r="5"/>"#, "not known"), (r#"<circle cx="5" cy="5" r="5" fill="{t}"/>"#, "is not a colour. Write two colours"), (r#"<text x="{t}" y="5">a<tspan x="4">b</tspan></text>"#, "does not follow"), (r#"<let a="b" b="a"/>"#, "depend on each other")] {
         std::fs::write(&f, film(body)).unwrap();
         let (code, text) = run(&["check", f.to_str().unwrap()]);
         assert!(code == 1 && text.contains(want), "{text}");
     }
     std::fs::write(&f, film(r#"<rect x="10" y="10" width="150" height="150"/>"#)).unwrap();
     assert!(run(&["check", f.to_str().unwrap()]).1.contains("drawing-still"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_shape_changes_its_colour_by_a_formula() {
+    let d = temp("hues");
+    let f = d.join("f.html");
+    let at = |body: &str, t: &str| {
+        std::fs::write(&f, format!(r#"<film width="200" height="200"><scene duration="4s" style="padding: 0px"><svg viewBox="0 0 200 200" style="position: absolute; left: 0px; top: 0px; width: 200px; height: 200px">{body}</svg></scene></film>"#)).unwrap();
+        let out = d.join("o.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", t, "-o", out.to_str().unwrap(), "--big"]);
+        assert!(code == 0, "{text}");
+        image::open(out).unwrap().to_rgb8()
+    };
+    let near = |i: &image::RgbImage, x: u32, y: u32, want: [u8; 3]| {
+        let got = i.get_pixel(x, y).0;
+        assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3), "{got:?} at {x} {y}, wanted {want:?}");
+    };
+    let mixed = r##"<rect width="100" height="100" fill="#ff0000 #0000ff {line(t, 1, 2)}"/><path d="M0 150H200" stroke="#00ff00 #000000 {line(t, 1, 2)}" stroke-width="40"/>"##;
+    for (t, rect, line) in [("0.5", [255, 0, 0], [0, 255, 0]), ("1.5", [128, 0, 128], [0, 128, 0]), ("3", [0, 0, 255], [0, 0, 0])] {
+        let i = at(mixed, t);
+        near(&i, 50, 50, rect);
+        near(&i, 100, 150, line);
+    }
+    let either = r##"<g fill="{t < 2 ? '#ff0000' : '#0000ff'}"><rect width="100" height="100"/></g>"##;
+    near(&at(either, "1"), 50, 50, [255, 0, 0]);
+    near(&at(either, "3"), 50, 50, [0, 0, 255]);
+    let rows = at(r##"<repeat n="2" as="k"><rect x="{k*100}" width="100" height="100" fill="{k < 1 ? '#ff0000' : '#0000ff'}"/></repeat>"##, "1");
+    near(&rows, 50, 50, [255, 0, 0]);
+    near(&rows, 150, 50, [0, 0, 255]);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_plain_number_says_how_much_a_thing_glows() {
+    let d = temp("partglow");
+    let f = d.join("f.html");
+    let light = |glow: &str| {
+        std::fs::write(&f, format!(r##"<film width="200" height="200"><scene duration="2s" style="padding: 0px"><world camera="0 0 4" look="0 0 0" light="night"><mesh shape="sphere" size="2" color="#ff6a1f" {glow}/></world></scene></film>"##)).unwrap();
+        let (_, said) = run(&["check", f.to_str().unwrap()]);
+        assert!(!said.contains("the number does nothing"), "{said}");
+        let out = d.join("o.png");
+        let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "1", "-o", out.to_str().unwrap(), "--big"]);
+        assert!(code == 0, "{text}");
+        let i = image::open(out).unwrap().to_rgb8();
+        i.get_pixel(100, 130).0.iter().map(|v| *v as i32).sum::<i32>()
+    };
+    let (none, some, full) = (light(""), light(r#"glow="0.4""#), light("glow"));
+    assert!(none + 30 < some && some + 30 < full, "{none} {some} {full}");
+    assert_eq!(some, light(r#"glow="{0.4}""#));
     let _ = std::fs::remove_dir_all(d);
 }
 
