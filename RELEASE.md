@@ -1,5 +1,16 @@
 <!-- Before a release, on a quiet computer: `python3 tools/measure.py old/postyframes new/postyframes --json measured.json`, then `python3 tools/release_table.py measured.json`. Paste that table under the text of the new version, also when a number got worse. -->
 
+- v1.5.0: faster, above all in 3D, ready places for flat films, and words heard without Python.
+  Speed: TABLE. Soft light and shadows in 3D take a fifth less, a world with a landscape around it is drawn by the graphics chip too, on Macs, on other chips and in the browser, and a very large world is built once instead of four times.
+  `check` reads a film with many 3D parts up to eight times sooner: a lawn of 884 pieces took 58 seconds and takes 7, both on a busy Mac. It works out less and finds the same. `render` checks while it draws, and a second `check` or `sheet` draws only what changed.
+  Ready places for flat films: `<set name="street"/>` inside an `<svg>` draws a whole background in your four colours, for any shape of film, with the middle free: `street`, `room`, `shelf`, `desk`, `hills`, `sea`, `map`, `sky` and `wall`. A flat draft of `start` now plays in the place its brief names.
+  Drawings: things ride along a line with `path`, halt at `stops` and turn with the slope. `at="#bus passes"` begins something at the moment another thing goes by. `shadow` and `glow` work on any part of a drawing.
+  Hearing: PostyFrames writes down speech by itself, in 73 languages, with TinyASR (Apache 2.0) in place of Whisper and its Python tools. It fetches 30 to 38 MB for a group of languages, once. In our test with 161 words of exactly known time it met their start within 33 ms in the middle, where it was 54 before. Captions and `hear` use it.
+  Light: a glowing part in 3D that has shrunk away no longer lights what is around it. `check` names rows of small glowing beads that shine like big lamps (`many-lamps`): they made steel look like orange plastic.
+  `start` reads a rule such as "films 1 to 3 are flat" only for these films. A brief of six films, three of them in 3D, took 43 seconds and takes 8.
+  What looks different from 1.4.0: LOOKS. A film with a glowing part of scale 0 gets darker there. Old films can get new warnings.
+  Weak: a flat draft whose words stand at the bottom gets no place yet, and the things in a place are few. Not tried by us: graphics chips by NVIDIA, AMD and Intel (#248).
+
 - v1.4.0: the web player shows every film, drawings turn into one another, and hands and fire in 3D.
   In a web page: a film made with `postyframes embed film.html --live` now plays video clips too, cut talks, several cameras, clear backgrounds and `<around>`, and the page shows the exact picture of each frame. 3D is drawn by the graphics chip where the browser lends it, three to seven times faster and with the same picture; where it does not, or when the chip fails, the processor draws it. On phones the picture no longer waits for a sound that comes late.
   Browsers: every one since 2023 plays a film without clips. Clips need Chrome or Edge, Safari 16.4 or newer, or Firefox on a computer. The graphics chip needs Chrome or Edge, Safari 26, or Firefox on Windows or on a Mac with an Apple chip.
