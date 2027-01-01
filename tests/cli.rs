@@ -22063,3 +22063,61 @@ fn a_shape_in_a_drawing_wears_cloth_and_its_neighbour_does_not() {
     assert!(!text.contains("does nothing"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_beam_with_shafts_ends_at_the_table_and_fades_on_its_way() {
+    let d = temp("shafts");
+    let film = |beam: &str| format!(r##"<film width="400" height="400"><scene duration="1s" style="background: #000000"><world camera="0 1 7" look="0 1 0" light="night" sunlight="#000000" sky="#000000" style="position: absolute; left: 0px; top: 0px; width: 400px; height: 400px"><mesh shape="box" size="3 0.1 2" pos="0 1 0" color="#101010"/><light pos="0 3 0" to="0 0 0" cone="40" {beam} color="#ffffff" power="3" reach="6"/></world></scene></film>"##);
+    let light = |beam: &str, way: &str| {
+        std::fs::write(d.join("f.html"), film(beam)).unwrap();
+        let out = d.join("o.png");
+        let (code, _, said) = drawn_by(way, &["still", d.join("f.html").to_str().unwrap(), "--at", "0.5", "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{said}");
+        let i = image::open(&out).unwrap().to_luma8();
+        let strip = |y: std::ops::Range<u32>| y.clone().flat_map(|y| (198..202).map(move |x| (x, y))).map(|(x, y)| i.get_pixel(x, y).0[0] as f64).sum::<f64>() / (4.0 * y.len() as f64);
+        [strip(80..90), strip(170..180), strip(250..280)]
+    };
+    let bare = light("beam=\"0\"", "processor");
+    for way in ["plain", "processor", "chip", "shared"] {
+        let old = light("beam=\"0.5\"", way);
+        let new = light("beam=\"0.5\" shafts", way);
+        let more = |v: [f64; 3]| [v[0] - bare[0], v[1] - bare[1], v[2] - bare[2]];
+        let (old, new) = (more(old), more(new));
+        assert!(old[2] > 8.0, "{way}: without shafts the beam goes through the table {old:?}");
+        assert!(new[2].abs() < 2.0, "{way}: with shafts it is dark below the table {new:?}");
+        assert!(new[0] > new[1] * 1.3 && new[1] > 4.0, "{way}: it fades on its way {new:?}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn check_names_a_missing_line_and_a_black_moment_between_two_places() {
+    let d = temp("lull");
+    let f = d.join("f.html");
+    let said = |film: String| {
+        std::fs::write(&f, film).unwrap();
+        run(&["check", f.to_str().unwrap()]).1
+    };
+    let words = |next: &str| format!("<film width=\"600\" height=\"600\"><scene duration=\"6s\" style=\"background: #f4e9d8; color: #1b2a41; padding: 0px\"><svg viewBox=\"0 0 600 600\" style=\"position: absolute; left: 0px; top: 0px; width: 600px; height: 600px\"><circle cx=\"{{300 + 90*sin(t*2)}}\" cy=\"400\" r=\"150\" fill=\"#e4572e\"/></svg><h1 until=\"2.5s\" style=\"position: absolute; left: 40px; top: 40px; font-size: 90px; margin: 0px\">Too cold?</h1><h1 at=\"{next}\" style=\"position: absolute; left: 40px; top: 40px; font-size: 90px; margin: 0px\">Warm up</h1></scene></film>");
+    let gap = said(words("3.1s"));
+    assert!(gap.contains("word-gap") && gap.contains("no words are on screen from 2.5 to 3."), "{gap}");
+    for fine in ["2.5s", "4.6s"] {
+        assert!(!said(words(fine)).contains("word-gap"), "{fine}");
+    }
+    let way = |night: &str| format!("<film width=\"600\" height=\"600\"><scene duration=\"6s\" style=\"background: #f4e9d8; color: #1b2a41; padding: 0px\"><svg viewBox=\"0 0 600 600\" style=\"position: absolute; left: 0px; top: 0px; width: 600px; height: 600px\"><circle cx=\"{{300 + 90*sin(t*2)}}\" cy=\"300\" r=\"200\" fill=\"#e4572e\"/><rect x=\"0\" y=\"0\" width=\"600\" height=\"600\" fill=\"#020202\" opacity=\"{{{night}}}\"/></svg></scene></film>");
+    let black = said(way("t > 2.9 and t < 3.6 ? 1 : 0"));
+    assert!(black.contains("black-gap") && black.contains("almost black around 3.0 to 3.5 s"), "{black}");
+    assert!(!said(way("t > 2.9 and t < 3.6 ? 0.6 : 0")).contains("black-gap"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_value_may_have_the_name_of_a_function_inside_a_repeat_too() {
+    let d = temp("names");
+    let film = |name: &str| format!("<film width=\"400\" height=\"400\"><scene duration=\"2s\" style=\"background: #ffffff; padding: 0px\"><svg viewBox=\"0 0 400 400\" style=\"position: absolute; left: 0px; top: 0px; width: 400px; height: 400px\"><let {name}=\"t*50\"/><repeat n=\"3\" as=\"i\"><let o=\"{name}*i + max(1, i) + line(t, 0, 1)\"/><circle cx=\"{{100 + o}}\" cy=\"200\" r=\"20\"/></repeat></svg></scene></film>");
+    let usual = drawn_whole(&d, &film("far"), "0.8");
+    for name in ["high", "mid", "line", "min", "max", "mix"] {
+        assert!(drawn_whole(&d, &film(name), "0.8") == usual, "{name}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}

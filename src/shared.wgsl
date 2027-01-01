@@ -43,7 +43,7 @@ const LEAFY = 1u; const GROUND = 2u; const ENDLESS = 4u; const EMIT = 8u; const 
 const BLEND = 1u; const GLOW = 2u; const CUT = 4u; const TEX = 8u; const HOLES = 16u; const SMALL = 32u; const WORN = 64u; const SCREEN = 128u;
 const BACK = 1u; const ZENITH = 2u; const PANO = 4u;
 const FLOOR = 1u; const NOOK = 2u; const SHADE = 4u; const HAZE = 8u; const SPOT = 16u; const SIDES = 32u; const GLOWING = 64u; const BEAMS = 128u; const LENSES = 256u; const SHADOWS = 512u; const NOOK_FLOOR = 1024u; const CLEAR = 2048u; const SOIL = 4096u; const DEEP = 8192u; const WINDOW = 16384u; const FILMED = 32768u; const TRUE_TO = 65536u;
-const AIMED = 1u; const SHADED = 2u;
+const AIMED = 1u; const SHADED = 2u; const SHAFTS = 4u;
 const NONE = 0xFFFFFFFFu;
 const TURN = 6.28318530718;
 
@@ -861,6 +861,20 @@ fn veiled(l: u32, p: vec3f, n: vec3f) -> f32 {
     if (has(s.flags, NOOK) && has(s.flags, SHADOWS) && !has(lamps[l].flags, AIMED) && dot(to, to) < reach * reach * 0.96) { return 0.12 + 0.88 * between(p + n * (s.cell * 3.0), o); }
     return 1.0;
 }
+fn shaft(l: u32, o: vec3f, far: f32) -> f32 {
+    let full = lamps[l].full;
+    let reach = lamps[l].reach;
+    let rounded = ease(lamps[l].out, full + (1.0 - full) * 0.6, dot(o, v3(lamps[l].aim)) / max(far * reach, 1e-5));
+    if (rounded <= 0.0) { return 0.0; }
+    var lit = 1.0;
+    if (has(lamps[l].flags, SHADED)) {
+        let z = dot(o, v3(lamps[l].dir));
+        let size = i32(lamps[l].size);
+        let i = vec2i(floor(vec2f(dot(o, v3(lamps[l].right)), dot(o, v3(lamps[l].up))) * (lamps[l].k / max(z, 1e-4)) + f32(size) / 2.0));
+        if (all(i >= vec2i(0)) && all(i < vec2i(size))) { lit = clamp(1.0 + (singles[s.cones_at + lamps[l].at + u32(i.y * size + i.x)] - z) / (reach * 0.02), 0.0, 1.0); }
+    }
+    return rounded * rounded * lit * 2.2 * sq(max(1.0 - far * far, 0.0)) / (0.06 + 9.0 * far + 40.0 * far * far);
+}
 fn beam(l: u32, eye: vec3f, way: vec3f, last: f32) -> f32 {
     if (!has(lamps[l].flags, AIMED) || lamps[l].beam <= 0.0) { return 0.0; }
     let o = v3(lamps[l].p);
@@ -894,15 +908,21 @@ fn beam(l: u32, eye: vec3f, way: vec3f, last: f32) -> f32 {
         cuts[2] = clamp(max(x, y), start, to);
     }
     var sum = 0.0;
+    let shafts = has(lamps[l].flags, SHAFTS);
+    let many = select(8, 24, shafts);
     for (var k = 0; k < 3; k++) {
         let x = cuts[k];
         let y = cuts[k + 1];
         let m = v + d * ((x + y) * 0.5);
         if (y - x < 1e-5 || (inside(l, o + m) <= 0.0 && dot(m, a) <= 0.0)) { continue; }
-        for (var i = 0; i < 8; i++) {
-            let q = eye + d * (x + (y - x) * (f32(i) + 0.5) / 8.0);
+        for (var i = 0; i < many; i++) {
+            let q = eye + d * (x + (y - x) * (f32(i) + 0.5) / f32(many));
             let c = q - o;
             let far = sqrt(dot(c, c)) / reach;
+            if (shafts) {
+                sum += shaft(l, c, far) * (y - x) / 24.0;
+                continue;
+            }
             sum += inside(l, q) * sq(max(1.0 - far * far, 0.0)) / (0.25 + 5.0 * far) * (y - x) / 8.0;
         }
     }

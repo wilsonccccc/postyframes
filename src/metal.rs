@@ -794,7 +794,7 @@ pub(in super::super) fn draw(world: &World, job: &Job) -> Option<Drawn> {
     let mut cones: Vec<f32> = vec![];
     let lamps: Vec<GLamp> = job.lamps.iter().map(|l| {
         let (aim, out, full, beam) = l.aim.unwrap_or(([0.0; 3], 0.0, 1.0, 0.0));
-        let mut g = GLamp { p: l.p, reach: l.reach, c: l.c, flags: l.aim.is_some() as u32 | (l.shade.is_some() as u32) << 1, aim, out, full, beam, right: [0.0; 3], up: [0.0; 3], dir: [0.0; 3], k: 1.0, size: 0, at: cones.len() as u32 };
+        let mut g = GLamp { p: l.p, reach: l.reach, c: l.c, flags: l.aim.is_some() as u32 | (l.shade.is_some() as u32) << 1 | (l.shafts as u32) << 2, aim, out, full, beam, right: [0.0; 3], up: [0.0; 3], dir: [0.0; 3], k: 1.0, size: 0, at: cones.len() as u32 };
         if let Some(s) = &l.shade {
             (g.right, g.up, g.dir, g.k, g.size) = (s.right, s.up, s.dir, s.k, s.size as u32);
             cones.extend_from_slice(&s.depth);
