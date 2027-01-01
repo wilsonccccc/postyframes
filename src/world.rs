@@ -1338,6 +1338,7 @@ struct Lamp {
     flame: Option<u32>,
     grow: Num,
     cone: Option<(Vec<Num>, Num, Num)>,
+    shafts: bool,
     body: Option<Body>,
 }
 
@@ -1353,6 +1354,7 @@ struct Bulb {
     reach: f32,
     aim: Option<(V3, f32, f32, f32)>,
     shade: Option<ConeShadow>,
+    shafts: bool,
 }
 
 impl Bulb {
@@ -1393,18 +1395,38 @@ impl Bulb {
             cuts[2] = x.max(y).clamp(from, to);
         }
         let mut sum = 0.0;
+        let many = if self.shafts { 24 } else { 8 };
         for k in 0..3 {
             let (x, y) = (cuts[k], cuts[k + 1]);
             if y - x < 1e-5 || self.inside(add(self.p, add(v, mul(d, (x + y) * 0.5)))) <= 0.0 && dot(add(v, mul(d, (x + y) * 0.5)), a) <= 0.0 {
                 continue;
             }
-            for i in 0..8 {
-                let q = add(eye, mul(d, x + (y - x) * (i as f32 + 0.5) / 8.0));
+            for i in 0..many {
+                let q = add(eye, mul(d, x + (y - x) * (i as f32 + 0.5) / many as f32));
                 let far = dot(sub(q, self.p), sub(q, self.p)).sqrt() / self.reach;
+                if self.shafts {
+                    sum += self.shaft(sub(q, self.p), far) * (y - x) / many as f32;
+                    continue;
+                }
                 sum += self.inside(q) * (1.0 - far * far).max(0.0).powi(2) / (0.25 + 5.0 * far) * (y - x) / 8.0;
             }
         }
         sum / self.reach * strength * 1.6
+    }
+
+    fn shaft(&self, o: V3, far: f32) -> f32 {
+        let Some((a, out, full, _)) = self.aim else { return 0.0 };
+        let round = smooth(out, full + (1.0 - full) * 0.6, dot(o, a) / (far * self.reach).max(1e-5));
+        if round <= 0.0 {
+            return 0.0;
+        }
+        let lit = self.shade.as_ref().map_or(1.0, |s| {
+            let z = dot(o, s.dir);
+            let by = s.k / z.max(1e-4);
+            let (i, j) = ((dot(o, s.right) * by + s.size as f32 / 2.0).floor(), (dot(o, s.up) * by + s.size as f32 / 2.0).floor());
+            if i < 0.0 || j < 0.0 || i >= s.size as f32 || j >= s.size as f32 { 1.0 } else { (1.0 + (s.depth[j as usize * s.size + i as usize] - z) / (self.reach * 0.02)).clamp(0.0, 1.0) }
+        });
+        round * round * lit * 2.2 * (1.0 - far * far).max(0.0).powi(2) / (0.06 + 9.0 * far + 40.0 * far * far)
     }
 }
 
@@ -3880,7 +3902,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if c.value().name() == "light" {
             let get = |k: &str, d: &str, want: usize| nums(c.value().attr(k).unwrap_or(d), want, 0.0).map_err(|m| format!("<light> {k}: {m}"));
-            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None }, body: None });
+            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None }, shafts: c.value().attr("shafts").is_some(), body: None });
             continue;
         }
         let lit = lamps.len();
@@ -4207,7 +4229,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Num::Still(v) => Num::Still(v + s * 0.55),
                 live => live.clone(),
             };
-            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None, body: None });
+            lamps.push(Lamp { shafts: false, pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None, body: None });
         }
         if tag == "mesh" && g("glow").is_some() && g("light") != Some("off") && g("air").is_none() && g("night").is_none() && lamps.len() < 8 {
             let size: Vec<f32> = g("size").unwrap_or("1").split_whitespace().filter_map(|v| v.parse().ok()).collect();
@@ -4217,7 +4239,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     Num::Still(v) => Num::Still(v * 0.8),
                     live => live,
                 };
-                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None, body: Some(Body { who: things.len(), wide, scale: num3("scale", "1", 1.0)? }) });
+                lamps.push(Lamp { shafts: false, pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None, body: Some(Body { who: things.len(), wide, scale: num3("scale", "1", 1.0)? }) });
             }
         }
         let glass = match g("glass").map(str::trim) {
@@ -5594,7 +5616,7 @@ impl World {
                 });
                 let shade = aim.filter(|_| self.shadows).map(|a| ConeShadow::new(casters.clone(), p, a.0, a.1.acos(), reach));
                 let color = l.tint.and_then(|k| tints[k]).map_or(l.color, |x| x.0);
-                Some(Bulb { p, c: mul(color, power), reach, aim, shade })
+                Some(Bulb { p, c: mul(color, power), reach, aim, shade, shafts: l.shafts })
             })
             .collect() };
         let pond = if under.is_none() { self.pond(t, w, h, rough, eye, shadow, nook, tris, fades, skins, &lamps_own) } else { None };

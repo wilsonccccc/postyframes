@@ -47,6 +47,7 @@ pub fn fills(film: &Film, at: &[f64], old: Option<&Film>) -> Vec<f64> {
                 let c = c.get_or_insert_with(|| Canvas::new(film));
                 let px = render::over_grey(c.measured(film, *t));
                 crate::alive::keep(key, &px, film);
+                crate::lull::keep(key, &px);
                 image::RgbaImage::from_raw(film.w as u32, film.h as u32, px).map_or(vec![1.0, 0.0, 0.0, 0.0], |i| crate::busy(&i))
             })[0]
         })
@@ -98,7 +99,10 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     let (kept, broken) = crate::expect::answers(film);
     list.extend(broken);
     let first = || film.scenes.first().map_or(String::new(), |s| s.id.clone());
-    let [closing, opening] = crate::read(film).2;
+    let (_, _, [closing, opening], worded) = crate::read(film);
+    if !src.unwrap_or(wishes).contains("shape=\"text\"") {
+        list.extend(crate::lull::wordless(film, &worded));
+    }
     let speaks = film.cues.iter().any(|c| c.speech && c.start < 1.0) && film.scenes.first().is_some_and(|s| s.nodes.iter().any(|n| matches!(n.kind, crate::film::Kind::Clip(_)) && n.rect.area() > film.w as f64 * film.h as f64 * 0.5));
     if let Some((said, at, size)) = opening.filter(|l| film.dur >= 4.0 && l.2 < film.w.min(film.h) as f64 * if speaks { 0.055 } else { 0.12 }) {
         list.push(Problem { error: false, code: "small-open", text: format!("the opening words \"{}\" are {size:.0} px. Films whose first words are small are rated lower on the first second: about {:.0} px here, or as large as the width allows", said.chars().take(40).collect::<String>(), film.w.min(film.h) as f64 * 0.17), place: first(), time: Some((at, at)) });
@@ -151,6 +155,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
         }
         let at: Vec<f64> = (2..).map(|i| i as f64 * 0.25).take_while(|t| *t < film.end() - 0.2).collect();
         let fill = fills(film, &at, old);
+        list.extend(crate::lull::dark(film, &at, |t| mark(film, t)));
         let seams: Vec<(f64, &str)> = film.scenes.iter().skip(1).flat_map(|s| [-0.1, 0.0, 0.1, 0.2, 0.3].map(|d| (s.start + d, s.id.as_str()))).filter(|x| x.0 > 0.3 && x.0 < film.end() - 0.2).collect();
         let bare = fills(film, &seams.iter().map(|s| s.0).collect::<Vec<_>>(), old);
         let mut told: Vec<&str> = vec![];

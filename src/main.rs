@@ -70,6 +70,7 @@ mod jobs;
 mod lens;
 mod light;
 mod loft;
+mod lull;
 mod lottie;
 mod memo;
 mod midway;
@@ -658,7 +659,7 @@ fn chapter_3d(path: &str, size: Option<(u32, u32)>) {
     }
 }
 
-fn read(film: &Film) -> (String, bool, [Option<(String, f64, f64)>; 2]) {
+fn read(film: &Film) -> (String, bool, [Option<(String, f64, f64)>; 2], Vec<(f64, bool)>) {
     let frame = vello_cpu::kurbo::Rect::new(0.0, 0.0, film.w as f64, film.h as f64);
     let short = film.w.min(film.h) as f64;
     let mut lines: Vec<((usize, usize, usize), String, f64, f64, f64, f64)> = vec![];
@@ -780,7 +781,7 @@ fn read(film: &Film) -> (String, bool, [Option<(String, f64, f64)>; 2]) {
             None => format!("{what} \"{short}\" {} never on screen as words{heard}\n", if what == "the name" { "is" } else { "are" }),
         };
     }
-    (out, fine, [last, open])
+    (out, fine, [last, open], busy.iter().map(|b| (b.0, b.2)).collect())
 }
 
 fn squeeze(l: Option<&(f64, f64)>) -> String {
@@ -2333,7 +2334,7 @@ fn run() -> Result<bool, String> {
             Ok(true)
         }
         "read" => {
-            let (text, fine, _) = read(&film);
+            let (text, fine, ..) = read(&film);
             print!("{text}");
             if fine && !text.starts_with("This film has no words") {
                 println!("Every line can be read in the time it is on screen.");

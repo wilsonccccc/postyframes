@@ -30,7 +30,7 @@ constant uint LEAFY = 1, GROUND = 2, ENDLESS = 4, EMIT = 8, SOFT = (EVERYDAY ? 0
 constant uint BLEND = 1, GLOW = 2, CUT = 4, TEX = 8, HOLES = 16, SMALL = 32, SCREEN = 128;
 constant uint BACK = 1, ZENITH = (EVERYDAY ? 0 : 2), PANO = (EVERYDAY ? 0 : 4);
 constant uint FLOOR = 1, NOOK = 2, SHADE = 4, HAZE = 8, SPOT = 16, SIDES = 32, GLOWING = 64, BEAMS = 128, LENSES = 256, SHADOWS = 512, NOOK_FLOOR = 1024, CLEAR = 2048, DEEP = 4096, WINDOW = 16384, FILMED = 32768, TRUE_TO = 65536;
-constant uint AIMED = (EVERYDAY ? 0 : 1), SHADED = (EVERYDAY ? 0 : 2);
+constant uint AIMED = (EVERYDAY ? 0 : 1), SHADED = (EVERYDAY ? 0 : 2), SHAFTS = (EVERYDAY ? 0 : 4);
 constant uint NONE = 0xFFFFFFFF;
 
 struct Kit {
@@ -679,7 +679,18 @@ static float veiled(thread const Kit &k, const device Lamp &l, float3 p, float3 
     if ((k.s.flags & NOOK) && (k.s.flags & SHADOWS) && !(l.flags & AIMED) && dot(to, to) < l.reach * l.reach * 0.96f) return 0.12f + 0.88f * between(k, p + n * (k.s.cell * 3.0f), l.p);
     return 1.0f;
 }
-static float beam(const device Lamp &l, float3 eye, float3 d, float end) {
+static float shaft(thread const Kit &kit, const device Lamp &l, float3 o, float far) {
+    float round = smooth(l.out, l.full + (1.0f - l.full) * 0.6f, dot(o, float3(l.aim)) / max(far * l.reach, 1e-5f));
+    if (round <= 0.0f) return 0.0f;
+    float lit = 1.0f;
+    if (l.flags & SHADED) {
+        float z = dot(o, float3(l.dir)), h = float(l.size) / 2.0f;
+        int2 i = int2(floor(float2(dot(o, float3(l.right)), dot(o, float3(l.up))) * (l.k / max(z, 1e-4f)) + h));
+        if (all(i >= 0) && all(i < int(l.size))) lit = clamp(1.0f + (kit.cones[l.at + uint(i.y * int(l.size) + i.x)] - z) / (l.reach * 0.02f), 0.0f, 1.0f);
+    }
+    return round * round * lit * 2.2f * sq(max(1.0f - far * far, 0.0f)) / (0.06f + 9.0f * far + 40.0f * far * far);
+}
+static float beam(thread const Kit &kit, const device Lamp &l, float3 eye, float3 d, float end) {
     if (!(l.flags & AIMED) || l.beam <= 0.0f) return 0.0f;
     float span = fast::sqrt(dot(d, d));
     d *= 1.0f / span;
@@ -699,13 +710,19 @@ static float beam(const device Lamp &l, float3 eye, float3 d, float end) {
         cuts[2] = clamp(max(x, y), from, to);
     }
     float sum = 0.0f;
+    bool shafts = l.flags & SHAFTS;
+    int many = shafts ? 24 : 8;
     for (int k = 0; k < 3; k++) {
         float x = cuts[k], y = cuts[k + 1];
         float3 m = v + d * ((x + y) * 0.5f);
         if (y - x < 1e-5f || (inside(l, float3(l.p) + m) <= 0.0f && dot(m, a) <= 0.0f)) continue;
-        for (int i = 0; i < 8; i++) {
-            float3 q = eye + d * (x + (y - x) * (float(i) + 0.5f) / 8.0f), o = q - float3(l.p);
+        for (int i = 0; i < many; i++) {
+            float3 q = eye + d * (x + (y - x) * (float(i) + 0.5f) / float(many)), o = q - float3(l.p);
             float far = fast::sqrt(dot(o, o)) / l.reach;
+            if (shafts) {
+                sum += shaft(kit, l, o, far) * (y - x) / 24.0f;
+                continue;
+            }
             sum += inside(l, q) * sq(max(1.0f - far * far, 0.0f)) / (0.25f + 5.0f * far) * (y - x) / 8.0f;
         }
     }
@@ -1406,7 +1423,7 @@ kernel void finish(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]]
         float3 eye = scene.eye, d = float3(scene.fwd) + float3(scene.right) * (nx * scene.aspect / scene.f) + float3(scene.up) * (ny / scene.f), glow = 0.0f;
         float2 ends = min(0.05f / max(float2(z.read(first), z.read(first + (ss - 1))), 1e-9f), 1e4f);
         for (uint i = 0; i < scene.lamps; i++) {
-            float k = abs(ends.x - ends.y) < ends.x * 0.05f ? beam(lamps[i], eye, d, ends.x) : (beam(lamps[i], eye, d, ends.x) + beam(lamps[i], eye, d, ends.y)) * 0.5f;
+            float k = abs(ends.x - ends.y) < ends.x * 0.05f ? beam(kit, lamps[i], eye, d, ends.x) : (beam(kit, lamps[i], eye, d, ends.x) + beam(kit, lamps[i], eye, d, ends.y)) * 0.5f;
             glow += float3(lamps[i].c) * k;
         }
         float top = max(max(glow.x, glow.y), glow.z);

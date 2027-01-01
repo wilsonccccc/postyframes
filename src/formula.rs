@@ -499,7 +499,7 @@ fn fill(body: &str, names: &Names) -> Result<String, String> {
                 continue;
             }
             let w = std::mem::take(&mut word).to_ascii_lowercase();
-            if !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit()) && !["pi", "and", "or", "not"].contains(&w.as_str()) && !CALLS.iter().any(|c| c.0 == w) {
+            if !w.is_empty() && !w.starts_with(|c: char| c.is_ascii_digit()) && !["pi", "and", "or", "not"].contains(&w.as_str()) {
                 known.entry(w).or_insert(Name::Slot(0));
             }
         }
