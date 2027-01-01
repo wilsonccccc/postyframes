@@ -407,7 +407,7 @@ impl World {
         let stamp = (t * 1000.0).round() as u64;
         let mut out = vec![];
         let mut want = pick.to_vec();
-        let rests: Vec<bool> = if cache.is_some() { (0..pick.len()).map(|k| pick[k] && self.rests(k)).collect() } else { vec![] };
+        let rests: Vec<bool> = if cache.is_some() { (0..pick.len()).map(|k| pick[k] && !self.shy[k] && self.rests(k)).collect() } else { vec![] };
         if let Some(c) = cache.and_then(|c| c.still.lock().ok()) {
             for k in (0..rests.len()).filter(|k| rests[*k]) {
                 if let Some(x) = c.all.get(&k) {
@@ -1223,6 +1223,24 @@ mod tests {
             assert_eq!(same(1, 2, k), k != moves, "thing {k}");
         }
         assert!(seen[0].iter().filter(|x| x.1.is_empty()).count() == 1 && seen[1].iter().all(|x| !x.1.is_empty()), "a hidden thing is asked again when it shows");
+    }
+
+    #[test]
+    fn a_still_thing_that_hides_from_the_words_is_asked_at_every_moment() {
+        let page = scraper::Html::parse_fragment(r##"<world camera="0 1 8" look="0 1 0"><mesh shape="sphere" size="1" pos="0 1 0" avoid="words"></mesh><mesh shape="box" size="1" pos="3 1 0"></mesh></world>"##);
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let mut w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        w.said = vec![Said { t: 0.5, who: 0, size: 0.1, boxes: vec![[0.3, 0.3, 0.7, 0.7]] }];
+        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let many = |t: f64, cached: bool| {
+            let cache = Cache { still: still.clone(), ..Default::default() };
+            w.tris(t, &[true, true], cached.then_some(&cache)).iter().map(|x| x.1.len()).collect::<Vec<_>>()
+        };
+        for t in [2.0, 0.5, 2.0] {
+            let plain = many(t, false);
+            assert_eq!(plain[0] == 0, t == 0.5, "{plain:?} at {t}");
+            assert_eq!(many(t, true), plain, "at {t}");
+        }
     }
 
     #[test]
