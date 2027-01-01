@@ -521,7 +521,7 @@ pub fn measure(film: &Film) {
 pub fn hands_beside(film: &Film, light: bool) -> Option<rayon::ThreadPool> {
     let cores = room::cores(std::thread::available_parallelism().map_or(1, |n| n.get()));
     let filmed = film.scenes.iter().flat_map(|s| &s.nodes).any(|n| matches!(&n.kind, Kind::Clip(c) if c.spots.is_none()));
-    if light || filmed || cores < 4 || room::asked().is_some() || room::free().is_none_or(|b| b < 4096 * MB) {
+    if light || filmed || cores < 4 || room::asked().is_some() || room::free().is_none_or(|b| b / MB < 4096) {
         return None;
     }
     let ready = |_: usize| {
