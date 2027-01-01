@@ -8989,15 +8989,18 @@ fn a_driver_that_takes_the_program_down_does_so_only_in_a_trial() {
         (image::open(&o).unwrap().to_rgba8().into_raw(), text, notes)
     };
     let processor = ask("processor", "none").0;
+    let mut here = false;
     for way in ["chip-breaks-early", "chip-breaks"] {
         for turn in 0..2 {
             let (picture, text, notes) = ask(way, way);
             assert!(picture == processor, "{way} {turn}: {text}");
             assert!(way == "chip-breaks" && !text.contains("The graphics chip stopped") && notes.iter().all(|n| n.starts_with("good\n\n")) || text.contains("The graphics chip stopped: its driver took a test program down") && notes.len() == 1 && notes[0].starts_with("broke\n"), "{way} {turn}: {text} {notes:?}");
+            here = text.contains("The graphics chip stopped");
         }
     }
+    assert!(here || !cfg!(target_os = "macos"));
     let (picture, text, _) = ask("chip-breaks-loud", "loud");
-    assert!(picture == processor && text.contains("The graphics chip stopped: its driver broke off: no room for 3 pictures"), "{text}");
+    assert!(picture == processor && text.contains("The graphics chip stopped: its driver broke off: no room for 3 pictures") == here, "{here}: {text}");
     let shared = ask("shared", "fine").0;
     let (picture, text, _) = ask("chip-breaks-once", "once");
     assert!(picture == shared && !text.contains("The graphics chip stopped"), "{text}");
