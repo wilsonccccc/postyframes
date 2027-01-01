@@ -3953,7 +3953,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                         made
                     }
                     "limb" => {
-                        let (l, skin) = limb::Limb::read(g("path"), g("long"), g("bend"), g("size").unwrap_or("0.24 0.18"), g("tip")).map_err(|x| format!("{place} {x}"))?;
+                        let (l, skin) = limb::Limb::read(g("path"), g("long"), g("bend"), g("size").unwrap_or("0.24 0.18"), g("tip"), g("end"), g("stretch").is_some()).map_err(|x| format!("{place} {x}"))?;
                         let made = l.mesh(skin);
                         limb = Some(l);
                         made
@@ -4017,7 +4017,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 m
             }
             "sound" | "audio" | "voice" | "captions" | "camera" => return Err(format!("<{tag}> can't be inside <world>: put it after </world>, in the same scene")),
-            other => return Err(format!("<{other}> can't be inside <world>. Use <mesh shape=\"box\"/>, <model src=\"chair.glb\"/>, <hand does=\"point\"/>, <text>Halo</text>, <particles/>, <flame/>, <steam on=\"#cup\"/>, <light pos=\"0 1 0\"/>, <shot/> or a <group> of them")),
+            other => return Err(format!("<{other}> can't be inside <world>. Use <mesh shape=\"box\"/>, <model src=\"chair.glb\"/>, <person right-hand=\"#cup\"/>, <hand does=\"point\"/>, <text>Halo</text>, <particles/>, <flame/>, <steam on=\"#cup\"/>, <light pos=\"0 1 0\"/>, <shot/> or a <group> of them")),
         };
         let mut tint = None;
         let mut hues = None;

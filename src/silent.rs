@@ -29,7 +29,7 @@ const OWN: [(&str, &str); 44] = [
     ("voice", "start src words speaker speed volume eq clean pitch room echo"),
     ("audio", "src start until skip fade-in fade-out loop volume under tempo drop autoplay controls preload eq clean pitch room echo"),
     ("sound", "name make at start volume over-music eq clean pitch room echo"),
-    ("repeat", "n as"),
+    ("repeat", crate::strew::OWN),
     ("draw", "js for opacity transform"),
     ("icon", "name"),
     ("thing", "name x y size colors opacity transform"),

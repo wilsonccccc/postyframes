@@ -474,7 +474,9 @@ fn fill(body: &str, names: &Names) -> Result<String, String> {
             }
         }
         let e = read(inner, &known, false).map_err(|m| format!("<repeat>: {m}, in {}{{{inner}}}", holder(&body[..body.len() - rest.len() + a])))?;
-        if e.fixed() {
+        if inner.trim().parse::<f64>().is_ok() && out.rsplit_once('=').is_some_and(|(k, v)| k.ends_with(" glow") && v.starts_with(['"', '\'']) && !v[1..].contains(['"', '\''])) {
+            out += &rest[a..=b];
+        } else if e.fixed() {
             out += &spoken(e.at(&Now { t: 0.0, u: 0.0, slots: &[] }), dec);
         } else {
             let mut text = String::new();
@@ -559,17 +561,38 @@ pub fn repeat(src: &str, names: &Names, left: &mut usize) -> Result<String, Stri
         }
         let body = &tail[end + 1..at - 9];
         let attrs: HashMap<String, String> = crate::parts::attrs(&tail[7..end]).into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let n = attrs.get("n").ok_or("<repeat> needs n=\"12\", and as=\"i\" for the counter")?;
-        let n = read(n.trim_matches(['{', '}']), names, false)?.at(&Now { t: 0.0, u: 0.0, slots: &[] });
-        if !(1.0..=500.0).contains(&n) {
-            return Err("<repeat n> must be from 1 to 500".into());
-        }
+        let over = attrs.contains_key("over");
+        let n = match attrs.get("n") {
+            None if over => None,
+            n => {
+                let n = n.ok_or("<repeat> needs n=\"12\", and as=\"i\" for the counter")?;
+                let n = read(n.trim_matches(['{', '}']), names, false)?.at(&Now { t: 0.0, u: 0.0, slots: &[] });
+                if !(1.0..=500.0).contains(&n) {
+                    return Err("<repeat n> must be from 1 to 500".into());
+                }
+                Some(n as usize)
+            }
+        };
+        let places = if over {
+            let said = attrs.iter().map(|(k, v)| Ok((k.clone(), fill(v, names)?))).collect::<Result<HashMap<_, _>, String>>()?;
+            Some(crate::strew::copies(&said, n)?)
+        } else if let Some(k) = ["apart", "clear", "sizes", "spin", "inside"].iter().find(|k| attrs.contains_key(**k)) {
+            return Err(format!("<repeat {k}> needs over=, the place the copies are spread on, like over=\"floor 8 6\""));
+        } else {
+            None
+        };
         let counter = attrs.get("as").map_or("i", String::as_str).to_ascii_lowercase();
-        for k in 0..n as usize {
+        for k in 0..places.as_ref().map_or(n.unwrap_or(0), Vec::len) {
             let mut own = names.clone();
             own.insert(counter.clone(), Name::Fixed(k as f64));
+            let place = places.as_ref().map(|p| &p[k]);
+            for (axis, v) in ["x", "y", "z"].iter().zip(place.map_or([0.0; 3], |p| p.at)) {
+                if place.is_some() {
+                    own.insert(format!("{counter}{axis}"), Name::Fixed((v * 1e4).round() / 1e4));
+                }
+            }
             let inner = repeat(body, &own, left)?;
-            let made = fill(&inner, &own)?;
+            let made = place.map_or("", |p| &p.open).to_string() + &fill(&inner, &own)? + place.map_or("", |p| p.close);
             *left = left.checked_sub(made.len() + 1).ok_or("<repeat> makes the film too big")?;
             out += &made;
         }
@@ -594,6 +617,13 @@ mod tests {
         let page = format!(r#"<a fill="{{k > 1 ? '#fff' : '#000'}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"#);
         assert_eq!(hued(&page), format!(r##"<a fill="#000 #fff {{k > 1 ? 1 : 0}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"##));
         assert_eq!(hued(script), script);
+    }
+
+    #[test]
+    fn a_strength_of_glow_stays_a_strength_in_a_repeat() {
+        let mut left = 10_000;
+        let made = repeat(r##"<repeat n="1" as="i"><a glow="{0.25}" x="{0.5}"/><a glow="#fff {0.3}" y="{i}"/></repeat>"##, &Names::new(), &mut left).unwrap();
+        assert_eq!(made, r##"<a glow="{0.25}" x="0.5"/><a glow="#fff {0.3}" y="0"/>"##);
     }
 
     #[test]
