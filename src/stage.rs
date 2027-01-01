@@ -1598,7 +1598,7 @@ impl Stage<'_> {
 fn sways(all: &[String]) -> Option<f64> {
     let how = ["back", "to", "from", "far", "over", "gently", "softly", "slightly", "slowly", "left", "side", "hard", "wildly", "heavily", "in", "on", "once", "twice", "again", "a", "until", "but", "and", "when"];
     let verb = all.iter().enumerate().position(|(n, w)| n > 0 && match w.as_str() {
-        "rocks" => all.get(n + 1).is_none_or(|x| how.contains(&x.as_str())) && !["on", "of", "and", "the", "over", "between", "mossy", "on"].contains(&all[n - 1].as_str()),
+        "rocks" => all.get(n + 1).is_none_or(|x| how.contains(&x.as_str())) && !["on", "of", "and", "the", "over", "between", "mossy"].contains(&all[n - 1].as_str()),
         "wobbles" | "sways" | "teeters" | "trembles" | "rattles" | "totters" => true,
         _ => false,
     } || n == 0 && ["wobbles", "rocks", "sways", "teeters", "totters"].contains(&w.as_str()))?;
