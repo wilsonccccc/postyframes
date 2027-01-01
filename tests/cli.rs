@@ -15973,7 +15973,11 @@ fn small_words_have_one_limit_everywhere() {
     let d = temp("one-size");
     let f = d.join("f.html");
     let write = |body: &str| std::fs::write(&f, format!("<film width=\"1920\" height=\"1080\" fps=\"10\"><style>film {{ background: #ffffff; color: #111111 }}</style><scene duration=\"3s\" style=\"padding: 0px\">{body}</scene></film>")).unwrap();
-    let told = |what: &str| run(&[what, f.to_str().unwrap()]).1;
+    let picture = d.join("look.png");
+    let told = |what: &str| {
+        let more = if what == "look" { vec!["-o", picture.to_str().unwrap()] } else { vec![] };
+        run(&[vec![what, f.to_str().unwrap()], more].concat()).1
+    };
     let html = |size: u32| format!("<p style=\"position: absolute; left: 300px; top: 500px; font-size: {size}px\">Jan</p>");
     let drawn = |size: u32| format!("<svg viewBox=\"0 0 1920 1080\" style=\"position: absolute; inset: 0px\"><text x=\"300\" y=\"500\" font-size=\"{size}\" fill=\"#111111\">Jan</text></svg>");
     for body in [&html as &dyn Fn(u32) -> String, &drawn] {
