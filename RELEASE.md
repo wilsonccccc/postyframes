@@ -10,7 +10,7 @@
   `check` names a short hole between two lines (`word-gap`), a black moment (`black-gap`), a beam that lies like a sheet over the picture, and a hand out of reach.
   Blind test: six new films, two makers for each tool, two judges who did not know the tools. Both put PostyFrames first: 7.37 on average, HyperFrames 7.24, Remotion 6.95. It is close: of the twelve first places (six subjects, two judges) HyperFrames took six, we five, and it is ahead in 3D with 7.29 against 7.20. From brief to six films our makers took 614 seconds on average, Remotion's 641, HyperFrames' 667; with two makers each that is no proof.
   What looks different from 1.5.0: almost nothing you can see. We compared up to four pictures of each of the 31 examples and templates: 19 are the same point for point, in the other 12 at most 0.11 % of the points differ.
-  Weak: no soft light inside a see-through body yet, hard white lines on glossy round bodies, and big 3D films are where our lead in speed is smallest. Not tried by us: graphics chips by NVIDIA, AMD and Intel (#248).
+  Weak: no soft light inside a see-through body yet, hard white lines on half see-through round bodies such as bottles, and big 3D films are where our lead in speed is smallest. Not tried by us: graphics chips by NVIDIA, AMD and Intel (#248).
 
   Five fixed films, v1.5.0 → v1.6.0. Lower is better.
 
