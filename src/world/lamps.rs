@@ -1,9 +1,13 @@
-use super::{World, lin};
+use super::{Lamp, Num, World, lin};
 
 const STEP: f64 = 0.1;
 const WIDE: usize = 320;
 pub const LEAST: f32 = 0.01;
 const CLEARLY: f32 = 1.25;
+const GONE: f32 = 0.001;
+const BEAD: f32 = 0.2;
+const SEVERAL: usize = 3;
+const COLOURS: f32 = 0.06;
 
 thread_local! {
     pub static OFF: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -27,13 +31,50 @@ impl Lit {
     }
 }
 
+pub struct Beads {
+    pub at: f64,
+    pub many: usize,
+    pub wide: f32,
+    pub part: f32,
+    pub who: String,
+}
+
 impl World {
+    pub(super) fn there(&self, l: &Lamp, t: f64) -> f32 {
+        let Some(body) = &l.body else { return 1.0 };
+        let most = |v: &[Num]| v.iter().map(|x| match x {
+            Num::Still(v) if *v != 0.0 => 1.0,
+            x => x.at(t).abs(),
+        }).fold(0.0, f32::max);
+        (l.inside.iter().fold(most(&body.scale), |k, g| k * most(&self.groups[*g].scale)) / GONE).clamp(0.0, 1.0)
+    }
+
+    pub fn beads(&self, long: f64, w: f64, h: f64) -> Option<Beads> {
+        let all: Vec<(usize, usize, f32)> = self.lamps.iter().enumerate().filter_map(|(k, l)| l.body.as_ref().filter(|b| b.wide < BEAD).map(|b| (k, b.who, b.wide))).collect();
+        if all.len() < SEVERAL {
+            return None;
+        }
+        let burn = |t: f64| all.iter().map(|b| self.burns(b.0, t)).collect::<Vec<_>>();
+        let at = (0..(long / STEP) as usize).map(|i| i as f64 * STEP).map(|t| (t, burn(t).iter().sum::<f32>())).fold((0.0, 0.0), |m, x| if x.1 > m.1 + 1e-4 { x } else { m }).0;
+        let lit: Vec<(usize, usize, f32)> = all.iter().zip(burn(at)).filter(|(_, p)| *p > 0.2).map(|(b, _)| *b).collect();
+        if lit.len() < SEVERAL {
+            return None;
+        }
+        let (w, h) = (WIDE, ((WIDE as f64 * h / w.max(1.0)) as usize).clamp(80, 640));
+        let on = self.frame(at, w, h);
+        OFF.set(lit.iter().map(|b| b.0).collect());
+        let off = self.frame(at, w, h);
+        OFF.set(vec![]);
+        let part = on.chunks_exact(4).zip(off.chunks_exact(4)).filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 12)).count() as f32 / (w * h) as f32;
+        (part >= COLOURS).then(|| Beads { at, many: lit.len(), wide: lit.iter().map(|b| b.2).fold(0.0, f32::max), part, who: self.told(&[lit[0].1], false) })
+    }
+
     fn burns(&self, k: usize, t: f64) -> f32 {
         let l = &self.lamps[k];
         if l.show.is_some_and(|(a, b)| t < a || t >= b) {
             return 0.0;
         }
-        l.inside.iter().fold(l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5), |v, g| {
+        l.inside.iter().fold(l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5) * self.there(l, t), |v, g| {
             let g = &self.groups[*g];
             v * if g.show.is_some_and(|(a, b)| t < a || t >= b) { 0.0 } else { g.fade.at(t).clamp(0.0, 1.0) }
         })

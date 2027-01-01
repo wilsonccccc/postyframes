@@ -1336,6 +1336,13 @@ struct Lamp {
     flame: Option<u32>,
     grow: Num,
     cone: Option<(Vec<Num>, Num, Num)>,
+    body: Option<Body>,
+}
+
+struct Body {
+    who: usize,
+    wide: f32,
+    scale: Vec<Num>,
 }
 
 struct Bulb {
@@ -3868,7 +3875,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         }
         if c.value().name() == "light" {
             let get = |k: &str, d: &str, want: usize| nums(c.value().attr(k).unwrap_or(d), want, 0.0).map_err(|m| format!("<light> {k}: {m}"));
-            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None } });
+            lamps.push(Lamp { pos: get("pos", "0 1 0", 3)?, color: colour(c.value().attr("color").unwrap_or("#ffd9a0")).map_err(|m| format!("<light> color: {m}"))?, tint: None, power: get("power", "1", 1)?.remove(0), reach: get("reach", if c.value().attr("to").or(c.value().attr("cone")).is_some() { "8" } else { "4" }, 1)?.remove(0), inside, show: shown(c), flame: None, grow: Num::Still(1.0), cone: if ["to", "cone", "beam"].iter().any(|k| c.value().attr(k).is_some()) { Some((get("to", "0 0 0", 3)?, get("cone", "50", 1)?.remove(0), get("beam", "0.3", 1)?.remove(0))) } else { None }, body: None });
             continue;
         }
         let lit = lamps.len();
@@ -4189,7 +4196,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                 Num::Still(v) => Num::Still(v + s * 0.55),
                 live => live.clone(),
             };
-            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None });
+            lamps.push(Lamp { pos, color: colour("#ff9d45")?, tint: None, power: nums(g("power").unwrap_or("1.6"), 1, 0.0).map_err(|m| format!("{place} power: {m}"))?.remove(0), reach: Num::Still(s * 14.0 + jet.unwrap_or(0.0) * 6.0), inside: inside.clone(), show: shown(c), flame: seed, grow: num3("scale", "1", 1.0)?.remove(1), cone: None, body: None });
         }
         if tag == "mesh" && g("glow").is_some() && g("light") != Some("off") && g("air").is_none() && g("night").is_none() && lamps.len() < 8 {
             let size: Vec<f32> = g("size").unwrap_or("1").split_whitespace().filter_map(|v| v.parse().ok()).collect();
@@ -4199,7 +4206,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                     Num::Still(v) => Num::Still(v * 0.8),
                     live => live,
                 };
-                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None });
+                lamps.push(Lamp { pos: num3("pos", "0 0 0", 0.0)?, color: heat.as_ref().and_then(|h| h.color).map_or_else(|| tint.as_ref().map_or_else(|| colour(g("color").unwrap_or("#ffffff")), |t| Ok(t.0)), Ok).map_err(|m| format!("{place} color: {m}"))?, tint: tint.as_ref().filter(|_| heat.as_ref().is_none_or(|h| h.color.is_none())).map(|_| things.len()), power, reach: Num::Still(1.2 + wide * 6.0), inside: inside.clone(), show: shown(c), flame: None, grow: Num::Still(1.0), cone: None, body: Some(Body { who: things.len(), wide, scale: num3("scale", "1", 1.0)? }) });
             }
         }
         let glass = match g("glass").map(str::trim) {
@@ -5544,7 +5551,7 @@ impl World {
             .filter_map(|l| {
                 let mut p: V3 = [0, 1, 2].map(|i| l.pos[i].at(t));
                 let mut to = l.cone.as_ref().map(|c| -> V3 { [0, 1, 2].map(|i| c.0[i].at(t)) });
-                let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5);
+                let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5) * self.there(l, t);
                 if let Some(s) = l.flame {
                     power *= 1.0 + 0.16 * noise([t as f32 * 9.0, s as f32 * 3.7, 0.0]);
                 }
@@ -8213,6 +8220,18 @@ mod tests {
     }
 
     #[test]
+    fn a_visible_glowing_part_gives_all_its_light_in_a_group_of_any_scale() {
+        let there = |inside: &str, t: f64| { let w = world(inside); w.there(&w.lamps[0], t) };
+        let ball = |scale: &str| format!(r##"<mesh shape="sphere" size="0.5" scale="{scale}" color="#ffaa33" glow/>"##);
+        assert_eq!(there(&format!("<group scale=\"0.0004\">{}</group>", ball("50")), 1.0), 1.0);
+        assert_eq!(there(&format!("<group scale=\"{{0.02*t}}\">{}</group>", ball("1")), 1.0), 1.0);
+        assert_eq!(there(&ball("1 {0*t} 1"), 1.0), 1.0);
+        assert_eq!(there(&ball("{1 - t}"), 1.0), 0.0);
+        assert_eq!(there(&ball("0"), 1.0), 0.0);
+        assert_eq!(there(&format!("<group scale=\"{{1 - t}}\">{}</group>", ball("50")), 1.0), 0.0);
+    }
+
+    #[test]
     fn one_part_alone_stands_where_it_stands_among_all_the_others() {
         let w = world(r##"<group pos="{t} 1 0" turn="0 {40*t} 0" scale="1.5"><group pos="0 0 {2*t}" turn="{30*t} 0 10"><mesh shape="box" size="1 2 0.5" turn="0 0 {20*t}" pos="0.3 0 0"/></group><mesh shape="sphere" size="0.4" pos="1 0 0"/></group><mesh shape="box" size="1 1 1"/>"##);
         for t in [0.0, 0.7, 2.3] {
@@ -8255,10 +8274,11 @@ mod tests {
             read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).map(|_| ())
         };
         let most = crate::physics::MOST.replace(50);
-        let said = made(1.0).unwrap_err();
+        let fresh = 1.0 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_micros() as f64 % 1e6 * 1e-8;
+        let said = made(fresh).unwrap_err();
         crate::physics::MOST.set(most);
         assert!(said.contains("5 things fall and push each other here (#crate0, #crate1, #crate2 …)") && said.contains("it was given up"), "{said}");
-        assert_eq!(made(1.0), Ok(()));
+        assert_eq!(made(fresh), Ok(()));
     }
 
     #[test]

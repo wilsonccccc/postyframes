@@ -20866,6 +20866,30 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
     std::fs::remove_dir_all(d).unwrap();
 }
 
+#[test]
+fn a_glowing_part_that_has_shrunk_away_gives_no_light_and_a_row_of_beads_is_named() {
+    let d = temp("beads");
+    let f = d.join("f.html");
+    let write = |beads: &str| std::fs::write(&f, format!("<film width=\"400\" height=\"400\" fps=\"30\"><scene id=\"a\" duration=\"4s\"><world light=\"soft\" background=\"#dde2e6\" camera=\"0 1.4 4\" look=\"0 0.8 0\"><mesh id=\"bar\" shape=\"box\" size=\"1.6 1.6 0.4\" pos=\"0 0.8 0\" color=\"#c9ced4\" metal=\"1\"/>{beads}</world></scene></film>")).unwrap();
+    let row = |more: &str| (0..6).map(|i| format!("<mesh shape=\"sphere\" size=\"0.09\" pos=\"{} 0.8 0.34\" color=\"#FF6B1A\" glow {more}/>", i as f64 * 0.24 - 0.6)).collect::<String>();
+    let bar = |beads: &str| {
+        write(beads);
+        let o = d.join("o.png");
+        run(&["still", f.to_str().unwrap(), "--at", "1", "-o", o.to_str().unwrap()]);
+        image::open(&o).unwrap().to_rgb8()
+    };
+    let bare = bar("");
+    assert_eq!(bar(&row("scale=\"{0*t}\"")), bare);
+    assert_eq!(bar(&format!("<group scale=\"{{0*t}}\">{}</group>", row(""))), bare);
+    assert!(bar(&row("scale=\"{0.5 + 0*t}\"")) != bare);
+    let said = |beads: &str| { write(beads); run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("many-lamps")).collect::<String>() };
+    let bad = said(&row(""));
+    assert!(bad.contains("6 small glowing parts") && bad.contains("0.09 large") && bad.contains("light=\"off\""), "{bad}");
+    assert_eq!(said(&row("light=\"off\"")), "");
+    assert_eq!(said("<mesh shape=\"sphere\" size=\"0.5\" pos=\"0 0.8 0.6\" color=\"#FF6B1A\" glow/>"), "");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
 fn scenery(d: &std::path::Path) {
     image::RgbImage::from_fn(300, 200, |x, y| {
         let sun = 1.0 - ((x as f32 - 210.0).hypot(y as f32 - 60.0) / 40.0).min(1.0);

@@ -585,6 +585,19 @@ pub fn lamps(film: &Film) -> Vec<(usize, crate::world::lamps::Lit)> {
     out
 }
 
+pub fn beaded(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            let Some(b) = spots.world.get().as_ref().as_ref().and_then(|w| w.beads(film.reads(s), n.rect.width(), n.rect.height())) else { continue };
+            let text = format!("{} small glowing parts (one is {}, {:.2} large) each light what is near them as strongly as a big lamp: together they change {:.0}% of the picture, and metal, stone and white take on their colour. Films with this were judged to look like plastic. Write light=\"off\" on each of them: they still glow. If they should light the thing, add one <light power=\"0.6\"> in the middle of them", b.many, b.who, b.wide, b.part * 100.0);
+            out.push(Problem { error: false, code: "many-lamps", text, place: s.id.clone(), time: Some((s.start + b.at, s.start + b.at)) });
+        }
+    }
+    out
+}
+
 pub fn lights(film: &Film) -> Vec<String> {
     lamps(film).into_iter().map(|(i, l)| l.tell(film.scenes[i].start)).collect()
 }

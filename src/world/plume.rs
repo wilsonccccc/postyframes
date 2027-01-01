@@ -179,7 +179,7 @@ impl World {
         for l in self.lamps.iter().filter(|l| l.show.is_none_or(|(a, b)| t >= a && t < b)) {
             let mut at: V3 = [0, 1, 2].map(|i| l.pos[i].at(t));
             let mut to = l.cone.as_ref().map(|c| -> V3 { [0, 1, 2].map(|i| c.0[i].at(t)) });
-            let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5);
+            let mut power = l.power.at(t).max(0.0) * l.grow.at(t).clamp(0.0, 1.5) * self.there(l, t);
             for g in &l.inside {
                 let [pos, turn, k] = self.group(*g, t);
                 let place = |p: V3| add(super::turned([p[0] * k[0], p[1] * k[1], p[2] * k[2]], turn), pos);
