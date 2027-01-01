@@ -289,8 +289,12 @@ fn look(tag: &str, place: &str, attrs: &[(&str, &str)], out: &mut Vec<Said>) {
                 say(true, m);
                 continue;
             }
-            if row.1 == Flag && v.trim().parse::<f32>().is_ok_and(|k| k != 1.0) {
-                say(false, format!("{name}=\"{v}\": the number does nothing, {name} is only on or off"));
+            if row.1 == Flag && let Some(k) = v.trim().parse::<f32>().ok().filter(|k| *k != 1.0) {
+                say(false, if name == "glow" && ["mesh", "model", "text"].contains(&tag) && k > 0.0 && k < 1.0 {
+                    format!("glow=\"{v}\" glows fully, the number does nothing. Write glow=\"{{{}}}\" for that strength", v.trim())
+                } else {
+                    format!("{name}=\"{v}\": the number does nothing, {name} is only on or off")
+                });
             }
             continue;
         }

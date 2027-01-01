@@ -1285,9 +1285,11 @@ impl Walk<'_> {
                         Ink::Shade(i) => Some(Paint::Shade(d.shades[i].gradient.clone(), bend.as_ref().map_or(Affine::IDENTITY, |b| b.near(raw.bounding_box().center())) * d.shades[i].over(raw.bounding_box()))),
                     }, dim);
                     let (fill, stroke) = x.inks.as_ref().map_or((x.fill, x.stroke), |k| (crate::formula::step(&k[0], self.t).copied().unwrap_or(x.fill), crate::formula::step(&k[1], self.t).copied().unwrap_or(x.stroke)));
+                    let pen = x.pen.as_ref().map(|l| l.at(&now_at)).unwrap_or_default();
+                    let hue = |k: &str, d: Ink| pen.get(k).and_then(|v| crate::style::color(v).ok()).map_or(d, Ink::Own);
+                    let (fill, stroke) = (hue("fill", fill), hue("stroke", stroke));
                     let below = lens.filter(|l| fill != Ink::None && !dropped.contains(&l.2)).and_then(|(outer, tilt, who)| d.groups[who].shadow(place, tilt).map(|s| (outer, who, s)));
                     let own = a * seen as f32;
-                    let pen = x.pen.as_ref().map(|l| l.at(&now_at)).unwrap_or_default();
                     let nib = |k: &str, d: f64| pen.get(k).and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).map_or(d, |v| v.max(0.0));
                     let (width, over) = (nib("stroke-width", x.width), (nib("fill-opacity", x.opacity.0).min(1.0), nib("stroke-opacity", x.opacity.1).min(1.0)));
                     if let Some((said, size)) = x.word.as_ref().filter(|_| flowing.is_none() && path.elements().len() > 1 && fill != Ink::None).filter(|_| {

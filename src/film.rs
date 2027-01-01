@@ -2598,13 +2598,20 @@ impl Loader<'_> {
         Ok(Ink::Shade(out.shades.len() - 1))
     }
 
+    fn hue(&self, v: &str, slots: &[f64]) -> Result<Ink, String> {
+        let like = "Write two colours and how far it is from the first to the second, 0 to 1: fill=\"#d9c27e #ffb000 {ramp(t, 1, 2)}\", or one of two: fill=\"{t < 2 ? '#d9c27e' : '#ffb000'}\"";
+        let live = Live::read(&Attrs::from([("hue".to_string(), v.to_string())]), &["hue"], &self.names).map_err(|m| format!("{m}. {like}"))?;
+        let said = live.map(|l| l.at(&crate::formula::Now { t: 0.0, u: 0.0, slots })).and_then(|a| a.get("hue").cloned()).unwrap_or_default();
+        style::color(&said).map(Ink::Own).map_err(|_| format!("\"{v}\" is not a colour. {like}"))
+    }
+
     fn pieces(&mut self, e: ElementRef, up: &Style, above: &Attrs, chain: &[usize], out: &mut Drawing, place: &str) {
         let tag = e.value().name();
         let own: Attrs = e.value().attrs().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let mut a = above.clone();
         for k in ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-dasharray", "fill-opacity", "stroke-opacity"] {
             if let Some(v) = own.get(k) {
-                a.insert(k.into(), v.clone());
+                a.insert(k.into(), if matches!(k, "fill" | "stroke") { crate::formula::hues(v).into_owned() } else { v.clone() });
             }
         }
         let mut style = up.clone();
@@ -2808,13 +2815,19 @@ impl Loader<'_> {
                 None => d,
                 Some("none") => Ink::None,
                 Some("currentcolor") => Ink::Current,
+                Some(v) if v.contains('{') => l.hue(a.get(k).map_or("", String::as_str), &out.slots(0.0)).unwrap_or_else(|m| {
+                    l.fail("svg", place, format!("{k}: {m}"));
+                    d
+                }),
                 Some(v) => if v.starts_with("url(") { l.shade(e, a.get(k).map_or("", String::as_str), out) } else { style::color(v).map(Ink::Own) }.unwrap_or_else(|m| {
                     l.fail("svg", place, format!("{k}: {m}"));
                     d
                 }),
             });
             let (fill, stroke) = (ink(self, "fill", style.pen.fill, Ink::Own(Color::BLACK)), ink(self, "stroke", style.pen.stroke, Ink::None));
-            let pen = Live::read(&a, &["stroke-width", "fill-opacity", "stroke-opacity"], &self.names).unwrap_or_else(|m| {
+            let hues = [("fill", style.pen.fill), ("stroke", style.pen.stroke)].into_iter().filter(|(k, css)| css.is_none() && a.get(*k).is_some_and(|v| v.contains('{'))).map(|(k, _)| k);
+            let keys: Vec<&str> = ["stroke-width", "fill-opacity", "stroke-opacity"].into_iter().chain(hues).collect();
+            let pen = Live::read(&a, &keys, &self.names).unwrap_or_else(|m| {
                 self.fail("formula", place, m);
                 None
             });
@@ -3011,8 +3024,8 @@ impl Loader<'_> {
 
     fn alive(&mut self, e: ElementRef, tag: &str, own: &Attrs, place: &str) -> Result<Option<vector::Alive>, String> {
         const SHAPE: [&str; 16] = ["cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "x1", "y1", "x2", "y2", "d", "points", "morph"];
-        if let Some((k, _)) = own.iter().find(|(k, v)| v.contains('{') && !v.starts_with("{@") && !SHAPE.contains(&k.as_str()) && !matches!(k.as_str(), "thick" | "transform" | "opacity" | "stroke-width" | "fill-opacity" | "stroke-opacity")) {
-            if matches!(k.as_str(), "fill" | "stroke" | "color") {
+        if let Some((k, _)) = own.iter().find(|(k, v)| v.contains('{') && !v.starts_with("{@") && !SHAPE.contains(&k.as_str()) && !matches!(k.as_str(), "thick" | "transform" | "opacity" | "fill" | "stroke" | "stroke-width" | "fill-opacity" | "stroke-opacity")) {
+            if k == "color" {
                 return Err(format!("{k} can't hold a formula. To change a colour over time, write {k}=\"currentColor\" and style=\"color: #first; animation: turn 1s 2s both\" with @keyframes turn {{ to {{ color: #next }} }}"));
             }
             return Err(format!("{k} can't hold a formula with t. Formulas work in the numbers of a shape, in transform, opacity and stroke-width, and in the words of <text>"));
@@ -3054,7 +3067,7 @@ impl Loader<'_> {
     }
 
     fn written(&mut self, e: ElementRef, style: &Style, own: &Attrs, out: &mut Drawing) -> Result<vector::Alive, String> {
-        if let Some((k, _)) = own.iter().find(|(k, v)| v.contains('{') && !v.starts_with("{@") && !matches!(k.as_str(), "x" | "y" | "transform" | "opacity" | "stroke-width" | "fill-opacity" | "stroke-opacity")) {
+        if let Some((k, _)) = own.iter().find(|(k, v)| v.contains('{') && !v.starts_with("{@") && !matches!(k.as_str(), "x" | "y" | "transform" | "opacity" | "fill" | "stroke" | "stroke-width" | "fill-opacity" | "stroke-opacity")) {
             return Err(format!("{k} of <text> can't hold a formula with t. Use transform=\"scale({{...}})\" to change its size"));
         }
         let at = Live::read(&own.iter().filter(|(k, v)| matches!(k.as_str(), "x" | "y") && v.contains('{')).map(|(k, v)| (k.clone(), v.clone())).collect(), &["x", "y"], &self.names)?;

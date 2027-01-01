@@ -426,7 +426,35 @@ fn holder(before: &str) -> String {
     format!("<{name}> {key}: ")
 }
 
+fn either(inner: &str) -> Option<String> {
+    let (when, two) = inner.split_once('?')?;
+    let (yes, no) = two.split_once(':')?;
+    let bare = |v: &str| {
+        let v = v.trim();
+        let own = ['\'', '"'].into_iter().find_map(|q| v.strip_prefix(q)?.strip_suffix(q)).unwrap_or(v);
+        (own.starts_with('#') && crate::style::color(own).is_ok()).then(|| own.to_string())
+    };
+    Some(format!("{} {} {{{} ? 1 : 0}}", bare(no)?, bare(yes)?, when.trim()))
+}
+
+pub fn hues(v: &str) -> std::borrow::Cow<'_, str> {
+    let whole = v.trim().strip_prefix('{').and_then(|v| v.strip_suffix('}')).filter(|v| !v.contains(['{', '}']));
+    whole.and_then(either).map_or(v.into(), Into::into)
+}
+
+fn hued(body: &str) -> std::borrow::Cow<'_, str> {
+    let (mut out, mut rest) = (String::new(), body);
+    while let Some(a) = rest.find("=\"{") {
+        let Some(b) = rest[a + 2..].find('"').map(|b| a + 2 + b) else { break };
+        out.push_str(&rest[..a + 2]);
+        out.push_str(&hues(&rest[a + 2..b]));
+        rest = &rest[b..];
+    }
+    if out.is_empty() { body.into() } else { (out + rest).into() }
+}
+
 fn fill(body: &str, names: &Names) -> Result<String, String> {
+    let body = &*hued(body);
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
     while let Some(a) = rest.find('{') {
@@ -558,6 +586,14 @@ mod tests {
     fn sum(s: &str) -> f64 {
         let names = Names::from([("i".into(), Name::Fixed(3.0))]);
         read(s, &names, false).unwrap().at(&Now { t: 2.0, u: 0.0, slots: &[] })
+    }
+
+    #[test]
+    fn only_a_whole_attribute_takes_one_of_two_colours() {
+        let script = "<script>function c(a){ return a ? '#fff' : '#000' } const s = a => ({ fill: a ? '#fff' : '#000' });</script>";
+        let page = format!(r#"<a fill="{{k > 1 ? '#fff' : '#000'}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"#);
+        assert_eq!(hued(&page), format!(r##"<a fill="#000 #fff {{k > 1 ? 1 : 0}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"##));
+        assert_eq!(hued(script), script);
     }
 
     #[test]
