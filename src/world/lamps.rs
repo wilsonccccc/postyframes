@@ -4,7 +4,7 @@ const STEP: f64 = 0.1;
 const WIDE: usize = 320;
 pub const LEAST: f32 = 0.01;
 const CLEARLY: f32 = 1.25;
-const GONE: f32 = 0.05;
+const GONE: f32 = 0.001;
 const BEAD: f32 = 0.2;
 const SEVERAL: usize = 3;
 const COLOURS: f32 = 0.06;
@@ -42,7 +42,10 @@ pub struct Beads {
 impl World {
     pub(super) fn there(&self, l: &Lamp, t: f64) -> f32 {
         let Some(body) = &l.body else { return 1.0 };
-        let most = |v: &[Num]| v.iter().map(|x| x.at(t).abs()).fold(0.0, f32::max);
+        let most = |v: &[Num]| v.iter().map(|x| match x {
+            Num::Still(v) if *v != 0.0 => 1.0,
+            x => x.at(t).abs(),
+        }).fold(0.0, f32::max);
         (l.inside.iter().fold(most(&body.scale), |k, g| k * most(&self.groups[*g].scale)) / GONE).clamp(0.0, 1.0)
     }
 

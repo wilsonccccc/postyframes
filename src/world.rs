@@ -8134,6 +8134,18 @@ mod tests {
     }
 
     #[test]
+    fn a_visible_glowing_part_gives_all_its_light_in_a_group_of_any_scale() {
+        let there = |inside: &str, t: f64| { let w = world(inside); w.there(&w.lamps[0], t) };
+        let ball = |scale: &str| format!(r##"<mesh shape="sphere" size="0.5" scale="{scale}" color="#ffaa33" glow/>"##);
+        assert_eq!(there(&format!("<group scale=\"0.0004\">{}</group>", ball("50")), 1.0), 1.0);
+        assert_eq!(there(&format!("<group scale=\"{{0.02*t}}\">{}</group>", ball("1")), 1.0), 1.0);
+        assert_eq!(there(&ball("1 {0*t} 1"), 1.0), 1.0);
+        assert_eq!(there(&ball("{1 - t}"), 1.0), 0.0);
+        assert_eq!(there(&ball("0"), 1.0), 0.0);
+        assert_eq!(there(&format!("<group scale=\"{{1 - t}}\">{}</group>", ball("50")), 1.0), 0.0);
+    }
+
+    #[test]
     fn one_part_alone_stands_where_it_stands_among_all_the_others() {
         let w = world(r##"<group pos="{t} 1 0" turn="0 {40*t} 0" scale="1.5"><group pos="0 0 {2*t}" turn="{30*t} 0 10"><mesh shape="box" size="1 2 0.5" turn="0 0 {20*t}" pos="0.3 0 0"/></group><mesh shape="sphere" size="0.4" pos="1 0 0"/></group><mesh shape="box" size="1 1 1"/>"##);
         for t in [0.0, 0.7, 2.3] {
