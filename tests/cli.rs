@@ -17237,6 +17237,30 @@ fn a_draft_with_a_lamp_is_dark_around_it_and_shines_on_what_the_brief_names() {
 }
 
 #[test]
+fn a_draft_rocks_what_the_brief_rocks_and_lays_tools_down() {
+    let d = temp("rockdraft");
+    let draft = |what: &str| {
+        std::fs::write(d.join("brief.md"), format!("# Lumen\n- **Shape:** Square (1080x1080). **Length:** 8 seconds.\n- **On-screen words, in order:** \"Stand up\" / \"Lumen\"\n- **Colours:** Ink (#1D2A44), brass (#C9A24B), white (#FFF3DC)\n- **What is seen and moves:** A real 3D scene. {what}\n")).unwrap();
+        let _ = std::fs::remove_file(d.join("a.html"));
+        let (code, said) = run(&["start", d.join("brief.md").to_str().unwrap(), "-o", d.join("a.html").to_str().unwrap()]);
+        assert_eq!(code, 0, "{said}");
+        let (code, checked) = run(&["check", d.join("a.html").to_str().unwrap()]);
+        assert_eq!(code, 0, "{checked}");
+        (std::fs::read_to_string(d.join("a.html")).unwrap(), said)
+    };
+    let (lamp, said) = draft("A lamp shines on a workbench between two spanners in a dark workshop. Somebody pushes it. It rocks far over, wobbles in smaller and smaller swings and stands upright.");
+    assert!(lamp.contains("light_on=\"1\"") && lamp.contains("*light_on") && lamp.contains("rock=\"(t > bump)*40*exp(") && lamp.contains("abs(sin(rock"), "{lamp}");
+    assert!(lamp.contains("turn=\"-90 0 0\"") && !lamp.contains("<thing name=\"wrench\""), "{lamp}");
+    assert!(lamp.contains("<set name=\"workshop\"") && lamp.contains("sunlight=\"#7d92c8\""), "{lamp}");
+    assert!(!said.contains("nothing in the draft moves for it yet") && !said.contains("no such object: workbench"), "{said}");
+    let (vase, _) = draft("A vase stands on a table. It wobbles gently.");
+    assert!(vase.contains("*7*exp(") && !vase.contains("light_on"), "{vase}");
+    let (stones, _) = draft("A tent stands between rocks in a forest.");
+    assert!(!stones.contains("rock=") && !stones.contains("bump="), "{stones}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_draft_names_the_rain_it_does_not_show_and_its_recipe_works() {
     let d = temp("rainnamed");
     let draft = |what: &str| {
