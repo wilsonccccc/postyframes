@@ -102,6 +102,13 @@ pub const ALL: &[Spec] = &[
     spec("firm", Sort::Near, &[amount(1.0)], &[]),
     spec("scanlines", Sort::Near, &[amount(0.3), slot("size", Unit::Size, 0.004, 3.0, 100.0, None)], &[]),
     spec("paper", Sort::Near, &[amount(0.5)], &[]),
+    spec("denim", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("linen", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("knit", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("felt", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("leather", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("wood", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
+    spec("board", Sort::Near, &[amount(0.6), slot("size", Unit::Size, 0.0, 0.0, 200.0, None)], &[]),
     spec("tv", Sort::Live, &[amount(0.7)], &[]),
     spec("vhs", Sort::Live, &[amount(0.6)], &[]),
     spec("grain", Sort::Live, &[amount(0.1), slot("size", Unit::Size, 0.0016, 1.0, 20.0, None)], &[]),
@@ -422,6 +429,13 @@ const MEANT: &[(&str, &str)] = &[
     ("glitter", "sparkle"),
     ("droplets", "drops"),
     ("storm", "lightning"),
+    ("blackboard", "board"),
+    ("chalkboard", "board"),
+    ("wool", "knit"),
+    ("canvas", "linen"),
+    ("cloth", "linen"),
+    ("fabric", "linen"),
+    ("jeans", "denim"),
 ];
 
 fn unknown(name: &str, f: &str) -> String {
@@ -1569,6 +1583,21 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
                 let g = 1.0 + k * (grain * 0.13 + fibre * 0.10 + fold * 0.16 - 0.03);
                 let l = [0, 1, 2].map(|i| px[i] as f32 * g + (px[3] as f32 * 0.93 - px[i] as f32) * k * 0.05);
                 whole([l[0], l[1] * (1.0 - 0.008 * k), l[2] * (1.0 - 0.035 * k)], px[3])
+            });
+        }
+        name if crate::cloth::NAMES.contains(&name) => {
+            let Some(tile) = crate::cloth::tile(name) else { return };
+            let size = e.n[1] as f32;
+            let thread = if size > 0.0 { size } else { (short * 0.0075).clamp(4.0, 9.0) };
+            let look = tile.look(thread, scale);
+            let f = field();
+            over(map, &s, |x, y, px| {
+                let (a, b) = s.inner(x, y);
+                let [deep, pale] = look.at(a, b);
+                let worn = wavy(f, a / thread / 42.0 + 5.0, b / thread / 42.0) - 0.5;
+                let g = 1.0 + k * (deep * 1.3 + worn * 0.14);
+                let to = (pale * k * (1.0 + worn)).clamp(0.0, 1.0);
+                whole([0, 1, 2].map(|i| { let v = px[i] as f32 * g; v + (px[3] as f32 * 0.97 - v) * to }), px[3])
             });
         }
         "tv" => {
