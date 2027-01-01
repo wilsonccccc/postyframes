@@ -1558,7 +1558,7 @@ fn run() -> Result<bool, String> {
             return Ok(true);
         }
         if asked.iter().any(|w| people::meant(w)) {
-            println!("{}", people::told());
+            println!("{}\nIn 3D: {}", people::told(), someone::told());
             return Ok(true);
         }
         let found = things::search(&asked.join(" "));

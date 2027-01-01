@@ -20972,6 +20972,65 @@ fn a_limb_goes_from_one_thing_to_another_also_when_one_of_them_falls() {
 }
 
 #[test]
+fn a_figure_in_a_world_puts_its_hands_and_feet_where_it_is_told_from_every_side() {
+    let film = |inner: &str| format!(r##"<film width="600" height="600" fps="30" background="#ffffff"><scene duration="3s"><world light="day" background="#ffffff" camera="0 1.2 7" look="0 1 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#ffffff"/>{inner}</world></scene></film>"##);
+    let dir = temp("figure");
+    let shot = |name: &str, inner: &str, at: &str| {
+        let (file, out) = (dir.join(format!("{name}.html")), dir.join(format!("{name}.png")));
+        std::fs::write(&file, film(inner)).unwrap();
+        let (code, text) = run(&["still", file.to_str().unwrap(), "--at", at, "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        image::open(&out).unwrap().to_rgb8()
+    };
+    let green = |px: &image::RgbImage| {
+        let hit: Vec<(f64, f64)> = px.enumerate_pixels().filter(|(_, _, p)| p[1] > 90 && p[0] < 70 && p[2] < 70).map(|(x, y, _)| (x as f64, y as f64)).collect();
+        assert!(hit.len() > 20, "{}", hit.len());
+        (hit.iter().map(|p| p.0).sum::<f64>() / hit.len() as f64, hit.iter().map(|p| p.1).sum::<f64>() / hit.len() as f64)
+    };
+    for (turn, head) in [("0 0 0", "0 180 0"), ("0 180 0", "0 0 0")] {
+        let hand = |y: &str| green(&shot("hand", &format!(r##"<person turn="{turn}" skin="#10c010" face="calm" look="hijab" hair="#202020" right-hand="0.5 {y} 0.1" left-hand="0.5 {y} 0.1" head="{head}"/>"##), "1"));
+        let (low, high) = (hand("0.9"), hand("1.5"));
+        assert!(low.1 > high.1 + 40.0 && low.0 > 330.0 && high.0 > 330.0, "{turn}: {low:?} {high:?}");
+    }
+    let wow = |at: &str| shot("face", r##"<person face="smile, wow at 2s"/>"##, at);
+    assert!(wow("1") != wow("2.5"));
+    let twice = shot("two", r##"<person pos="-1 0 0" sleeves="short"/><person id="bo" pos="1 0 0" look="curly" size="1.4"/><mesh shape="sphere" size="0.1" pos="0 1 0"/>"##, "1");
+    assert!(twice.pixels().filter(|p| p[0] > 180 && p[1] < 110 && p[2] < 80).count() > 1500);
+    for (inner, say) in [
+        (r##"<person right-hand="3 1 0"/>"##, "cannot reach that far"),
+        (r##"<person right-hand="#cap"/>"##, "#cap is not a thing in this world"),
+        (r##"<person does="wave"/>"##, "say where the hands and feet go"),
+        (r##"<person look="punk"/>"##, "There are: short, long, bun"),
+        (r##"<person face="smile, wow"/>"##, "needs its time"),
+        (r##"<person rihgt-hand="0 1 0"/>"##, "right-hand"),
+        (r##"<person size="{t}"/>"##, "height of the figure"),
+    ] {
+        let file = dir.join("wrong.html");
+        std::fs::write(&file, film(inner)).unwrap();
+        let (code, text) = run(&["check", file.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(say), "{inner}\n{text}");
+    }
+    let flat = dir.join("flat.html");
+    std::fs::write(&flat, r##"<film width="600" height="600"><scene duration="2s"><svg viewBox="0 0 600 600"><person x="300" y="560" size="400" does="wave"/></svg></scene></film>"##).unwrap();
+    assert_eq!(run(&["check", flat.to_str().unwrap()]).0, 0);
+}
+
+#[test]
+fn a_joint_that_would_jump_to_the_other_side_is_named_with_a_side_that_works() {
+    let dir = temp("joint");
+    let file = dir.join("f.html");
+    let check = |bend: &str| {
+        std::fs::write(&file, format!(r##"<film width="600" height="600" fps="30"><scene duration="3s"><world light="day" camera="0 1.2 5" look="0 1.2 0" style="position:absolute; inset:0px"><mesh id="arm" shape="limb" path="0 1.7 0, 0 0.95 {{0.45*sin(t*3)}}" size="0.3" long="0.9" color="#e01010" {bend}/></world></scene></film>"##)).unwrap();
+        run(&["check", file.to_str().unwrap()]).1
+    };
+    let text = check(r##"bend="0 -1 0""##);
+    assert!(text.contains("joint-jumps") && text.contains("#arm"), "{text}");
+    let side = text.split("or write bend=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(!check(&format!("bend=\"{side}\"")).contains("joint-jumps"));
+    assert!(!check("").contains("joint-jumps"));
+}
+
+#[test]
 fn a_glowing_part_that_has_shrunk_away_gives_no_light_and_a_row_of_beads_is_named() {
     let d = temp("beads");
     let f = d.join("f.html");

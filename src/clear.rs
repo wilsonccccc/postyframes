@@ -585,6 +585,20 @@ pub fn lamps(film: &Film) -> Vec<(usize, crate::world::lamps::Lit)> {
     out
 }
 
+pub fn flips(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            for (name, t, [x, y, z]) in spots.world.get().as_ref().as_ref().map_or(vec![], |w| w.flips(film.reads(s))).into_iter().take(4) {
+                let text = format!("the elbow or knee of {name} jumps to another side near {t:.1} s of the scene: there the limb points the same way as its bend=. Leave bend out, then one side is found for the whole film, or write bend=\"{x} {y} {z}\"");
+                out.push(Problem { error: false, code: "joint-jumps", text, place: s.id.clone(), time: Some((s.start + t, s.start + t)) });
+            }
+        }
+    }
+    out
+}
+
 pub fn beaded(film: &Film) -> Vec<Problem> {
     let mut out = vec![];
     for s in &film.scenes {

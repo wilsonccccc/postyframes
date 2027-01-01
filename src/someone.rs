@@ -8,7 +8,7 @@ const SHOE: [f32; 3] = [0.095, 0.068, 0.165];
 const TORSO: &str = "0 0.345, 0.07 0.352, 0.112 0.385, 0.127 0.44, 0.125 0.5, 0.122 0.57, 0.116 0.63, 0.095 0.675, 0.055 0.7, 0 0.708";
 
 pub fn told() -> String {
-    format!("<person pos=\"0 0 0\" right-hand=\"#cup\" face=\"wow\"/> in a <world> is a soft figure: pos is the ground between the feet, size the height, turn=\"0 180 0\" shows the back. Hands and feet go where you say, a place or a thing, and the arms and legs bend by themselves. look: {}. face: {}, also in turn, face=\"smile, wow at 2s\"", LOOKS.join(", "), FACES.join(", "))
+    format!("<person pos=\"0 0 0\" right-hand=\"#cup\" face=\"wow\"/> in a <world> is a soft figure: pos is the ground between the feet, size the height, turn=\"0 180 0\" shows the back. right-hand, left-hand, right-foot and left-foot go where you say, a place in the world or on a thing (#cup 0 0.1 0), by formulas too, and the arms and legs bend by themselves. lean=\"10 0 0\" bows the body, head=\"0 30 0\" turns the head. look: {}. face: {}, also in turn, face=\"smile, wow at 2s\"", LOOKS.join(", "), FACES.join(", "))
 }
 
 struct Make<'a> {
@@ -143,7 +143,7 @@ fn made(own: &std::collections::HashMap<&str, &str>, n: usize) -> Result<String,
     for (side, x) in [("right", -1.0f32), ("left", 1.0)] {
         let hand = given(&format!("{side}-hand")).map_or(format!("#{id}-body {}", at(0.185 * x, 0.37 - 0.4, 0.05)), str::to_string);
         let sleeve = if bare { 0.42 } else { 0.9 };
-        out += &format!("<mesh id=\"{id}-{side}-arm\" shape=\"limb\" path=\"#{id}-body {}, {}\" long=\"{:.4}\" stretch size=\"{:.4} {:.4}\" end=\"{:.4}\" bend=\"{} -1 -0.5\" color=\"{top}\" tip=\"{skin} {sleeve}\" shine=\"0.12\"></mesh>", at(0.108 * x, 0.635 - 0.4, 0.0), hand.replace('"', "&quot;"), 0.34 * tall, 0.086 * tall, 0.064 * tall, 0.088 * tall, 0.35 * x);
+        out += &format!("<mesh id=\"{id}-{side}-arm\" shape=\"limb\" path=\"#{id}-body {}, {}\" long=\"{:.4}\" stretch size=\"{:.4} {:.4}\" end=\"{:.4}\" bend=\"{} -0.3 -0.75\" color=\"{top}\" tip=\"{skin} {sleeve}\" shine=\"0.12\"></mesh>", at(0.108 * x, 0.635 - 0.4, 0.0), hand.replace('"', "&quot;"), 0.34 * tall, 0.086 * tall, 0.064 * tall, 0.088 * tall, 0.6 * x);
         let said = given(&format!("{side}-foot"));
         if let Some(place) = said.filter(|p| !p.starts_with('#')) {
             out += &format!("<group pos=\"{}\" turn=\"{}\">", place.replace('"', "&quot;"), text("turn", "0 0 0"));
@@ -151,7 +151,7 @@ fn made(own: &std::collections::HashMap<&str, &str>, n: usize) -> Result<String,
             out += "</group>";
         }
         let foot = said.map_or(format!("#{id} {}", at(0.075 * x, 0.045, 0.0)), str::to_string);
-        out += &format!("<mesh id=\"{id}-{side}-leg\" shape=\"limb\" path=\"#{id}-body {}, {}\" long=\"{:.4}\" stretch size=\"{:.4} {:.4}\" end=\"{:.4}\" bend=\"{} 0 1\" color=\"{legs}\" tip=\"{shoes} 0.94\" shine=\"0.12\"></mesh>", at(0.06 * x, -0.01, 0.0), foot.replace('"', "&quot;"), 0.375 * tall, 0.118 * tall, 0.085 * tall, 0.09 * tall, 0.3 * x);
+        out += &format!("<mesh id=\"{id}-{side}-leg\" shape=\"limb\" path=\"#{id}-body {}, {}\" long=\"{:.4}\" stretch size=\"{:.4} {:.4}\" end=\"{:.4}\" bend=\"{} 0.35 1\" color=\"{legs}\" tip=\"{shoes} 0.94\" shine=\"0.12\"></mesh>", at(0.06 * x, -0.01, 0.0), foot.replace('"', "&quot;"), 0.375 * tall, 0.118 * tall, 0.085 * tall, 0.09 * tall, 0.3 * x);
     }
     Ok(out + "</group>")
 }
