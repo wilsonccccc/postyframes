@@ -1087,7 +1087,8 @@ pub fn whole(film: &Film, keep: bool) -> Whole {
         let words = x.words.split_whitespace().count();
         let need = if crate::lang::foreign(&film.lang, &x.words) { crate::lang::time(&film.lang, &x.words) } else { 0.35 + words as f64 * 0.21 };
         let caption = node(*id).parents.iter().any(|p| film.scenes[id.0].nodes[*p].label == ".pf-caps");
-        if to - from + 1e-6 < need && !caption {
+        let goes_on = || shown.iter().any(|(o, s)| o != id && ((s.1 - from).abs() < 0.15 || (s.0 - to).abs() < 0.15) && matches!(&node(*o).kind, Kind::Text(y) if y.words == x.words));
+        if to - from + 1e-6 < need && !caption && !goes_on() {
             let text = format!("{} has {} but is readable for only {:.1} s. It needs about {need:.1} s", name(*id), if crate::lang::foreign("", &x.words) { crate::lang::size(&x.words) } else { format!("{words} words") }, to - from);
             out.push(Problem { error: false, code: "too-fast", text, place: place.clone(), time: Some((*from, *to)) });
         }

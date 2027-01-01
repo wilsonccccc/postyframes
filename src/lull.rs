@@ -1,6 +1,6 @@
 use crate::{film::{Film, Problem}, memo};
 
-const SHORT: (f64, f64) = (0.25, 1.05);
+const SHORT: (f64, f64) = (0.37, 1.05);
 const BLACK: [f64; 2] = [9.0, 40.0];
 const LIT: f64 = 16.0;
 

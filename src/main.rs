@@ -1442,6 +1442,7 @@ fn draft_as(text: &str, pick: Option<usize>, out: &Path, flat: bool) -> Result<D
     let (film, wishes) = wish::first(&film, &asked::around(text, pick)?, &part);
     let film = loft::seen_at_rest(clear::broad(alive::swings(&film, out), out), out, |f, p| clear::mend(f, p, stage::opened()));
     let (film, lively) = alive::start(&film, out);
+    let film = grounds::hand_over(film, out);
     let film = if stage::opened() { film } else { clear::close_up(film, out) };
     let film = clear::broad(film, out);
     let (film, lost) = loft::prove(film, &plot.deeds, done, out);
