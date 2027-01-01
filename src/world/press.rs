@@ -227,8 +227,13 @@ impl World {
     }
 
     fn apart(&self, p: &Press, t: f64) -> bool {
-        let wild = |k: &usize| { let th = &self.things[*k]; th.rig.is_some() || th.wave.is_some() || th.flow.is_some() || th.sway.is_some() || th.weave.is_some() || th.bend.is_some() };
-        if p.who.iter().chain(&p.by).any(wild) {
+        let plain = |k: &usize| {
+            let th = &self.things[*k];
+            let grows = th.live.is_some() || th.shows.is_some() || th.sea.is_some() || th.flame.is_some() || th.jets.is_some() || th.emit.is_some() || th.fur.is_some() || th.weave.is_some();
+            let bends = th.rig.is_some() || th.figure.is_some() || th.wave.is_some() || th.sway.is_some() || th.flow.is_some() || th.bend.is_some() || th.palm.is_some();
+            !grows && !bends
+        };
+        if !p.who.iter().chain(&p.by).all(plain) {
             return false;
         }
         let at = self.at_all(t);
@@ -240,17 +245,21 @@ impl World {
         })
     }
 
-    fn touch(&self, p: &Press, t: f64) -> Arc<Vec<f32>> {
-        if let Some(f) = p.seen.lock().ok().and_then(|s| s.iter().find(|s| s.0 == t.to_bits()).map(|s| s.1.clone())) {
-            return f;
-        }
-        let made = Arc::new(Some(()).filter(|_| !self.apart(p, t)).and_then(|_| self.under(p, t)).map_or(vec![0.0; N * N], |g| {
+    fn met(&self, p: &Press, t: f64) -> Vec<f32> {
+        self.under(p, t).map_or(vec![0.0; N * N], |g| {
             let by = self.shape_of(&p.by, t);
             let (mut front, mut rear) = (vec![f32::MIN; N * N], vec![f32::MAX; N * N]);
             lay(&by, p.axis, p.sign, g.lo, g.cell, &mut front, f32::max);
             lay(&by, p.axis, p.sign, g.lo, g.cell, &mut rear, f32::min);
             (0..N * N).map(|i| if front[i] > g.top[i] && rear[i] < g.back[i] { (front[i] - g.top[i]).min((g.back[i] - g.top[i]) * 0.88) } else { 0.0 }).collect()
-        }));
+        })
+    }
+
+    fn touch(&self, p: &Press, t: f64) -> Arc<Vec<f32>> {
+        if let Some(f) = p.seen.lock().ok().and_then(|s| s.iter().find(|s| s.0 == t.to_bits()).map(|s| s.1.clone())) {
+            return f;
+        }
+        let made = Arc::new(if self.apart(p, t) { vec![0.0; N * N] } else { self.met(p, t) });
         if let Ok(mut s) = p.seen.lock() {
             if s.len() >= 96 {
                 s.remove(0);
@@ -366,4 +375,36 @@ impl World {
 pub fn faced(p: [V3; 3], was: V3) -> V3 {
     let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
     if dot(n, was) < 0.0 { mul(n, -1.0) } else { n }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_that_touches_is_ever_called_far_apart() {
+        let (mut quick, mut long) = (0, 0);
+        let bodies: Vec<String> = ["box", "sphere", "cylinder", "cone", "torus", "capsule"].iter().flat_map(|s| ["", r#"turn="{40*t} 20 {30*t}""#, r#"round="0.1""#, r#"flat"#, r#"surface="wood""#, r#"scale="1 {1 + 0.5*sin(t*4)} 1""#].map(|a| format!(r##"<mesh id="by" shape="{s}" size="0.6 0.9 0.5" pos="0.2 {{1.9 - 1.4*abs(sin(t*2))}} 0" {a}></mesh>"##)))
+            .chain([
+                r##"<mesh id="by" shape="box" size="0.5 {0.5 + 0.9*abs(sin(t*2))} 0.5" pos="0 1.6 0"></mesh>"##.into(),
+                r##"<mesh id="by" shape="limb" path="0.3 2.4 0, 0 {1.9 - 1.3*abs(sin(t*2))} 0" size="0.3" end="0.2 0.2 0.4"></mesh>"##.into(),
+                r##"<group id="by" pos="0 {1.9 - 1.4*abs(sin(t*2))} 0" turn="0 0 {60*t}" scale="1.3"><mesh shape="box" size="0.4 0.9 0.4"></mesh><mesh shape="sphere" size="0.5" pos="0.5 0 0"></mesh></group>"##.into(),
+            ]).collect();
+        for body in &bodies {
+            let page = scraper::Html::parse_fragment(&format!(r##"<world camera="0 2 8" look="0 1 0"><mesh id="on" shape="box" size="3 1 2" pos="0 0.5 0"></mesh>{}<press on="#on" by="#by"></press></world>"##, body));
+            let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+            let w = super::super::read(e, std::path::Path::new("."), 3.0, (900, 600, 30.0), &[]).unwrap_or_else(|m| panic!("{body}: {m}"));
+            let p = &w.presses[0];
+            for k in 0..45 {
+                let t = k as f64 / 15.0;
+                if w.apart(p, t) {
+                    quick += 1;
+                    assert!(w.met(p, t).iter().all(|d| *d == 0.0), "{body} at {t}");
+                } else {
+                    long += 1;
+                }
+            }
+        }
+        assert!(quick > 200 && long > 400, "{quick} {long}");
+    }
 }
