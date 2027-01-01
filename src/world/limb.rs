@@ -1,0 +1,314 @@
+use super::{Mat, Mesh, Num, Spin, V3, World, add, cross, dot, mul, norm, nums, sub};
+
+const ROUND: usize = 20;
+const CAP: usize = 6;
+const ALONG: usize = 26;
+const FIRM: f32 = 1e-3;
+pub const TOLD: &str = "a limb goes from one point to another and bends on its way, like an arm from the shoulder to the hand: path=\"0 1.4 0, {1 + sin(t)} 2 0.4\". An end can sit on a thing and goes with it: path=\"#body 0.3 0.4 0, #cup\"";
+
+type Frame = [Vec<Num>; 3];
+
+#[derive(Clone)]
+struct End {
+    on: Option<String>,
+    at: Vec<Num>,
+    frames: Vec<Frame>,
+    back: Vec<Frame>,
+}
+
+#[derive(Clone)]
+pub struct Limb {
+    ends: [End; 2],
+    way: Vec<Num>,
+    asked: Option<f32>,
+    long: f32,
+    thick: [f32; 3],
+    cuts: Vec<f32>,
+    tip: Option<f32>,
+}
+
+fn apart(v: &str) -> Vec<&str> {
+    let (mut depth, mut from, mut out) = (0, 0, vec![]);
+    for (i, c) in v.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(&v[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&v[from..]);
+    out.into_iter().map(str::trim).filter(|p| !p.is_empty()).collect()
+}
+
+fn soft(k: f32) -> f32 {
+    let k = k.clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+impl Limb {
+    pub fn read(path: Option<&str>, long: Option<&str>, bend: Option<&str>, size: &str, tip: Option<&str>) -> Result<(Limb, Option<V3>), String> {
+        let points = apart(path.unwrap_or(""));
+        let [a, b] = points[..] else { return Err(format!("needs path= with two points, it has {}: {TOLD}", points.len())) };
+        let place = |v: &str| {
+            let (on, rest) = match v.strip_prefix('#') {
+                Some(v) => { let (id, rest) = v.split_once(char::is_whitespace).unwrap_or((v, "")); (Some(id.to_string()), rest.trim()) }
+                None => (None, v),
+            };
+            let at = nums(if rest.is_empty() && on.is_some() { "0 0 0" } else { rest }, 3, 0.0).map_err(|m| format!("path: {m}. {TOLD}"))?;
+            Ok::<_, String>(End { on, at, frames: vec![], back: vec![] })
+        };
+        let ends = [place(a)?, place(b)?];
+        let way = nums(bend.unwrap_or("0 -1 0"), 3, 0.0).map_err(|m| format!("bend=\"{}\" is the side to which the elbow or knee goes, like bend=\"0 -1 0\" for down: {m}", bend.unwrap_or("")))?;
+        let wide: Vec<f32> = size.split_whitespace().filter_map(|v| v.parse().ok()).filter(|v| *v > 0.0).collect();
+        let thick = match wide[..] {
+            _ if wide.len() != size.split_whitespace().count() => None,
+            [a] => Some([a, a, a]),
+            [a, b] => Some([a, (a + b) / 2.0, b]),
+            [a, b, c] => Some([a, b, c]),
+            _ => None,
+        }.ok_or(format!("size=\"{size}\" is how thick a limb is, in units: at its start and at its end, like size=\"0.3 0.2\", or with the joint between them, size=\"0.3 0.22 0.2\""))?.map(|v| v / 2.0);
+        let asked = long.map(|v| v.trim().parse::<f32>().ok().filter(|v| *v > 0.0).ok_or(format!("long=\"{v}\" is the length of the stretched limb, in units, like long=\"1.2\""))).transpose()?;
+        let mut it = Limb { ends, way, asked, long: asked.unwrap_or(1.0), thick, cuts: vec![], tip: None };
+        let skin = tip.map(|v| {
+            let mut parts = v.split_whitespace();
+            let c = parts.next().unwrap_or("");
+            let from = parts.next().map_or(Some(0.55), |s| s.parse::<f32>().ok()).filter(|k| (0.0..1.0).contains(k) && parts.next().is_none());
+            let c = super::colour(c).map_err(|m| format!("tip: {m}"))?;
+            Ok::<_, String>((c, from.ok_or(format!("tip=\"{v}\" is the colour of the far part and where it begins, as a share of the limb, like tip=\"#c98a63 0.55\" for a sleeve that ends there"))?))
+        }).transpose()?;
+        it.cuts = (0..=ALONG).map(|k| k as f32 / ALONG as f32).collect();
+        if let Some((_, from)) = skin {
+            it.tip = Some(from);
+            let near = (0..=ALONG).min_by(|a, b| (it.cuts[*a] - from).abs().total_cmp(&(it.cuts[*b] - from).abs())).unwrap_or(0);
+            it.cuts[near] = from;
+        }
+        Ok((it, skin.map(|s| s.0)))
+    }
+
+    pub fn moves(&self) -> bool {
+        let frames = self.ends.iter().filter(|e| e.on.is_some()).flat_map(|e| e.frames.iter().chain(&e.back)).flatten().flatten();
+        self.ends.iter().flat_map(|e| &e.at).chain(&self.way).chain(frames).any(|n| !matches!(n, Num::Still(_)))
+    }
+
+    fn reach(&self, t: f64) -> [V3; 2] {
+        [0, 1].map(|e| {
+            let e = &self.ends[e];
+            let p: V3 = [0, 1, 2].map(|i| e.at[i].at(t));
+            if e.on.is_none() {
+                return p;
+            }
+            let pose = |f: &Frame| -> [V3; 3] { [0, 1, 2].map(|k| [0, 1, 2].map(|i| f[k][i].at(t))) };
+            let out = e.frames.iter().map(pose).fold(p, |p, [pos, turn, sc]| add(Spin::new(turn).turn([0, 1, 2].map(|i| p[i] * sc[i])), pos));
+            e.back.iter().rev().map(pose).fold(out, |p, [pos, turn, sc]| {
+                let (spin, d) = (Spin::new(turn), sub(p, pos));
+                let back = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| dot(spin.turn(e), d));
+                [0, 1, 2].map(|i| if sc[i].abs() > 1e-6 { back[i] / sc[i] } else { back[i] })
+            })
+        })
+    }
+
+    fn fits(&mut self, film: f64) -> Result<(), String> {
+        let far = |t: f64| { let [a, b] = self.reach(t); dot(sub(b, a), sub(b, a)).sqrt() };
+        let (at, most) = (0..=(film.clamp(0.0, 3600.0) * 30.0) as usize).map(|k| k as f64 / 30.0).map(|t| (t, far(t))).fold((0.0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
+        if let Some(own) = self.asked.filter(|v| v * 1.005 < most) {
+            return Err(format!("long=\"{own}\" is too short: at {at:.2} s the two ends are {most:.2} apart. Use long=\"{:.2}\" or more, or let the ends stay nearer to each other", most * 1.02));
+        }
+        self.long = self.asked.unwrap_or((most * 1.06).max(1e-3));
+        Ok(())
+    }
+
+    fn joint(&self, t: f64) -> (V3, V3, V3, V3) {
+        let [a, b] = self.reach(t);
+        let way: V3 = [0, 1, 2].map(|i| self.way[i].at(t));
+        let way = if dot(way, way) > 1e-9 { norm(way) } else { [0.0, -1.0, 0.0] };
+        let d = sub(b, a);
+        let far = dot(d, d).sqrt();
+        let aside = |v: V3| if v[0].abs() < 0.8 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+        let dir = if far > 1e-4 { mul(d, 1.0 / far) } else { norm(cross(way, aside(way))) };
+        let flat = sub(way, mul(dir, dot(way, dir)));
+        let out = if dot(flat, flat) > 1e-6 { norm(flat) } else { norm(cross(dir, aside(dir))) };
+        let high = ((self.long / 2.0).powi(2) - (far / 2.0).powi(2)).max(0.0).sqrt();
+        (a, add(mul(add(a, b), 0.5), mul(out, high)), b, norm(cross(dir, out)))
+    }
+
+    fn rings(&self, t: f64) -> Vec<(V3, V3, f32)> {
+        let (a, e, b, _) = self.joint(t);
+        let (one, two) = (sub(e, a), sub(b, e));
+        let half = [one, two].map(|v| dot(v, v).sqrt().max(1e-6));
+        let ways = [mul(one, 1.0 / half[0]), mul(two, 1.0 / half[1])];
+        let whole = half[0] + half[1];
+        let turn = (self.thick[1] * 1.6).min(half[0].min(half[1]) * 0.6);
+        let wide = |u: f32| if u < 0.5 { self.thick[0] + (self.thick[1] - self.thick[0]) * soft(u * 2.0) } else { self.thick[1] + (self.thick[2] - self.thick[1]) * soft(u * 2.0 - 1.0) };
+        let mut out: Vec<(V3, V3, f32)> = vec![];
+        for k in 0..CAP {
+            let x = k as f32 / CAP as f32 * std::f32::consts::FRAC_PI_2;
+            out.push((sub(a, mul(ways[0], self.thick[0] * x.cos())), ways[0], self.thick[0] * x.sin()));
+        }
+        for u in &self.cuts {
+            let s = u * whole - half[0];
+            let (p, w) = if s <= -turn {
+                (add(e, mul(ways[0], s)), ways[0])
+            } else if s >= turn {
+                (add(e, mul(ways[1], s)), ways[1])
+            } else {
+                let k = (s / turn + 1.0) / 2.0;
+                let (from, to) = (sub(e, mul(ways[0], turn)), add(e, mul(ways[1], turn)));
+                let w = add(mul(ways[0], 1.0 - k), mul(ways[1], k));
+                (add(add(mul(from, (1.0 - k) * (1.0 - k)), mul(e, 2.0 * k * (1.0 - k))), mul(to, k * k)), if dot(w, w) > 1e-8 { norm(w) } else { ways[1] })
+            };
+            out.push((p, w, wide(*u)));
+        }
+        for k in 1..=CAP {
+            let x = k as f32 / CAP as f32 * std::f32::consts::FRAC_PI_2;
+            out.push((add(b, mul(ways[1], self.thick[2] * x.sin())), ways[1], self.thick[2] * x.cos()));
+        }
+        out
+    }
+
+    pub fn bend(&self, t: f64) -> (Vec<V3>, Vec<V3>) {
+        let side = self.joint(t).3;
+        let rings = self.rings(t);
+        let last = rings.len() - 1;
+        let (mut pos, mut nor) = (Vec::with_capacity(rings.len() * (ROUND + 1)), Vec::with_capacity(rings.len() * (ROUND + 1)));
+        for (i, (p, w, r)) in rings.iter().enumerate() {
+            let up = norm(cross(*w, side));
+            let lean = if i < CAP { -(1.0 - (r / self.thick[0]).powi(2)).max(0.0).sqrt() } else if i > last - CAP { (1.0 - (r / self.thick[2]).powi(2)).max(0.0).sqrt() } else { 0.0 };
+            let out = (1.0 - lean * lean).max(0.0).sqrt();
+            for k in 0..=ROUND {
+                let (s, c) = (k as f32 / ROUND as f32 * std::f32::consts::TAU).sin_cos();
+                let d = add(mul(side, c), mul(up, s));
+                pos.push(add(*p, mul(d, r.max(1e-5))));
+                nor.push(norm(add(mul(d, out), mul(*w, lean))));
+            }
+        }
+        (pos, nor)
+    }
+
+    pub fn bulk(&self, t: f64) -> (V3, V3) {
+        self.rings(t).iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), (p, w, r)| {
+            let wide = w.map(|v| r * (1.0 - v * v).max(0.0).sqrt() + FIRM * r);
+            ([0, 1, 2].map(|i| lo[i].min(p[i] - wide[i])), [0, 1, 2].map(|i| hi[i].max(p[i] + wide[i])))
+        })
+    }
+
+    pub fn mesh(&self, skin: Option<V3>) -> Mesh {
+        let (pos, nor) = self.bend(0.0);
+        let rows = pos.len() / (ROUND + 1);
+        let n = ROUND as u32 + 1;
+        let (mut tri, mut tri_mat) = (vec![], vec![]);
+        for r in 0..rows - 1 {
+            let far = self.tip.is_some_and(|from| r >= CAP && self.cuts.get(r - CAP).is_none_or(|u| *u >= from - 1e-6));
+            for k in 0..ROUND as u32 {
+                let (a, b) = (r as u32 * n + k, r as u32 * n + k + 1);
+                tri.extend([[a, b, b + n], [a, b + n, a + n]]);
+                tri_mat.extend([far as u16; 2]);
+            }
+        }
+        let uv = (0..pos.len()).map(|i| [(i % n as usize) as f32 / ROUND as f32, (i / n as usize) as f32 / (rows - 1) as f32]).collect();
+        let mats = std::iter::once(Mat::plain([0.6; 3])).chain(skin.map(Mat::plain)).collect();
+        Mesh { uv, pos, nor, tri, mats, tri_mat }
+    }
+}
+
+impl World {
+    pub(super) fn ties(&mut self, film: f64) -> Result<(), String> {
+        for who in 0..self.things.len() {
+            let Some(mut l) = self.things[who].limb.clone() else { continue };
+            let name = self.props.iter().filter(|p| p.named && p.who == [who]).map(|p| p.name.clone()).next();
+            let place = name.map_or("<mesh shape=\"limb\">".to_string(), |n| format!("<mesh shape=\"limb\" id=\"{}\">", n.trim_start_matches('#')));
+            if self.things[who].ask.as_ref().is_some_and(crate::physics::Ask::moves) {
+                return Err(format!("{place} can't fall: its path says where both ends are. Let the thing at its end fall, like path=\"0 3 0, #ball\""));
+            }
+            let group = |g: &usize| -> Frame { let g = &self.groups[*g]; [g.pos.clone(), g.turn.clone(), g.scale.clone()] };
+            let thing = |k: usize| -> Frame { let th = &self.things[k]; [th.pos.clone(), th.turn.clone(), th.scale.clone()] };
+            let mine = self.things[who].inside.clone();
+            for e in &mut l.ends {
+                let Some(id) = &e.on else { continue };
+                let (frames, chain) = if let Some(g) = self.groups.iter().position(|g| g.id.as_ref() == Some(id)) {
+                    let inside = self.things.iter().find_map(|th| th.inside.iter().position(|k| *k == g).map(|i| th.inside[i..].to_vec())).unwrap_or(vec![g]);
+                    (vec![], inside)
+                } else if let Some(k) = self.props.iter().find(|p| p.named && p.name.trim_start_matches('#') == id && p.who.len() == 1).map(|p| p.who[0]) {
+                    if self.things[k].limb.is_some() {
+                        return Err(format!("{place} path: #{id} is a limb too, and a limb has no place of its own. Let both start from the same thing, or give the second the same formula"));
+                    }
+                    (vec![thing(k)], self.things[k].inside.clone())
+                } else {
+                    let known: Vec<String> = self.props.iter().filter(|p| p.named && !p.who.contains(&who)).map(|p| format!("#{}", p.name.trim_start_matches('#'))).collect();
+                    let near = crate::known::closest(&format!("#{id}"), &known.iter().map(String::as_str).collect::<Vec<_>>()).map(|k| format!(". Did you mean {k}?"));
+                    return Err(format!("{place} path: #{id} is not a thing in this world{}", near.unwrap_or(if known.is_empty() { ": nothing here has an id".into() } else { format!(". Known: {}", known.into_iter().take(8).collect::<Vec<_>>().join(", ")) })));
+                };
+                let shared = chain.iter().rev().zip(mine.iter().rev()).take_while(|(a, b)| a == b).count();
+                let (chain, out) = (&chain[..chain.len() - shared], &mine[..mine.len() - shared]);
+                if chain.iter().chain(out).any(|g| self.groups[*g].float) {
+                    return Err(format!("{place} path: #{id} and this limb are not in the same floating group, and a limb can't follow the sea from outside. Put both into it"));
+                }
+                e.frames = frames.into_iter().chain(chain.iter().map(group)).collect();
+                e.back = std::iter::once(thing(who)).chain(out.iter().map(group)).collect();
+            }
+            l.fits(film).map_err(|m| format!("{place} {m}"))?;
+            let (pos, nor) = l.bend(0.0);
+            let th = &mut self.things[who];
+            (th.mesh.pos, th.mesh.nor, th.limb) = (pos, nor, Some(l));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn limb(path: &str, long: Option<&str>, bend: &str) -> Limb {
+        let (mut l, _) = Limb::read(Some(path), long, Some(bend), "0.3 0.2", Some("#c98a63 0.55")).unwrap();
+        l.fits(4.0).unwrap();
+        l
+    }
+
+    fn far(a: V3, b: V3) -> f32 {
+        dot(sub(a, b), sub(a, b)).sqrt()
+    }
+
+    #[test]
+    fn a_limb_keeps_its_length_reaches_both_ends_and_bends_to_the_side_it_is_told() {
+        let l = limb("0 2 0, {1 + 0.4*sin(t*3)} {2 + 0.8*cos(t*3)} 0.3", Some("1.9"), "0 -1 0");
+        for k in 0..120 {
+            let t = k as f64 / 30.0;
+            let (a, e, b, _) = l.joint(t);
+            assert!((far(a, e) - 0.95).abs() < 1e-3 && (far(e, b) - 0.95).abs() < 1e-3, "{t}: {} {}", far(a, e), far(e, b));
+            assert!(e[1] < (a[1] + b[1]) / 2.0, "the elbow hangs down at {t}");
+            let (pos, nor) = l.bend(t);
+            assert!(pos.iter().all(|p| p.iter().all(|v| v.is_finite())) && nor.iter().all(|n| (dot(*n, *n) - 1.0).abs() < 1e-3));
+            assert!([a, b].iter().all(|q| pos.iter().map(|p| far(*p, *q)).fold(f32::MAX, f32::min) < 0.16));
+            let (lo, hi) = l.bulk(t);
+            assert!(pos.iter().all(|p| (0..3).all(|i| p[i] >= lo[i] - 1e-3 && p[i] <= hi[i] + 1e-3)));
+        }
+    }
+
+    #[test]
+    fn the_skin_of_a_limb_looks_outwards_and_changes_colour_where_it_is_told() {
+        let l = limb("0 2 0, 1.2 1.6 0.3", Some("1.6"), "0 -1 0");
+        let m = l.mesh(Some([0.5; 3]));
+        for t in &m.tri {
+            let [a, b, c] = t.map(|k| m.pos[k as usize]);
+            let n = cross(sub(b, a), sub(c, a));
+            if dot(n, n) > 1e-12 {
+                assert!(dot(n, m.nor[t[0] as usize]) > 0.0, "{t:?}");
+            }
+        }
+        assert!(m.mats.len() == 2 && m.tri_mat.contains(&0) && m.tri_mat.contains(&1));
+    }
+
+    #[test]
+    fn a_limb_folded_onto_one_point_or_along_its_own_side_is_still_whole() {
+        for (path, bend) in [("0 1 0, 0 1 0", "0 -1 0"), ("0 2 0, 0 1 0", "0 -1 0"), ("0 0 0, {t - 2} 0 0", "1 0 0"), ("0 0 0, 1 0 0", "0 0 0")] {
+            let l = limb(path, Some("2.2"), bend);
+            for k in 0..40 {
+                assert!(l.bend(k as f64 / 10.0).0.iter().flatten().all(|v| v.is_finite()), "{path}");
+            }
+        }
+    }
+}

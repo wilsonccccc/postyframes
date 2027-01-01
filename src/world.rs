@@ -22,6 +22,7 @@ mod track;
 mod way;
 mod land;
 mod stride;
+mod limb;
 mod loft;
 pub use land::Field;
 
@@ -927,7 +928,7 @@ fn stands(e: scraper::ElementRef) -> Result<Vec<[V3; 3]>, String> {
 }
 
 fn line_shape(shape: Option<&str>) -> bool {
-    matches!(shape, Some("pipe" | "rope" | "chain"))
+    matches!(shape, Some("pipe" | "limb" | "rope" | "chain"))
 }
 
 fn whereabouts(c: scraper::ElementRef, word: &str) -> Result<Vec<[f64; 3]>, String> {
@@ -2245,6 +2246,7 @@ struct Thing {
     ask: Option<crate::physics::Ask>,
     weave: Option<Weave>,
     palm: Option<crate::palm::Palm>,
+    limb: Option<limb::Limb>,
     letters: Option<usize>,
     lamps: (usize, usize),
     glass: Option<f32>,
@@ -3542,7 +3544,7 @@ fn line_of(e: scraper::ElementRef) -> Option<String> {
 fn named(e: scraper::ElementRef) -> &'static str {
     let tag = e.value().name();
     let kind = if tag == "mesh" { e.value().attr("shape").unwrap_or("box") } else { tag };
-    ["sphere", "cylinder", "capsule", "cone", "torus", "disc", "wedge", "pyramid", "plane", "lathe", "body", "pipe", "leaf", "cut", "mountain", "flag", "rope", "chain", "cloth", "sea", "hand", "sleeve", "text", "model", "flame", "particles"].into_iter().chain(crate::scenery::SHAPES).find(|k| *k == kind).unwrap_or("box")
+    ["sphere", "cylinder", "capsule", "cone", "torus", "disc", "wedge", "pyramid", "plane", "lathe", "body", "pipe", "leaf", "cut", "mountain", "flag", "rope", "chain", "cloth", "sea", "hand", "sleeve", "limb", "text", "model", "flame", "particles"].into_iter().chain(crate::scenery::SHAPES).find(|k| *k == kind).unwrap_or("box")
 }
 
 pub type Lettered = (vello_cpu::kurbo::BezPath, Vec<(String, vello_cpu::kurbo::BezPath)>);
@@ -3559,6 +3561,7 @@ pub fn read(e: scraper::ElementRef, dir: &Path, long: f64, (w, h, fps): (usize, 
         crate::film::hash(text.as_bytes())
     });
     made.settle_rides();
+    made.ties(long)?;
     made.strides(long)?;
     made.takes(long)?;
     made.plan(same);
@@ -3566,6 +3569,7 @@ pub fn read(e: scraper::ElementRef, dir: &Path, long: f64, (w, h, fps): (usize, 
     crate::memo::beside(dir, || fall::settle(&mut made, e.value().attr("gravity"), long, &kinds))?;
     let pull = crate::physics::pull(e.value().attr("gravity").map(Into::into)).ok().filter(|g| *g > 0.1).unwrap_or(9.81);
     made.flows(long, pull)?;
+    made.ties(long)?;
     made.looks(long)?;
     for (from, to) in made.heirs.clone() {
         made.things[to].inside = made.things[from].inside.clone();
@@ -3891,7 +3895,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let mut grain = None;
         let mut curl = None;
         let mut weave = None;
-        let mut palm = None;
+        let (mut palm, mut limb) = (None, None);
         let mut mesh = match tag {
             "mesh" => {
                 let given = g("size").unwrap_or("1");
@@ -3946,6 +3950,12 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                         let p = crate::palm::Palm::read(g("does"), g("side"), size[0], g("thick")).map_err(|x| format!("{place} {x}"))?;
                         let made = p.mesh();
                         palm = Some(p);
+                        made
+                    }
+                    "limb" => {
+                        let (l, skin) = limb::Limb::read(g("path"), g("long"), g("bend"), g("size").unwrap_or("0.24 0.18"), g("tip")).map_err(|x| format!("{place} {x}"))?;
+                        let made = l.mesh(skin);
+                        limb = Some(l);
                         made
                     }
                     "sleeve" => crate::palm::sleeve(size[0], g("side") == Some("left")),
@@ -4014,7 +4024,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let grown = tag == "mesh" && g("shape").is_some_and(|k| crate::scenery::SHAPES.contains(&k));
         let dyed = g("shape") == Some("raw") && mesh.mats.len() > 1;
         if let Some(cv) = g("color").filter(|_| !grown && !dyed) {
-            let keep = if tag == "text" && g("edge").is_some() { 1 } else { usize::MAX };
+            let keep = if tag == "text" && g("edge").is_some() || limb.is_some() { 1 } else { usize::MAX };
             let c = if let Some(s) = formula::tracked(cv.trim()) {
                 let seen = formula::steps(s).into_iter().filter_map(|(t, v)| v.map(|v| colour(v.trim()).map(|c| (t, c)))).collect::<Result<Vec<_>, _>>().map_err(|m| format!("{place} color: {m}"))?;
                 let fps = formula::CLOCK.get().0;
@@ -4296,7 +4306,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         if scenery && floor.is_none() {
             floor = inside.iter().find(|k| groups[**k].scenery).map(|k| groups[*k].pos[1].at(0.0));
         }
-        let outer = (rig.is_none() && weave.is_none() && wave.is_none() && sea.is_none() && sway.is_none() && flame.is_none() && jets.is_none() && emit.is_none() && mesh.pos.len() > 60).then(|| {
+        let outer = (rig.is_none() && limb.is_none() && weave.is_none() && wave.is_none() && sea.is_none() && sway.is_none() && flame.is_none() && jets.is_none() && emit.is_none() && mesh.pos.len() > 60).then(|| {
             let keep = known_edge(&mesh.pos);
             let pick = |k: &u32| mesh.pos[*k as usize];
             Mesh { pos: keep.iter().map(pick).collect(), nor: vec![[0.0, 1.0, 0.0]; keep.len()], uv: vec![], tri: (0..keep.len() as u32).map(|i| [i, i, i]).collect(), mats: mesh.mats.iter().take(1).cloned().collect(), tri_mat: vec![] }
@@ -4306,7 +4316,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
         let block = if tag == "mesh" && g("shape") == Some("box") { 1 + g("round").and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| v > 0.0) as u8 } else { 0 };
         let front = figure.as_ref().and_then(stride::Figure::front);
         heats.extend(heat);
-        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, jets, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, palm, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
+        things.push(Thing { live, shows, grain, mesh, closed, block, outer, surface, remake, bend: curl, tint, hues, wave, sea, flame, jets, size: grows, fade, inside, rig, figure, speed, pos: ride.as_ref().map_or_else(|| num3("pos", "0 0 0", 0.0), |r| Ok(borne(r)))?, turn: ride.as_ref().and_then(|r| faced(r, c, front.as_deref())).map_or_else(|| num3("turn", "0 0 0", 0.0), Ok)?, scale: num3("scale", "1", 1.0)?, shine, pourable, dent: false, flow: None, liquid: false, flat: g("flat").is_some(), ground: c.value().name() == "mesh" && matches!(g("shape"), Some("plane" | "sea" | "sweep")), endless, emit, show: shown(c), leafy: mirrored || g("shape").is_some_and(crate::scenery::leafy), slab: g("thin").is_some() && (closed || matches!(g("shape"), Some("cut" | "pressed"))), thin: g("thin").is_some() || g("shape").is_some_and(|s| s == "leaf" || crate::scenery::leafy(s)), shadow: !far && g("shadow") != Some("off") && air <= 0.0 && !night, oneside: g("oneside").is_some() || air > 0.0 || disc, soft, mirror: g("mirror").is_some(), coarse: scenery, fur, sway, kind: named(c), tone: g("color").and_then(|v| v.split_whitespace().next()).map_or(String::new(), |v| format!(" {v}")), bulky: g("size").unwrap_or("").to_string(), line: line_of(c), head: c.value().attrs().filter(|a| !["data-line", "data-called"].contains(&a.0)).fold(tag.to_string(), |s, (k, v)| format!("{s} {k}=\"{v}\"")), ask: if weave.is_some() { None } else { fall::letter(fall::ask(c)?, c, letter.map(|k| (k, texts[text].1[k].0.as_str())))? }, weave, palm, limb, letters: letter.map(|_| 100_000 + text), lamps: (lit, lamps.len()), glass, pool, wet, air, night });
         shy.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).any(|x| x.value().attr("avoid").is_some()));
         pieces.push(std::iter::once(c).chain(c.ancestors().filter_map(scraper::ElementRef::wrap).take_while(|a| a.value().name() == "group")).find_map(|x| x.value().attr("data-piece")).map(str::to_string));
     }
@@ -4972,7 +4982,7 @@ impl World {
             && th.bend.as_ref().is_none_or(|b| one(&b.1))
             && th.sea.as_ref().is_none_or(|s| s.amp <= 0.0)
             && th.sway.as_ref().is_none_or(|s| matches!(s.0, Num::Still(v) if v <= 0.0))
-            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.jets.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()))
+            && (!th.dent && th.flow.is_none() && th.weave.is_none() && th.wave.is_none() && th.flame.is_none() && th.jets.is_none() && th.rig.is_none() && th.emit.is_none() && !th.palm.as_ref().is_some_and(|p| p.moves()) && !th.limb.as_ref().is_some_and(|l| l.moves()))
             && th.inside.iter().map(|g| &self.groups[*g]).all(|g| still(&g.pos) && still(&g.turn) && still(&g.scale) && !g.float)
     }
 
@@ -5261,6 +5271,8 @@ impl World {
                 Some((made.pos, made.nor))
             } else if let Some(p) = th.palm.as_ref().filter(|p| p.moves()) {
                 Some(p.bend(t))
+            } else if let Some(l) = th.limb.as_ref().filter(|l| l.moves()) {
+                Some(l.bend(t))
             } else if let Some((amp, wide, wind)) = &th.wave {
                 let (amp, wide, wind) = (amp.at(t), *wide, *wind);
                 let tt = t as f32 * 6.0 * wind;
@@ -8227,9 +8239,9 @@ pub fn schema() -> serde_json::Value {
     let surfaces = SKINS.map(|s| s.0).join(" ") + ", water (plane)";
     serde_json::json!({
         "units": "y is up, floor 0, 1 unit: one object. pos, turn (degrees), scale: \"x y z\". pos: bottom of thing model text flame lathe cut pressed mountain; middle of box, torus, plain: y = half their height",
-        "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints; no others",
+        "formulas": "turn=\"0 {t*40} 0\". Also pos scale opacity sway, mesh size bend wave, light to reach cone beam, light and flame power, particles rate speed spread size, model speed, shot angle height, camera look fov sun haze spot stars, joints",
         "world": {"light": "day golden studio soft product food beauty night space: sets sun to spot", "sun": "x y z", "sunlight, sky, ground": "colours", "background": "#a, sky #above #horizon, sky:name (photo)", "haze": "distance", "stars": "0 to 6", "finish": "filmed: real metal", "spot": "pool of light", "window": "sun through 3x3 panes, blinds or door; window-on, -size \"w h\", -soft 2", "wet": "0 to 1, floors", "focus": "soft: far blurs", "camera, look": "x y z, if no shot", "orbit": "8s", "fov": "35", "shadows": "off", "aa": "1 to 4"},
-        "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera path", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
+        "shot": {"on": "ids", "move": "approach orbit rise lower fly-over follow reveal handover", "path": "0 2 9, 4 2 5: camera", "over": "seconds", "angle, by": "degrees", "height": "low, eye, high, top or degrees", "clear": "top 30%, left 45%, or words; also on world", "fill": "0.95", "push": "zoom, 1.1", "at": "2s or words", "time": "seconds, 0 cuts", "still": "stays", "drift": "degrees/s after"},
         "mood": "<mood at=\"3s\" over=\"4s\" light=\"golden\"/> or sun to spot",
         "morph": "<morph on=\"ball\" to=\"vase\" at=\"2s\"/>",
         "coat": "<coat on color at over way edge/>",
@@ -8237,13 +8249,13 @@ pub fn schema() -> serde_json::Value {
         "press": "<press on by soft/>: dent",
         "set": "<set name=\"meadow\" colors seed without light wind/> List: postyframes sets",
         "thing": "<thing name=\"desk-lamp\" id=\"lamp\" pos turn scale colors=\"#main #second\"/> phone, laptop: screen=\"app.mp4\" (or .png; also screen-start -skip -loop -volume -glare -fit=contain) or a <skin> inside. Lists: postyframes things 3d [name]",
-        "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "0.03", "flat": "sharp faces", "thin": "light passes", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
+        "mesh": {"shape": {"box": "round=0.08", "torus": "tube=0.1 arc=180", "disc": "inner=0.6", "for places": "grass flowers ferns stones (n, tones, clear) leaves fir hills woods curtain sweep", "lathe": "profile=\"radius height, …\"", "body": "cuts=\"x wide high lift, …\" round", "limb": "path=\"#body 0.3 1 0, #cup\" size bend tip", "pipe": "path=\"x y z, …\" tube sharp", "leaf": "bend", "cut": "d=\"M0 0 …\" round", "pressed": "d=outline, then shapes, deep=0.04 ink=#floor", "mountain": "seed snow", "cloth, rope, chain": "moves=\"flag\": guide falls", "flag": "wave wind", "sea": "length wind shore", "plain": "sphere cylinder capsule cone wedge pyramid plane"}, "size": "wide high deep", "detail": "8 to 256", "surface": surfaces, "wet": "plane", "grain": "pattern size", "texture": "label.png", "fur": "0.03", "flat": "sharp faces", "thin": "light passes", "inside it": "<skin width=\"1024\" height=\"512\">HTML</skin>"},
         "mesh, model, text": {"color": "#a, or #a #b {ramp(t, 1, 2)}", "shine, metal, opacity": "0 to 1", "glass": "or glass=water", "glow": "bright, or {0 to 1}", "from, to": "seconds/words", "avoid": "words: keeps off", "id": "name"},
-        "path": "on thing, group, mesh, model, text: path=\"0 0 0, 3 0 1 2s, #id\" time at loop ease, turn: faces its way (front +x), lean: into curves, ground: over hills. A point twice waits. {travelled}",
+        "path": "on any thing: path=\"0 0 0, 3 0 1 2s, #id\" time at loop ease, turn: faces its way (front +x), lean: into curves, ground: over hills. A point twice waits. {travelled}",
         "model": "<model src=\"x.glb\" play=\"Run, Walk 6s\" speed=\"1\"/> 1 unit large; fit=\"none\": own size. does=\"walk, look #a 2s, hold #a 3s\": steps under its path",
         "text": "<text size=\"1\" fit=\"6 widest\" depth=\"0.2\" edge=\"#side\" round font weight>Halo</text>",
         "group": "<group id pos turn scale opacity from to> moves as one; float: rides the sea; join=\"#cup\": continues from last scene",
-        "light": "<light pos color power reach/>; to cone=\"50\" beam=\"0.3\": a spotlight",
+        "light": "<light pos color power reach/>; to cone=\"50\" beam=\"0.3\": spotlight",
         "flame": "<flame pos size power ring light=\"off\"/>",
         "steam": "<steam on=\"#cup\" from to kind=\"smoke\"/>",
         "particles": "<particles pos rate life speed spread size grow gravity color opacity shine glow seed from to/>",

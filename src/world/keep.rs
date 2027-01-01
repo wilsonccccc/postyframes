@@ -310,6 +310,8 @@ impl World {
             (lo, hi) = w.at(t).iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
         } else if let Some(p) = th.palm.as_ref().filter(|p| p.moves()) {
             (lo, hi) = p.bulk(t);
+        } else if let Some(l) = th.limb.as_ref().filter(|l| l.moves()) {
+            (lo, hi) = l.bulk(t);
         } else if let Some(e) = &th.emit {
             let ends: Vec<V3> = [0.0, 0.5, 1.0].map(|k| { let a = e.life * k; [e.vel[0] * a, e.vel[1] * a - 0.5 * e.gravity * a * a, e.vel[2] * a] }).to_vec();
             let wide = e.spread * (0.15 + e.life) + e.size * e.grow.max(1.0) * 1.3;
