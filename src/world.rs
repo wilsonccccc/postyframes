@@ -4641,6 +4641,20 @@ fn staged(subs: &mut [Sub], eye: f32, corners: impl Fn(&Sub) -> [V3; 3]) {
     }
 }
 
+type Heap = (usize, V3, V3, V3);
+
+const NONE: Heap = (0, [0.0; 3], [f32::MAX; 3], [f32::MIN; 3]);
+
+trait Add {
+    fn add(&mut self, more: &Self);
+}
+
+impl Add for Heap {
+    fn add(&mut self, more: &Heap) {
+        *self = (self.0 + more.0, add(self.1, more.1), std::array::from_fn(|i| self.2[i].min(more.2[i])), std::array::from_fn(|i| self.3[i].max(more.3[i])));
+    }
+}
+
 struct Fixed {
     lits: Vec<Lit>,
     parts: Vec<Option<std::ops::Range<usize>>>,
@@ -7357,15 +7371,43 @@ impl World {
         self.set_of(t, true, pick).iter().step_by(5).filter(|l| self.things[l.who].emit.is_none() && self.things[l.who].flame.is_none() && self.things[l.who].sea.is_none()).map(|l| (l.who, l.p[0])).collect()
     }
 
+    fn rests(&self, who: usize) -> bool {
+        !self.busy() && self.firm(&self.things[who]) && !self.heats.iter().any(|h| h.me == who)
+    }
+
+    fn marks(&self, t: f64, pick: &[bool], faded: bool) -> Vec<(usize, V3)> {
+        let (mut last, mut n) = (usize::MAX, 0);
+        self.any_of(t, true, Some(pick), faded).iter().filter_map(|l| {
+            n = if l.who == last { n + 1 } else { 0 };
+            last = l.who;
+            (n % 5 == 0).then_some((l.who, l.p[0]))
+        }).collect()
+    }
+
+    fn heaps(&self, pick: &mut [bool]) -> Vec<(usize, Heap)> {
+        let rests: Vec<bool> = (0..pick.len()).map(|k| pick[k] && self.rests(k)).collect();
+        let mut out: Vec<(usize, Heap)> = vec![];
+        for (who, p) in self.marks(0.0, &rests, true) {
+            if out.last().is_none_or(|x| x.0 != who) {
+                out.push((who, NONE));
+            }
+            out.iter_mut().last().into_iter().for_each(|x| x.1.add(&(1, p, p, p)));
+        }
+        pick.iter_mut().zip(&rests).for_each(|(p, r)| *p &= !r);
+        out
+    }
+
     pub fn effort(&self, long: f64) -> Vec<f32> {
         let n = (long / 0.25).ceil().max(2.0) as usize;
         let mut pick = vec![false; self.things.len()];
         self.props.iter().flat_map(|p| &p.who).for_each(|k| pick[*k] = self.things[*k].sea.is_none() && self.things[*k].emit.is_none() && self.things[*k].flame.is_none());
         let mut own = vec![0.0f32; self.things.len()];
         let mut count = vec![0.0f32; self.things.len()];
+        let fades = self.fades(0.0);
+        self.heaps(&mut pick).iter().filter(|x| fades[x.0] > 0.0).for_each(|(k, heap)| count[*k] = heap.0 as f32);
         let mut last: Option<Vec<(usize, V3)>> = None;
         for from in (0..n).step_by(16) {
-            let at: Vec<Vec<(usize, V3)>> = (from..(from + 16).min(n)).into_par_iter().map(|i| self.points(i as f64 * 0.25, Some(&pick))).collect();
+            let at: Vec<Vec<(usize, V3)>> = (from..(from + 16).min(n)).into_par_iter().map(|i| self.marks(i as f64 * 0.25, &pick, false)).collect();
             if last.is_none() {
                 at[0].iter().for_each(|a| count[a.0] += 1.0);
             }
@@ -7390,19 +7432,21 @@ impl World {
         order.sort_by_key(|i| std::cmp::Reverse(self.props[*i].who.len()));
         order.iter().for_each(|i| self.props[*i].who.iter().for_each(|k| home[*k] = *i));
         let mut out = Vec::with_capacity(frames);
+        let mut pick: Vec<bool> = self.things.iter().zip(&home).map(|(th, h)| *h != usize::MAX && th.emit.is_none() && th.flame.is_none() && th.sea.is_none()).collect();
+        let calm = self.heaps(&mut pick);
         let mut last: Option<Vec<(usize, V3)>> = None;
         for from in (0..=frames).step_by(16) {
-            let next: Vec<Vec<(usize, V3)>> = (from..(from + 16).min(frames + 1)).into_par_iter().map(|i| self.points(i as f64 / fps, None)).collect();
+            let next: Vec<Vec<(usize, V3)>> = (from..(from + 16).min(frames + 1)).into_par_iter().map(|i| self.marks(i as f64 / fps, &pick, false)).collect();
+            let first = from - usize::from(last.is_some());
             let at: Vec<_> = last.take().into_iter().chain(next).collect();
-            out.par_extend(at.par_windows(2).map(|w| {
-                let mut own = vec![(0, [0.0; 3], [f32::MAX; 3], [f32::MIN; 3]); self.props.len()];
-                for (k, p) in w[0].iter().filter(|x| home[x.0] != usize::MAX) {
-                    let o = &mut own[home[*k]];
-                    *o = (o.0 + 1, add(o.1, *p), std::array::from_fn(|i| o.2[i].min(p[i])), std::array::from_fn(|i| o.3[i].max(p[i])));
-                }
+            out.par_extend(at.par_windows(2).enumerate().map(|(i, w)| {
+                let mut own = vec![NONE; self.props.len()];
+                let fades = self.fades((first + i) as f64 / fps);
+                calm.iter().filter(|x| fades[x.0] > 0.0).for_each(|(k, heap)| own[home[*k]].add(heap));
+                w[0].iter().for_each(|(k, p)| own[home[*k]].add(&(1, *p, *p, *p)));
                 let mut far = vec![0.0f32; self.props.len()];
                 let same = w[0].len() == w[1].len();
-                for (a, b) in w[0].iter().zip(&w[1]).filter(|(a, b)| same && a.0 == b.0 && home[a.0] != usize::MAX) {
+                for (a, b) in w[0].iter().zip(&w[1]).filter(|(a, b)| same && a.0 == b.0) {
                     let d = sub(a.1, b.1);
                     far[home[a.0]] += dot(d, d).sqrt();
                 }
@@ -8229,6 +8273,36 @@ mod tests {
         assert_eq!(there(&ball("{1 - t}"), 1.0), 0.0);
         assert_eq!(there(&ball("0"), 1.0), 0.0);
         assert_eq!(there(&format!("<group scale=\"{{1 - t}}\">{}</group>", ball("50")), 1.0), 0.0);
+    }
+
+    #[test]
+    fn the_walk_measures_what_stands_still_once_and_says_the_same() {
+        let w = world(r##"<mesh id="floor" shape="plane" size="20 20"/><group id="house"><mesh shape="box" size="1 2 1" pos="-2 1 0"/><mesh shape="sphere" size="0.4" pos="-2 {2 + t} 0"/></group><mesh id="ball" shape="sphere" size="0.6" pos="{t} 1 0"/><mesh id="late" shape="box" size="1" pos="3 1 0" opacity="{t - 0.5}"/>"##);
+        let mut pick = vec![true; w.things.len()];
+        let calm = w.heaps(&mut pick);
+        assert_eq!((pick.iter().filter(|p| **p).count(), calm.len()), (2, 3));
+        let all = vec![true; w.things.len()];
+        let steps = w.steps(30, 15.0);
+        for (i, step) in steps.iter().enumerate() {
+            let (now, next) = (w.marks(i as f64 / 15.0, &all, false), w.marks((i + 1) as f64 / 15.0, &all, false));
+            for ((j, p), said) in w.props.iter().enumerate().zip(step) {
+                let mine = |k: usize| p.who.contains(&k) && !w.props.iter().enumerate().any(|(i, q)| q.who.contains(&k) && (q.who.len(), j) < (p.who.len(), i));
+                let own: Vec<V3> = now.iter().filter(|x| mine(x.0)).map(|x| x.1).collect();
+                assert_eq!(said.2, !own.is_empty());
+                let n = own.len().max(1) as f32;
+                let mid = mul(own.iter().fold([0.0; 3], |a, b| add(a, *b)), 1.0 / n);
+                assert!((0..3).all(|c| (mid[c] - said.1[c]).abs() < 1e-3), "{mid:?} {:?}", said.1);
+                let far: f32 = p.who.iter().filter(|k| mine(**k)).filter_map(|k| {
+                    let of = |all: &[(usize, V3)]| all.iter().filter(|x| x.0 == *k).map(|x| x.1).collect::<Vec<_>>();
+                    let (a, b) = (of(&now), of(&next));
+                    (a.len() == b.len()).then(|| a.iter().zip(&b).map(|(a, b)| { let d = sub(*a, *b); dot(d, d).sqrt() }).sum::<f32>())
+                }).sum::<f32>() / n;
+                let [lo, hi] = boxed(&own);
+                let long = { let d = sub(hi, lo); dot(d, d).sqrt().max(0.05) };
+                assert!(own.is_empty() || (said.0 - far / long).abs() < 1e-3, "frame {i}: {} {}", said.0, far / long);
+            }
+        }
+        assert!(steps[5].iter().any(|s| s.0 == 0.0 && s.2) && steps[5].iter().any(|s| s.0 > 0.01) && steps[2].iter().any(|s| !s.2));
     }
 
     #[test]
