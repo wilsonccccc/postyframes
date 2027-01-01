@@ -866,6 +866,24 @@ pub fn small(ops: &[Op], w: u16, h: u16) -> Vec<u8> {
 }
 
 static FLATS: Mutex<VecDeque<Flat>> = Mutex::new(VecDeque::new());
+static MET: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+
+fn met(key: u64) -> bool {
+    let Ok(mut l) = MET.lock() else { return false };
+    if l.contains(&key) {
+        return true;
+    }
+    l.push_front(key);
+    l.truncate(64);
+    false
+}
+
+fn flat_of(key: u64) -> Option<Flat> {
+    let mut kept = FLATS.lock().ok()?;
+    let f = kept.iter().position(|f| f.key == key).and_then(|i| kept.remove(i))?;
+    kept.push_front(f.clone());
+    Some(f)
+}
 
 pub fn flats() -> usize {
     FLATS.lock().map_or(0, |l| l.iter().map(|f| f.map.data().len() * 4).sum())
@@ -2297,10 +2315,7 @@ impl Canvas {
     fn flat(&mut self, ops: &[Op], text: bool) -> Flat {
         let (w, h) = self.size;
         let key = same_picture(ops, text, (w, h));
-        if let Ok(mut kept) = FLATS.lock()
-            && let Some(f) = kept.iter().position(|f| f.key == key).and_then(|i| kept.remove(i))
-        {
-            kept.push_front(f.clone());
+        if let Some(f) = flat_of(key) {
             return f;
         }
         let side = self.side.get_or_insert_with(|| Box::new(Canvas::sized(w, h)));
@@ -2493,16 +2508,34 @@ impl Canvas {
                     };
                     deep == 0
                 }).map_or(ops.len(), |n| i + n);
-                let mut inner = self.behind(&ops[i + 1..end], text);
-                let p = Arc::new(match op {
-                    Op::Fx(kind, k, x, y) => fx(&inner, *kind, *k, *x, *y),
-                    Op::Turn(s) => crate::turns::draw(&inner, s),
-                    Op::Look(list, own, at, t) => {
-                        crate::effects::run(&mut inner, list, &crate::effects::Place { own: *own, at: lead * *at, t: *t });
-                        inner
-                    }
-                    _ => inner,
+                let key = (!self.fresh && matches!(op, Op::Look(..))).then(|| {
+                    let mut h = std::hash::DefaultHasher::new();
+                    (same_picture(&ops[i..(end + 1).min(ops.len())], text, self.size), self.lead.x.to_bits(), self.lead.y.to_bits()).hash(&mut h);
+                    h.finish()
                 });
+                let p = match key.and_then(flat_of) {
+                    Some(f) => f.map,
+                    None => {
+                        let mut inner = self.behind(&ops[i + 1..end], text);
+                        let p = Arc::new(match op {
+                            Op::Fx(kind, k, x, y) => fx(&inner, *kind, *k, *x, *y),
+                            Op::Turn(s) => crate::turns::draw(&inner, s),
+                            Op::Look(list, own, at, t) => {
+                                crate::effects::run(&mut inner, list, &crate::effects::Place { own: *own, at: lead * *at, t: *t });
+                                inner
+                            }
+                            _ => inner,
+                        });
+                        if let Some(key) = key.filter(|k| met(*k)) && let Ok(mut kept) = FLATS.lock() {
+                            let room = (crate::reuse::room() / (self.size.0 as usize * self.size.1 as usize * 4)).max(1);
+                            if kept.iter().all(|f| f.key != key) {
+                                kept.push_front(Flat { key, map: p.clone(), ink: None });
+                                kept.truncate(room);
+                            }
+                        }
+                        p
+                    }
+                };
                 let full = Rect::new(0.0, 0.0, p.width() as f64, p.height() as f64).to_path(0.1);
                 self.cx.set_transform(Affine::IDENTITY);
                 self.cx.set_paint(Image { image: ImageSource::Pixmap(p), sampler: ImageSampler { quality: ImageQuality::Low, ..Default::default() } });
@@ -3493,6 +3526,31 @@ mod tests {
         ops.extend(block(x));
         ops.push(Op::Pop);
         ops
+    }
+
+    #[test]
+    fn a_still_effect_is_painted_once_and_looks_the_same_from_the_store() {
+        let look = |x: f64| {
+            let list = crate::effects::read("denim(0.9 7px)", &crate::style::Units { em: 16.0, w: 73.0, h: 61.0 }).unwrap();
+            let mut ops = vec![Op::Look(Arc::new(list), Rect::new(0.0, 0.0, 73.0, 61.0), Affine::IDENTITY, 0.0)];
+            ops.extend(block(x));
+            ops.push(Op::Pop);
+            ops
+        };
+        let key = |l: &[Op]| {
+            let mut h = DefaultHasher::new();
+            (same_picture(l, true, (73, 61)), 0f64.to_bits(), 0f64.to_bits()).hash(&mut h);
+            h.finish()
+        };
+        let mut canvas = Canvas::sized(73, 61);
+        let first = canvas.draw(&look(5.0), true).to_vec();
+        assert!(flat_of(key(&look(5.0))).is_none());
+        let again = (0..200).any(|_| {
+            assert_eq!(first, canvas.draw(&look(5.0), true));
+            flat_of(key(&look(5.0))).is_some()
+        });
+        assert!(again && first != canvas.draw(&look(6.0), true));
+        assert!(flat_of(key(&look(6.0))).is_none());
     }
 
     #[test]

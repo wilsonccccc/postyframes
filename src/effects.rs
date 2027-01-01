@@ -1591,13 +1591,38 @@ fn one(map: &mut Pixmap, e: &Effect, p: &Place) {
             let thread = if size > 0.0 { size } else { (short * 0.0075).clamp(4.0, 9.0) };
             let look = tile.look(thread, scale);
             let f = field();
-            over(map, &s, |x, y, px| {
+            let c = s.back.as_coeffs();
+            let level = c[1].abs() * (s.w as f64) < 1e-3;
+            let old = |x: usize, y: usize| {
                 let (a, b) = s.inner(x, y);
-                let [deep, pale] = look.at(a, b);
-                let worn = wavy(f, a / thread / 42.0 + 5.0, b / thread / 42.0) - 0.5;
-                let g = 1.0 + k * (deep * 1.3 + worn * 0.14);
-                let to = (pale * k * (1.0 + worn)).clamp(0.0, 1.0);
-                whole([0, 1, 2].map(|i| { let v = px[i] as f32 * g; v + (px[3] as f32 * 0.97 - v) * to }), px[3])
+                wavy(f, a / thread / 42.0 + 5.0, b / thread / 42.0) - 0.5
+            };
+            const STEP: usize = 16;
+            let line = std::cell::RefCell::new(vec![]);
+            rows(map, &s, |x0, y, row| {
+                let mut line = line.borrow_mut();
+                if level {
+                    look.line(s.inner(0, y).1, &mut line);
+                }
+                let mut i = 0;
+                while i < row.len() {
+                    let from = (x0 + i) / STEP * STEP;
+                    let end = (from + STEP - x0).min(row.len());
+                    let part = &mut row[i..end];
+                    if part.iter().any(|p| p[3] > 0) {
+                        let (w0, w1) = (old(from, y), old(from + STEP, y));
+                        let (a0, b0) = s.inner(from, y);
+                        for (n, px) in part.iter_mut().enumerate().filter(|(_, p)| p[3] > 0) {
+                            let d = (x0 + i + n - from) as f32;
+                            let [deep, pale] = if level { look.along(&line, a0 + c[0] as f32 * d) } else { look.at(a0 + c[0] as f32 * d, b0 + c[1] as f32 * d) };
+                            let worn = w0 + (w1 - w0) * d / STEP as f32;
+                            let g = 1.0 + k * (deep * 1.3 + worn * 0.14);
+                            let to = (pale * k * (1.0 + worn)).clamp(0.0, 1.0);
+                            *px = whole([0, 1, 2].map(|i| { let v = px[i] as f32 * g; v + (px[3] as f32 * 0.97 - v) * to }), px[3]);
+                        }
+                    }
+                    i = end;
+                }
             });
         }
         "tv" => {

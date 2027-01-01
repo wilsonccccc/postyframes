@@ -160,6 +160,21 @@ impl Tile {
 }
 
 impl Look<'_> {
+    pub fn line(&self, y: f32, out: &mut Vec<[f32; 2]>) {
+        let y = y * self.per - 0.5;
+        let (b, j, w) = (y - y.floor(), y.floor() as i32 as usize & (self.wide - 1), self.wide);
+        let l = (j + 1) & (w - 1);
+        out.clear();
+        out.extend(self.map[j * w..][..w].iter().zip(&self.map[l * w..][..w]).map(|(p, q)| [p[0] * (1.0 - b) + q[0] * b, p[1] * (1.0 - b) + q[1] * b]));
+    }
+
+    pub fn along(&self, line: &[[f32; 2]], x: f32) -> [f32; 2] {
+        let x = x * self.per - 0.5;
+        let (a, i) = (x - x.floor(), x.floor() as i32 as usize & (self.wide - 1));
+        let (p, q) = (line[i], line[(i + 1) & (self.wide - 1)]);
+        [p[0] * (1.0 - a) + q[0] * a, p[1] * (1.0 - a) + q[1] * a]
+    }
+
     pub fn at(&self, x: f32, y: f32) -> [f32; 2] {
         let (x, y) = (x * self.per - 0.5, y * self.per - 0.5);
         let (i, j) = (x.floor(), y.floor());
@@ -175,6 +190,21 @@ impl Look<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_of_a_material_is_the_material_itself() {
+        for thread in [5.0, 9.0, 30.0] {
+            let l = tile("linen").unwrap().look(thread, 1.0);
+            let mut line = vec![];
+            for y in [-40.3, 0.0, 77.7, 3000.1] {
+                l.line(y, &mut line);
+                for x in (-300..2000).map(|x| x as f32 * 1.37) {
+                    let (a, b) = (l.at(x, y), l.along(&line, x));
+                    assert!((a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5, "{x} {y} {a:?} {b:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_material_has_no_seam_keeps_the_brightness_and_is_calm_when_it_is_small() {
