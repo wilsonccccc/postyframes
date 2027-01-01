@@ -7,10 +7,12 @@ const CLEARLY: f32 = 1.25;
 const GONE: f32 = 0.001;
 const BEAD: f32 = 0.2;
 const SEVERAL: usize = 3;
+const SHEET: (f32, f32, f32) = (0.05, 0.4, 0.22);
 const COLOURS: f32 = 0.06;
 
 thread_local! {
     pub static OFF: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+    pub static AIR: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
 
 pub struct Lit {
@@ -39,7 +41,42 @@ pub struct Beads {
     pub who: String,
 }
 
+pub struct Sheet {
+    pub at: f64,
+    pub part: f32,
+    pub veil: f32,
+    pub share: f32,
+    pub beam: Option<f32>,
+}
+
 impl World {
+    pub fn sheet(&self, long: f64, w: f64, h: f64) -> Option<Sheet> {
+        let seen = |k: usize, t: f64| self.lamps[k].cone.as_ref().map_or(0.0, |c| c.2.at(t).max(0.0) * self.burns(k, t));
+        let strong = |t: f64| (0..self.lamps.len()).map(|k| seen(k, t)).fold(0.0, f32::max);
+        let (w, h) = (WIDE, ((WIDE as f64 * h / w.max(1.0)) as usize).clamp(80, 640));
+        let veil = |t: f64, off: &[u8], k: f32| {
+            AIR.set(k);
+            let on = self.frame(t, w, h);
+            AIR.set(1.0);
+            let mut more: Vec<f32> = on.chunks_exact(4).zip(off.chunks_exact(4)).map(|(a, b)| (0..3).map(|c| a[c] as f32 - b[c] as f32).sum::<f32>() / 765.0).filter(|d| *d > 0.02).collect();
+            more.sort_by(f32::total_cmp);
+            (more.len() as f32 / (w * h) as f32, more.get(more.len() * 3 / 4).copied().unwrap_or(0.0))
+        };
+        let (t, off, part, thick) = [0.15, 0.4, 0.65, 0.9].iter().map(|k| k * long).filter(|t| strong(*t) > 0.0).map(|t| {
+            AIR.set(0.0);
+            let off = self.frame(t, w, h);
+            AIR.set(1.0);
+            let (part, thick) = veil(t, &off, 1.0);
+            (t, off, part, thick)
+        }).max_by(|a, b| (a.2.min(0.1) * a.3).total_cmp(&(b.2.min(0.1) * b.3)))?;
+        if part < SHEET.0 || thick < SHEET.1 {
+            return None;
+        }
+        let share = (1..12).map(|k| 0.8f32.powi(k)).find(|k| veil(t, &off, *k).1 <= SHEET.2).unwrap_or(0.07);
+        let all: Vec<f32> = (0..self.lamps.len()).filter(|k| seen(*k, t) > 0.0).filter_map(|k| self.lamps[k].cone.as_ref().map(|c| c.2.at(t))).collect();
+        Some(Sheet { at: t, part, veil: thick, share, beam: all.first().copied().filter(|_| all.len() == 1) })
+    }
+
     pub(super) fn there(&self, l: &Lamp, t: f64) -> f32 {
         let Some(body) = &l.body else { return 1.0 };
         let most = |v: &[Num]| v.iter().map(|x| match x {

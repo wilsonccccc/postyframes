@@ -90,6 +90,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     list.extend(crate::clear::hanging(film));
     list.extend(crate::clear::clashing(film));
     list.extend(crate::clear::beaded(film));
+    list.extend(crate::clear::sheets(film));
     list.extend(crate::clear::flips(film));
     list.extend(crate::clear::grounded(film));
     let extra = list.len();

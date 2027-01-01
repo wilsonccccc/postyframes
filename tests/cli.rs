@@ -3280,7 +3280,7 @@ fn colour_changes_and_easings_are_taught() {
     let f = dir.join("a.html");
     std::fs::write(&f, "<film width=\"400\" height=\"400\" duration=\"2s\"><style>@keyframes turn { to { fill: #e4572e } }</style><scene duration=\"2s\"><svg viewBox=\"0 0 400 400\"><circle cx=\"200\" cy=\"200\" r=\"90\" fill=\"{t>1 ? 'red' : 'blue'}\"/><rect x=\"0\" y=\"0\" width=\"50\" height=\"50\" fill=\"#000\" style=\"animation: turn 1s both\"/><rect x=\"60\" y=\"0\" width=\"50\" height=\"50\" style=\"animation: bounce 1s both\"/></svg></scene></film>").unwrap();
     let (_, out) = run(&["check", f.to_str().unwrap()]);
-    assert!(out.matches("currentColor").count() >= 2 && out.contains("has an easing but no movement"), "{out}");
+    assert!(out.contains("currentColor") && !out.contains("svg [svg] fill") && !out.contains("error   formula") && out.contains("has an easing but no movement"), "{out}");
 }
 
 #[test]
@@ -21060,6 +21060,22 @@ fn copies_are_spread_over_a_place_in_a_world_and_in_a_drawing() {
         let (code, text) = run(&["check", file.to_str().unwrap()]);
         assert!(code != 0 && text.contains(say), "{inner}\n{text}");
     }
+}
+
+#[test]
+fn a_beam_that_lies_like_a_sheet_over_the_picture_is_named_with_one_that_does_not() {
+    let dir = temp("sheet");
+    let file = dir.join("f.html");
+    let check = |beam: &str, power: &str| {
+        std::fs::write(&file, format!(r##"<film width="640" height="360" fps="30"><scene duration="2s" style="padding:0px"><world light="night" background="#0a0d1c" camera="0 1.6 7" look="0 1.4 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#2a3050"/><mesh shape="box" size="1" pos="0.6 0.5 0" color="#c0503a"/><light pos="-2.4 3.4 0" to="0.6 0.5 0" cone="44" color="#ffd9a0" power="{power}" beam="{beam}"/></world></scene></film>"##)).unwrap();
+        run(&["check", file.to_str().unwrap()]).1
+    };
+    assert!(!check("0.3", "3").contains("beam-sheet"));
+    assert!(!check("0", "9").contains("beam-sheet"));
+    let text = check("0.9", "7");
+    assert!(text.contains("beam-sheet"), "{text}");
+    let fix = text.split(", power").next().unwrap().split("beam=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+    assert!(fix.parse::<f32>().unwrap() < 0.9 && !check(&fix, "7").contains("beam-sheet"), "{fix}");
 }
 
 #[test]

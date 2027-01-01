@@ -599,6 +599,20 @@ pub fn flips(film: &Film) -> Vec<Problem> {
     out
 }
 
+pub fn sheets(film: &Film) -> Vec<Problem> {
+    let mut out = vec![];
+    for s in &film.scenes {
+        for n in &s.nodes {
+            let Kind::Clip(crate::clip::Clip { spots: Some(spots), .. }) = &n.kind else { continue };
+            let Some(b) = spots.world.get().as_ref().as_ref().and_then(|w| w.sheet(film.reads(s), n.rect.width(), n.rect.height())) else { continue };
+            let fix = b.beam.map_or(format!("Write {:.2} times the beam= of each light", b.share), |v| format!("beam=\"{:.2}\" in place of {v} is a beam one can see through", (v * b.share * 100.0).round() / 100.0));
+            let text = format!("the light in the air lies like a solid sheet over {:.0}% of the picture and makes what is behind it {:.0}% lighter: it looks like paper, not like light. {fix}, and power= can stay, it lights the things", b.part * 100.0, b.veil * 100.0);
+            out.push(Problem { error: false, code: "beam-sheet", text, place: s.id.clone(), time: Some((s.start + b.at, s.start + b.at)) });
+        }
+    }
+    out
+}
+
 pub fn beaded(film: &Film) -> Vec<Problem> {
     let mut out = vec![];
     for s in &film.scenes {
