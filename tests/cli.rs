@@ -6361,10 +6361,12 @@ fn a_brief_about_things_the_library_lacks_gets_a_frame_with_their_places_and_no_
     assert!(said.contains("A FRAME, not a draft") && film.contains("<group id=\"door\" data-empty=\"door\"") && film.contains("id=\"lantern\"") && film.contains("<shot on=\"hill door boat lantern dome\""), "{said}\n{film}");
     let (said, film, _) = write("Real 3D scenes", "A rough wall with coloured holds and a small round figure that climbs it. A thick mat lies below.");
     assert!(said.contains("marked <group>: wall, mat") && film.contains("<person id=\"figure\" pos=") && !film.contains("data-empty=\"figure\""), "{said}\n{film}");
-    let (said, film, _) = write("Flat films", "Ein Hosenknie in Jeans, an dem ein Riss klafft. Eine Nadel taucht ein und aus.");
-    assert!(!said.contains("A FRAME") && !film.contains("data-empty"), "{said}\n{film}");
     let (said, film, _) = write("Flat films", "A teapot tilts over a cup and pours. A needle lies beside it.");
     assert!(!said.contains("A FRAME") && film.contains("<thing name=\"teapot\""), "{said}\n{film}");
+    std::fs::write(&b, "# Nahtwerk\n\n- **Size:** 1080x1080, 8 seconds\n- **On-screen words, in order:** \"Gerissen?\" \"Nahtwerk\"\n- **What is seen and moves:** Ein Hosenknie in Jeans, an dem ein Riss klafft. Eine Nadel taucht ein und aus.\n").unwrap();
+    std::fs::remove_file(&f).unwrap();
+    let (code, said) = run(&["start", b.to_str().unwrap(), "-o", f.to_str().unwrap()]);
+    assert!(code == 0 && !said.contains("A FRAME") && !std::fs::read_to_string(&f).unwrap().contains("data-empty"), "{said}");
     let _ = std::fs::remove_dir_all(d);
 }
 
