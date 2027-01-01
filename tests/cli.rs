@@ -22016,6 +22016,15 @@ fn a_line_writes_a_name_and_a_needle_goes_with_its_end() {
     let own = needle.replace("path=", "time=\"3s\" ease=\"linear\" path=");
     let (by_itself, said) = (shot(&film(&format!("{name}{needle}"))), shot(&film(&format!("{name}{own}"))));
     assert!(by_itself == said, "the needle has the time of the line");
+    for at in ["0.6", "1.1", "1.7", "2.3", "2.8"] {
+        let film = film(&format!("{}{}", name.replace("stroke-width=\"12\"", "stroke-width=\"4\""), needle.replace("r=\"10\"", "r=\"3\"")));
+        let i = image::load_from_memory(&drawn_whole(&d, &film, at)).unwrap().to_rgb8();
+        let dot: Vec<(u32, u32)> = i.enumerate_pixels().filter(|(_, _, p)| p.0[2] > 200 && p.0[0] < 80).map(|(x, y, _)| (x, y)).collect();
+        let (x, y) = (dot.iter().map(|p| p.0).sum::<u32>() / dot.len() as u32, dot.iter().map(|p| p.1).sum::<u32>() / dot.len() as u32);
+        let ends: Vec<usize> = (0..36).filter(|k| { let a = *k as f64 * 0.1745; red(i.get_pixel((x as f64 + 9.0 * a.cos()).round() as u32, (y as f64 + 9.0 * a.sin()).round() as u32)) }).collect();
+        let runs = ends.iter().filter(|k| !ends.contains(&((**k + 35) % 36))).count();
+        assert_eq!(runs, 1, "at {at} the line ends at the needle {x} {y}: {ends:?}");
+    }
 
     std::fs::write(d.join("f.html"), film("<write text=\"Zoë &amp; 你\" x=\"10\" y=\"200\"/><write x=\"10\" y=\"200\"/><write text=\"Hi\" hand=\"pretty\"/>")).unwrap();
     let text = run(&["check", d.join("f.html").to_str().unwrap()]).1;

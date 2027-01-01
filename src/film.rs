@@ -1113,9 +1113,10 @@ impl Loader<'_> {
             let drawn = self.nodes.iter().find_map(|n| {
                 let Kind::Drawing(d) = &n.kind else { return None };
                 let p = &d.pieces[d.ids.iter().find(|x| x.0 == spec.trim())?.1];
-                Some(p.groups.iter().fold(vector::fit(d.view, n.rect), |m, g| m * d.groups[*g].place) * p.path.clone())
+                Some((p.groups.iter().fold(vector::fit(d.view, n.rect), |m, g| m * d.groups[*g].place) * p.path.clone(), p.word.is_some()))
             });
-            let path = if let Some(p) = drawn.filter(|p| p.segments().count() > 0) {
+            let written = drawn.as_ref().is_some_and(|d| d.1);
+            let path = if let Some((p, _)) = drawn.filter(|p| p.0.segments().count() > 0) {
                 p
             } else if spec.trim_start().starts_with(['M', 'm']) {
                 match BezPath::from_svg(&spec) {
@@ -1171,7 +1172,7 @@ impl Loader<'_> {
                 p
             };
             let path = tip.map_or(path.clone(), |q| Affine::translate(self.nodes[i].rect.center() - q) * path);
-            let (line, far) = crate::ride::line(&path);
+            let (line, far) = crate::ride::walked(&path, written);
             if far < 1.0 {
                 self.fail("path", &label, "the path has no length: its stops are in the same place");
                 continue;
@@ -2470,7 +2471,8 @@ impl Loader<'_> {
                 None if spec.starts_with(['M', 'm']) => within(&chain[..chain.len() - 1]) * BezPath::from_svg(spec).unwrap_or_default(),
                 None => BezPath::new(),
             };
-            let (line, far) = crate::ride::line(&(back * road));
+            let written = out.ids.iter().any(|x| x.0 == spec && out.pieces[x.1].word.is_some());
+            let (line, far) = crate::ride::walked(&(back * road), written);
             if far <= 0.0 {
                 let known: Vec<&str> = out.ids.iter().filter(|x| !out.pieces[x.1].groups.contains(&w.group)).map(|x| x.0.as_str()).take(8).collect();
                 self.fail("path", &w.name, format!("path=\"{spec}\" is no line of this drawing. Draw it in the same <svg>, <path id=\"route\" d=\"M 100 400 C ...\"/>, and write path=\"#route\", or write the line itself: path=\"M 100 400 L 700 300\"{}", if known.is_empty() { String::new() } else { format!(". Drawn here: {}", known.join(", ")) }));
