@@ -15,6 +15,7 @@ enum Want {
     Colour,
     Mixed,
     Free,
+    Ends,
 }
 
 use Want::*;
@@ -47,7 +48,7 @@ pub const THING: [&str; 42] = ["screen", "screen-start", "screen-skip", "screen-
 const READY: [Row; 3] = [("name", Free), ("colors", Free), ("float", Flag)];
 const MESH: [Row; 3] = [("shape", Free), ("size", Size), ("night", Flag)];
 const MOVES: [Row; 2] = [("name", Free), ("values", Free)];
-const SHAPED: [(Row, &str); 45] = [
+const SHAPED: [(Row, &str); 48] = [
     (("round", Plain), "box cut sweep body"),
     (("tube", Number), "torus pipe rope chain"),
     (("arc", Plain), "torus"),
@@ -59,8 +60,11 @@ const SHAPED: [(Row, &str); 45] = [
     (("side", Free), "hand sleeve"),
     (("cuts", Free), "body"),
     (("path", Free), "pipe rope chain"),
+    (("path", Ends), "limb"),
     (("sharp", Flag), "pipe"),
-    (("bend", Live), "leaf"),
+    (("bend", Live), "leaf limb"),
+    (("long", Plain), "limb"),
+    (("tip", Free), "limb"),
     (("d", Free), "cut pressed"),
     (("deep", Plain), "pressed"),
     (("ink", Colour), "pressed"),
@@ -325,7 +329,7 @@ fn look(tag: &str, place: &str, attrs: &[(&str, &str)], out: &mut Vec<Said>) {
     if let Some(k) = ["time", "ease", "loop", "lean", "ground"].iter().find(|k| own(k).is_some() && !(shows && **k == "loop" && own("path").is_none()) && tag != "shot" && rows.iter().any(|r| r.0 == "path") && rows.iter().any(|r| r.0 == **k)) {
         if own("path").is_none() {
             say(false, format!("{k} does nothing without path, like path=\"0 0 0, 3 0 1, 5 0 1\""));
-        } else if matches!(shape, "pipe" | "rope" | "chain") {
+        } else if matches!(shape, "pipe" | "limb" | "rope" | "chain") {
             say(false, format!("{k} does nothing here: the path of a {shape} is its shape. To move it, put it in a <group path=\"…\">"));
         }
     }

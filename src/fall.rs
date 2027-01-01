@@ -42,7 +42,7 @@ pub fn ask(c: scraper::ElementRef) -> Result<Option<Ask>, String> {
     let label = format!("<{}>", v.name());
     let place = ids.first().filter(|_| v.id().is_some()).cloned().unwrap_or(label.clone());
     if ["lands", "falls", "push", "hang", "tips", "moves"].iter().any(|k| v.attr(k).is_some()) {
-        if v.attr("path").is_some() && !matches!(v.attr("shape"), Some("pipe" | "rope" | "chain")) {
+        if v.attr("path").is_some() && !matches!(v.attr("shape"), Some("pipe" | "limb" | "rope" | "chain")) {
             return Err(format!("{place} has a path, and it also falls: only one can move it. Leave one out"));
         }
         if let Some(k) = ["pos", "turn", "scale", "size"].iter().find(|k| v.attr(k).is_some_and(|x| x.contains('{'))) {
@@ -396,7 +396,7 @@ pub fn settle(w: &mut World, gravity: Option<&str>, long: f64, kinds: &[Kind]) -
         return Ok(());
     }
     let gravity = physics::pull(gravity.map(str::to_string))?;
-    let solid = |th: &Thing| th.emit.is_none() && th.flame.is_none() && th.sea.is_none() && !th.leafy && !th.soft && th.weave.is_none() && !th.mesh.tri.is_empty();
+    let solid = |th: &Thing| th.emit.is_none() && th.flame.is_none() && th.sea.is_none() && !th.leafy && !th.soft && th.weave.is_none() && th.limb.is_none() && !th.mesh.tri.is_empty();
     let mut taken = vec![false; w.things.len()];
     let mut stage = Stage { items: vec![], planes: vec![], under: vec![], gravity, flat: false, placed: false, long, unit: 1.0, strands: vec![], rules: vec![], apart: vec![], walks: vec![], dips: vec![], limbs: vec![] };
     let mut owners: Vec<Option<(bool, usize)>> = vec![];

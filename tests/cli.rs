@@ -20939,6 +20939,39 @@ fn parts_that_run_into_each_other_are_named_with_the_moment_that_still_works() {
 }
 
 #[test]
+fn a_limb_goes_from_one_thing_to_another_also_when_one_of_them_falls() {
+    let film = |inner: &str| format!(r##"<film width="600" height="600" fps="30" background="#ffffff"><scene duration="2s"><world light="day" background="#ffffff" camera="0 2 8" look="0 2 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#ffffff"/>{inner}</world></scene></film>"##);
+    let dir = temp("limb");
+    let red = |name: &str, inner: &str, at: &str| -> (f64, f64, usize) {
+        let (file, out) = (dir.join(format!("{name}.html")), dir.join(format!("{name}.png")));
+        std::fs::write(&file, film(inner)).unwrap();
+        let (code, text) = run(&["still", file.to_str().unwrap(), "--at", at, "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let px = image::open(&out).unwrap().to_rgb8();
+        let hit: Vec<(u32, u32)> = px.enumerate_pixels().filter(|(_, _, p)| p[0] > 110 && p[1] < 70 && p[2] < 70).map(|(x, y, _)| (x, y)).collect();
+        assert!(hit.len() > 200, "{name}: {}", hit.len());
+        (hit.iter().map(|p| p.0).max().unwrap() as f64, hit.iter().map(|p| p.1).max().unwrap() as f64, hit.len())
+    };
+    let turned = r##"<group id="body" pos="-1 2 0" turn="0 0 {90*t}"><mesh shape="box" size="0.4" color="#2f6fed"/></group><group pos="-1 0 0" turn="0 90 0" scale="2"><mesh shape="limb" path="#body 1 0 0, 0 0.5 0" size="0.2" color="#e01010"/></group>"##;
+    let (start, end) = (red("turn", turned, "0"), red("turn", turned, "1"));
+    assert!(start.0 > end.0 + 50.0, "the end goes round with the body: {start:?} {end:?}");
+    let falling = r##"<mesh id="ball" shape="sphere" size="0.6" pos="0 3.4 0" color="#2f6fed" falls="0.5s"/><mesh shape="limb" path="0 4 0, #ball" size="0.12" bend="1 0 0" color="#e01010"/>"##;
+    let (high, low) = (red("fall", falling, "0.2"), red("fall", falling, "1.9"));
+    assert!(low.1 > high.1 + 100.0, "{high:?} {low:?}");
+    let wrong = |inner: &str| { let file = dir.join("wrong.html"); std::fs::write(&file, film(inner)).unwrap(); run(&["check", file.to_str().unwrap()]) };
+    for (inner, say) in [
+        (r##"<mesh shape="limb" path="0 0 0"/>"##, "two points"),
+        (r##"<mesh shape="limb" path="0 0 0, 0 2 0" long="1"/>"##, "Use long=\"2.04\""),
+        (r##"<mesh id="cup" shape="box"/><mesh shape="limb" path="0 2 0, #cap"/>"##, "Did you mean #cup?"),
+        (r##"<mesh shape="limb" path="0 0 0, 0 2 0" falls="1s"/>"##, "can't fall"),
+        (r##"<mesh id="a" shape="limb" path="0 0 0, 0 2 0"/><mesh shape="limb" path="0 2 0, #a"/>"##, "is a limb too"),
+    ] {
+        let (code, text) = wrong(inner);
+        assert!(code != 0 && text.contains(say), "{inner}\n{text}");
+    }
+}
+
+#[test]
 fn a_glowing_part_that_has_shrunk_away_gives_no_light_and_a_row_of_beads_is_named() {
     let d = temp("beads");
     let f = d.join("f.html");
