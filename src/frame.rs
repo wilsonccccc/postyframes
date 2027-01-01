@@ -190,6 +190,8 @@ fn solid(film: &str, seen: &str, all: &[Thing]) -> Option<String> {
             let _ = writeln!(s, "{line}");
         } else if let Some(name) = &t.drawn {
             let _ = writeln!(s, "    <thing name=\"{name}\" id=\"{}\" pos=\"{x:.2} 0 0\"/>", t.word);
+        } else if PEOPLE.contains(&t.word.as_str()) {
+            let _ = writeln!(s, "    <person id=\"{}\" pos=\"{x:.2} 0 0\"/> <!-- say where its hands and feet go: right-hand=\"#thing\" left-foot=\"0.3 0.5 0\" -->", t.word);
         } else {
             let _ = writeln!(s, "    <group id=\"{0}\" data-empty=\"{0}\" pos=\"{x:.2} 0 0\"> <!-- {0}: build it here, standing on y 0, then take out data-empty and the glass box -->\n      <mesh shape=\"box\" size=\"1.2 1.4 1.2\" pos=\"0 0.7 0\" color=\"#9aa4b2\" opacity=\"0.35\"/>\n    </group>", t.word);
         }
@@ -212,7 +214,7 @@ pub fn instead(title: &str, seen: &str, film: &str, said: &str) -> Option<(Strin
         !(l.starts_with("<expect ") && !l.contains("#name")) && !(l.starts_with("<note ") && l.contains("Stand-in."))
     }).collect();
     let ready: Vec<&str> = all.iter().filter(|t| t.drawn.is_some()).map(|t| t.word.as_str()).collect();
-    let open: Vec<&str> = all.iter().filter(|t| t.drawn.is_none() && (world || !PEOPLE.contains(&t.word.as_str()))).map(|t| t.word.as_str()).collect();
+    let open: Vec<&str> = all.iter().filter(|t| t.drawn.is_none() && !PEOPLE.contains(&t.word.as_str())).map(|t| t.word.as_str()).collect();
     let count = beats(seen, 1.0, "").1;
     let first = said.lines().next().unwrap_or("").split(". ").next().unwrap_or("").split(", 3D world").next().unwrap_or("").to_string();
     let plan: String = said.split_inclusive('\n').filter(|l| l.trim_start().starts_with(|c: char| c.is_ascii_digit()) && l.contains('–')).collect();

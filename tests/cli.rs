@@ -6359,6 +6359,10 @@ fn a_brief_about_things_the_library_lacks_gets_a_frame_with_their_places_and_no_
     assert!(told.contains("#knee, #tear, #needle, #thread, #patch are each still an empty place"), "{told}");
     let (said, film, _) = write("Real 3D scenes", "A plain green hill with a small wooden door. A little boat with one lantern glides on still black water. The camera rises until the whole dome surrounds the boat.");
     assert!(said.contains("A FRAME, not a draft") && film.contains("<group id=\"door\" data-empty=\"door\"") && film.contains("id=\"lantern\"") && film.contains("<shot on=\"hill door boat lantern dome\""), "{said}\n{film}");
+    let (said, film, _) = write("Real 3D scenes", "A rough wall with coloured holds and a small round figure that climbs it. A thick mat lies below.");
+    assert!(said.contains("marked <group>: wall, mat") && film.contains("<person id=\"figure\" pos=") && !film.contains("data-empty=\"figure\""), "{said}\n{film}");
+    let (said, film, _) = write("Flat films", "Ein Hosenknie in Jeans, an dem ein Riss klafft. Eine Nadel taucht ein und aus.");
+    assert!(!said.contains("A FRAME") && !film.contains("data-empty"), "{said}\n{film}");
     let (said, film, _) = write("Flat films", "A teapot tilts over a cup and pours. A needle lies beside it.");
     assert!(!said.contains("A FRAME") && film.contains("<thing name=\"teapot\""), "{said}\n{film}");
     let _ = std::fs::remove_dir_all(d);
