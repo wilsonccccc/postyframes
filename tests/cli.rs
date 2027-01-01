@@ -4124,6 +4124,18 @@ fn a_named_object_that_touches_the_words_is_warned() {
 }
 
 #[test]
+fn words_on_the_solid_part_of_a_fading_band_are_free_of_the_things_behind_it() {
+    let d = temp("fading3d");
+    let f = d.join("f.html");
+    for (band, warned) in [("#262a3a 70%, #262a3a00", false), ("#262a3a00, #262a3a 70%", true), ("#262a3a 20%, #262a3a00", true), ("#262a3a, #262a3a 70%, #262a3a00", false)] {
+        std::fs::write(&f, format!(r##"<film width="540" height="960" fps="10"><scene duration="2s" style="padding:0px"><world light="soft" camera="0 1.4 6" look="0 1.4 0" style="position:absolute; inset:0px"><mesh id="crate" shape="box" size="0.7 0.7 0.7" pos="0 2.4 0" turn="20 30 10" color="#ff7b29"/></world><div style="position:absolute; left:0px; top:0px; width:540px; height:500px; background:linear-gradient({band})"></div><h1 style="position:absolute; left:60px; top:180px; width:420px; font-size:60px; color:#fff">Fall all you like</h1></scene></film>"##)).unwrap();
+        let (_, text) = run(&["check", f.to_str().unwrap()]);
+        assert_eq!(text.contains("words-over-3d"), warned, "{band}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_film_size_in_one_word_is_explained() {
     let d = temp("filmsize");
     let f = d.join("f.html");
