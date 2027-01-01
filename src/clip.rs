@@ -11,7 +11,7 @@ use std::{
 };
 use vello_cpu::{Pixmap, color::PremulRgba8};
 
-pub type Steps = dyn Fn() -> Vec<Vec<(f32, [f32; 3], bool)>> + Send + Sync;
+pub type Steps = dyn Fn() -> Arc<Vec<Vec<(f32, [f32; 3], bool)>>> + Send + Sync;
 pub type Draw = dyn Fn(usize) -> Vec<u8> + Send + Sync;
 
 static LIVE: Mutex<Vec<(u64, Weak<Draw>, u16, u16)>> = Mutex::new(Vec::new());

@@ -53,6 +53,7 @@ pub fn dress(film: &mut Film, (i, j): (usize, usize), lent: Arc<Lend>, mark: u64
     let held = lent.get();
     let Some(world) = held.as_ref() else { return };
     let (stage, walk) = (lent.clone(), lent.clone());
+    let known = std::sync::OnceLock::new();
     let draw: Arc<crate::clip::Draw> = Arc::new(move |i| {
         let k = crate::clip::small(w, h);
         let (w, h) = ((w as f64 / k).round() as usize, (h as f64 / k).round() as usize);
@@ -74,7 +75,12 @@ pub fn dress(film: &mut Film, (i, j): (usize, usize), lent: Arc<Lend>, mark: u64
         effort: if quick { vec![0.0; world.names().len()] } else { crate::alive::effort_of(world, frames as f64 / fps) },
         stir: if quick { 0.0 } else { world.stir(0.3, w, h) },
         draw,
-        steps: Arc::new(move || walk.get().as_ref().as_ref().map_or_else(Default::default, |w| w.steps(frames, fps))),
+        steps: Arc::new(move || known.get().cloned().unwrap_or_else(|| {
+            let held = walk.get();
+            let Some(world) = held.as_ref() else { return Default::default() };
+            let made = Arc::new(world.steps(frames, fps));
+            known.get_or_init(|| made).clone()
+        })),
         world: lent,
     }));
     c.spots.iter().for_each(|s| crate::clip::live(mark, w as u16, h as u16, &s.draw));
@@ -434,6 +440,17 @@ mod tests {
 
     const FILM: &str = r##"<film width="320" height="320" fps="30"><scene id="a" duration="2.1s" style="padding:0px"><world light="soft" clear="words" camera="0 1.2 6" look="0 1.2 0" style="position:absolute; inset:0px"><mesh shape="plane" size="30 1 30"/><mesh id="low" shape="box" size="1.2 0.7 1" pos="0 0.35 0" color="#c98f55" lands="0.7s"/><mesh shape="sphere" size="0.3" pos="{-1 + t} 2.4 0" color="#e4572e" avoid="words"/></world><h1 style="position:absolute; left:30px; top:20px; width:260px; margin:0px; font-size:40px">Lift it</h1></scene>
 <scene id="b" duration="1.3s" style="padding:0px"><world light="soft" camera="0 1.2 6" look="0 1.2 0" style="position:absolute; inset:0px"><mesh id="pole" shape="cylinder" size="0.3 3 0.3" pos="{-1 + 2*t} 1.5 0" color="#20262b"/></world><h1 style="position:absolute; left:30px; top:20px; width:260px; margin:0px; font-size:40px">Lift it</h1></scene></film>"##;
+
+    #[test]
+    fn the_walk_of_a_world_is_worked_out_once_and_stays_what_the_world_says() {
+        let f = crate::film::read(FILM, Path::new("walk.html")).unwrap_or_else(|m| panic!("{m}")).0;
+        for scene in &f.scenes {
+            let spots = scene.nodes.iter().find_map(|n| if let Kind::Clip(c) = &n.kind { c.spots.clone() } else { None }).unwrap();
+            let (one, two) = ((spots.steps)(), (spots.steps)());
+            assert!(Arc::ptr_eq(&one, &two) && one.len() > 30);
+            assert_eq!(*one, spots.world.get().as_ref().as_ref().unwrap().steps(one.len(), 30.0)[..one.len()]);
+        }
+    }
 
     #[test]
     fn a_film_says_before_its_first_picture_which_shader_draws_it_and_both_draw_the_same() {
