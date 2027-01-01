@@ -934,7 +934,11 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn cast(&mut self, start: usize, home: Affine, casts: [Option<crate::cast::Cast>; 2]) {
+    fn cast(&mut self, start: usize, home: Affine, casts: [Option<crate::cast::Cast>; 2], look: Option<Op>) {
+        if let Some(look) = look.filter(|_| self.shot.ops.len() > start) {
+            self.shot.ops.insert(start, look);
+            self.shot.ops.push(Op::Pop);
+        }
         let made: Vec<Op> = casts.iter().flatten().filter_map(|c| c.under(&self.shot.ops[start..], home)).collect();
         let n = made.len();
         self.shot.ops.splice(start..start, made);
@@ -946,7 +950,7 @@ impl Walk<'_> {
     fn land(&mut self, d: &crate::vector::Drawing, f: &crate::flow::Flow, caught: Vec<crate::flow::Caught>, place: Affine, now: &Now) {
         let start = self.shot.ops.len();
         self.shot.ops.extend(f.mixed(caught, self.t));
-        self.cast(start, place, f.casts(d, now, self.t));
+        self.cast(start, place, f.casts(d, now, self.t), None);
     }
 
     fn node(&mut self, i: usize, up: Affine, seen: f64) {
@@ -1178,7 +1182,7 @@ impl Walk<'_> {
                 let mut poses: std::collections::HashMap<usize, (Pose, Affine, f64, Option<(f64, f64)>)> = Default::default();
                 let (mut open, mut wraps): (&[usize], usize) = (&[], 0);
                 let mut dropped: Vec<usize> = vec![];
-                let mut casts: Vec<(usize, usize, Affine, [Option<crate::cast::Cast>; 2])> = vec![];
+                let mut casts: Vec<(usize, usize, Affine, [Option<crate::cast::Cast>; 2], Option<Op>)> = vec![];
                 let mut flows: Vec<(&crate::flow::Flow, Vec<crate::flow::Caught>)> = d.flows.iter().filter(|f| f.on(self.t)).map(|f| (f, vec![])).collect();
                 flows.sort_by_key(|f| std::cmp::Reverse(f.0.end()));
                 for i in d.now(self.t) {
@@ -1196,7 +1200,7 @@ impl Walk<'_> {
                         continue;
                     }
                     while casts.last().is_some_and(|c| !x.groups.contains(&c.0)) {
-                        casts.pop().into_iter().for_each(|c| self.cast(c.1, c.2, c.3));
+                        casts.pop().into_iter().for_each(|c| self.cast(c.1, c.2, c.3, c.4));
                     }
                     for &g in &x.groups {
                         poses.entry(g).or_insert_with(|| {
@@ -1234,8 +1238,12 @@ impl Walk<'_> {
                     for &g in &x.groups {
                         let (pose, at, shown, turned) = &poses[&g];
                         place = place * *at * pose.at;
-                        if d.groups[g].cast.iter().any(Option::is_some) && !casts.iter().any(|c| c.0 == g) && flowing.is_none_or(|k| flows[k].0.around(d, g)) {
-                            casts.push((g, self.shot.ops.len(), lens.map_or(place, |l| l.0), d.groups[g].casts(&now_at)));
+                        let cloth = crate::cloth::worn(&pose.looks) && !around.contains(&g);
+                        if (cloth || d.groups[g].cast.iter().any(Option::is_some)) && !casts.iter().any(|c| c.0 == g) && flowing.is_none_or(|k| flows[k].0.around(d, g)) {
+                            let home = lens.map_or(place, |l| l.0);
+                            let live = pose.looks.iter().any(|e| e.moves() && !e.idle());
+                            let look = cloth.then(|| Op::Look(Arc::new(pose.looks.iter().filter(|e| !e.idle()).cloned().collect()), d.groups[g].area, home, if live { self.held } else { 0.0 }));
+                            casts.push((g, self.shot.ops.len(), home, d.groups[g].casts(&now_at), look));
                         }
                         if let (Some(back), None, true) = (d.groups[g].side, lens, x.groups.iter().any(|g| d.groups[*g].fold.is_some())) {
                             seen *= if back { 0.0 } else { 1.0 };
@@ -1370,7 +1378,7 @@ impl Walk<'_> {
                 }
                 (0..wraps).for_each(|_| self.shot.ops.push(Op::Pop));
                 flows.into_iter().rev().for_each(|(f, caught)| self.land(d, f, caught, place, &now_at));
-                casts.into_iter().rev().for_each(|c| self.cast(c.1, c.2, c.3));
+                casts.into_iter().rev().for_each(|c| self.cast(c.1, c.2, c.3, c.4));
                 if d.photo {
                     self.shot.ops.push(Op::Pop);
                 }

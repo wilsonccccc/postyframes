@@ -64,7 +64,7 @@ const SOFT: &str = "var(--soft, #8a8a9a3d)";
 const ROUND: &str = "var(--round, 0.7em)";
 const SHADE: &str = "0px 0.5em 1.4em #0000002b";
 
-type Get<'a> = HashMap<&'a str, &'a str>;
+pub type Get<'a> = HashMap<&'a str, &'a str>;
 
 struct Part<'a> {
     a: Get<'a>,

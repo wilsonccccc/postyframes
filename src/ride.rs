@@ -9,6 +9,10 @@ pub type Line = Vec<(f64, f64, f64, f64)>;
 const STEP: f64 = 1.0 / 60.0;
 
 pub fn line(path: &BezPath) -> (Line, f64) {
+    walked(path, false)
+}
+
+pub fn walked(path: &BezPath, lifts: bool) -> (Line, f64) {
     let (mut line, mut far): (Line, f64) = (vec![], 0.0);
     for s in path.segments() {
         for k in 0..=24 {
@@ -18,7 +22,7 @@ pub fn line(path: &BezPath) -> (Line, f64) {
                 PathSeg::Quad(q) => q.deriv().eval(u).to_vec2(),
                 PathSeg::Cubic(c) => c.deriv().eval(u).to_vec2(),
             });
-            if let Some(l) = line.last() {
+            if let Some(l) = line.last().filter(|_| k > 0 || !lifts) {
                 far += (p - Point::new(l.1, l.2)).hypot();
             }
             let turn = if d.hypot() > 1e-6 { d.y.atan2(d.x).to_degrees() } else { line.last().map_or(0.0, |l| l.3) };

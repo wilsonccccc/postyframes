@@ -21193,7 +21193,7 @@ fn every_effect_changes_a_picture_stays_inside_it_and_is_in_the_guide() {
     let plain = look("");
     let guide = run(&["guide", "effects"]).1;
     let names = effect_names();
-    assert_eq!(names.len(), 61, "{names:?}");
+    assert_eq!(names.len(), 68, "{names:?}");
     for name in &names {
         assert!(guide.contains(&format!("`{name}")), "{name} is not in the guide");
         let value = match name.as_str() {
@@ -22000,5 +22000,66 @@ fn a_flat_draft_plays_in_a_place_named_by_its_brief() {
     assert!(code == 0 && film.matches("<set name=\"street\"").count() == 2 && !film.contains("id=\"grounds\"") && said.contains("It plays in a place"), "{said}\n{film}");
     let (code, said) = run(&["check", f.to_str().unwrap()]);
     assert_eq!(code, 0, "{said}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+fn drawn_whole(d: &std::path::Path, film: &str, at: &str) -> Vec<u8> {
+    let (f, o) = (d.join("f.html"), d.join("o.png"));
+    std::fs::write(&f, film).unwrap();
+    let (code, said) = run(&["still", f.to_str().unwrap(), "--at", at, "--big", "-o", o.to_str().unwrap()]);
+    assert_eq!(code, 0, "{said}");
+    std::fs::read(&o).unwrap()
+}
+
+#[test]
+fn a_line_writes_a_name_and_a_needle_goes_with_its_end() {
+    let d = temp("write");
+    let shot = |film: &str| drawn_whole(&d, film, "1.5");
+    let film = |inner: &str| format!("<film width=\"800\" height=\"400\"><scene duration=\"4s\" style=\"background: #ffffff; padding: 0px; color: #111111\"><svg viewBox=\"0 0 800 400\" style=\"position: absolute; left: 0px; top: 0px; width: 800px; height: 400px\">{inner}</svg></scene></film>");
+    let name = "<write id=\"name\" text=\"Darnwell\" x=\"400\" y=\"250\" size=\"300\" width=\"700\" text-anchor=\"middle\" stroke=\"#d8432f\" stroke-width=\"12\" time=\"3s\"/>";
+    let red = |p: &image::Rgb<u8>| p.0[0] > 180 && p.0[1] < 110;
+    let spread = |at: &str| {
+        let i = image::load_from_memory(&drawn_whole(&d, &film(name), at)).unwrap().to_rgb8();
+        i.enumerate_pixels().filter(|(_, _, p)| red(p)).fold((800, 0, 0), |(a, b, n), (x, _, _)| (a.min(x), b.max(x), n + 1))
+    };
+    let (half, whole) = (spread("1.5"), spread("3.5"));
+    assert!(whole.0 < 65 && whole.1 > 735, "the words are 700 wide and in the middle: {whole:?}");
+    assert!(half.1 < 620 && half.2 * 10 > whole.2 * 3 && half.2 * 10 < whole.2 * 7, "{half:?} of {whole:?}");
+
+    let needle = "<g id=\"needle\" path=\"#name\" tip=\"50% 50%\"><circle cx=\"0\" cy=\"0\" r=\"10\" fill=\"#0000ff\"/></g>";
+    let own = needle.replace("path=", "time=\"3s\" ease=\"linear\" path=");
+    let (by_itself, said) = (shot(&film(&format!("{name}{needle}"))), shot(&film(&format!("{name}{own}"))));
+    assert!(by_itself == said, "the needle has the time of the line");
+    for at in ["0.6", "1.1", "1.7", "2.3", "2.8"] {
+        let film = film(&format!("{}{}", name.replace("stroke-width=\"12\"", "stroke-width=\"4\""), needle.replace("r=\"10\"", "r=\"3\"")));
+        let i = image::load_from_memory(&drawn_whole(&d, &film, at)).unwrap().to_rgb8();
+        let dot: Vec<(u32, u32)> = i.enumerate_pixels().filter(|(_, _, p)| p.0[2] > 200 && p.0[0] < 80).map(|(x, y, _)| (x, y)).collect();
+        let (x, y) = (dot.iter().map(|p| p.0).sum::<u32>() / dot.len() as u32, dot.iter().map(|p| p.1).sum::<u32>() / dot.len() as u32);
+        let ends: Vec<usize> = (0..36).filter(|k| { let a = *k as f64 * 0.1745; red(i.get_pixel((x as f64 + 9.0 * a.cos()).round() as u32, (y as f64 + 9.0 * a.sin()).round() as u32)) }).collect();
+        let runs = ends.iter().filter(|k| !ends.contains(&((**k + 35) % 36))).count();
+        assert_eq!(runs, 1, "at {at} the line ends at the needle {x} {y}: {ends:?}");
+    }
+
+    std::fs::write(d.join("f.html"), film("<write text=\"Zoë &amp; 你\" x=\"10\" y=\"200\"/><write x=\"10\" y=\"200\"/><write text=\"Hi\" hand=\"pretty\"/>")).unwrap();
+    let text = run(&["check", d.join("f.html").to_str().unwrap()]).1;
+    assert!(text.contains("has \"你\", which this hand cannot write") && text.contains("needs text") && text.contains("script (one flowing thread)"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_shape_in_a_drawing_wears_cloth_and_its_neighbour_does_not() {
+    let d = temp("cloth");
+    let shot = |film: &str| drawn_whole(&d, film, "0.5");
+    let film = |look: &str| format!("<film width=\"400\" height=\"200\"><scene duration=\"1s\" style=\"background: #ffffff; padding: 0px\"><svg viewBox=\"0 0 400 200\" style=\"position: absolute; left: 0px; top: 0px; width: 400px; height: 200px\"><rect x=\"10\" y=\"10\" width=\"180\" height=\"180\" fill=\"#2e4a7d\"{look}/><rect x=\"210\" y=\"10\" width=\"180\" height=\"180\" fill=\"#2e4a7d\"/></svg></scene></film>");
+    let tones = |png: &[u8], x0: u32| {
+        let i = image::load_from_memory(png).unwrap().to_rgb8();
+        i.enumerate_pixels().filter(|(x, y, _)| (x0 + 15..x0 + 165).contains(x) && (25..175).contains(y)).map(|(_, _, p)| p.0).collect::<std::collections::HashSet<_>>().len()
+    };
+    let (bare, worn) = (shot(&film("")), shot(&film(" style=\"filter: denim()\"")));
+    assert_eq!((tones(&bare, 10), tones(&worn, 210)), (1, 1));
+    assert!(tones(&worn, 10) > 40, "{}", tones(&worn, 10));
+    std::fs::write(d.join("f.html"), film(" style=\"filter: denim()\"")).unwrap();
+    let text = run(&["check", d.join("f.html").to_str().unwrap()]).1;
+    assert!(!text.contains("does nothing"), "{text}");
     let _ = std::fs::remove_dir_all(d);
 }

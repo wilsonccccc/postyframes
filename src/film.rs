@@ -1113,9 +1113,10 @@ impl Loader<'_> {
             let drawn = self.nodes.iter().find_map(|n| {
                 let Kind::Drawing(d) = &n.kind else { return None };
                 let p = &d.pieces[d.ids.iter().find(|x| x.0 == spec.trim())?.1];
-                Some(p.groups.iter().fold(vector::fit(d.view, n.rect), |m, g| m * d.groups[*g].place) * p.path.clone())
+                Some((p.groups.iter().fold(vector::fit(d.view, n.rect), |m, g| m * d.groups[*g].place) * p.path.clone(), p.word.is_some()))
             });
-            let path = if let Some(p) = drawn.filter(|p| p.segments().count() > 0) {
+            let written = drawn.as_ref().is_some_and(|d| d.1);
+            let path = if let Some((p, _)) = drawn.filter(|p| p.0.segments().count() > 0) {
                 p
             } else if spec.trim_start().starts_with(['M', 'm']) {
                 match BezPath::from_svg(&spec) {
@@ -1171,7 +1172,7 @@ impl Loader<'_> {
                 p
             };
             let path = tip.map_or(path.clone(), |q| Affine::translate(self.nodes[i].rect.center() - q) * path);
-            let (line, far) = crate::ride::line(&path);
+            let (line, far) = crate::ride::walked(&path, written);
             if far < 1.0 {
                 self.fail("path", &label, "the path has no length: its stops are in the same place");
                 continue;
@@ -2470,7 +2471,8 @@ impl Loader<'_> {
                 None if spec.starts_with(['M', 'm']) => within(&chain[..chain.len() - 1]) * BezPath::from_svg(spec).unwrap_or_default(),
                 None => BezPath::new(),
             };
-            let (line, far) = crate::ride::line(&(back * road));
+            let written = out.ids.iter().any(|x| x.0 == spec && out.pieces[x.1].word.is_some());
+            let (line, far) = crate::ride::walked(&(back * road), written);
             if far <= 0.0 {
                 let known: Vec<&str> = out.ids.iter().filter(|x| !out.pieces[x.1].groups.contains(&w.group)).map(|x| x.0.as_str()).take(8).collect();
                 self.fail("path", &w.name, format!("path=\"{spec}\" is no line of this drawing. Draw it in the same <svg>, <path id=\"route\" d=\"M 100 400 C ...\"/>, and write path=\"#route\", or write the line itself: path=\"M 100 400 L 700 300\"{}", if known.is_empty() { String::new() } else { format!(". Drawn here: {}", known.join(", ")) }));
@@ -2714,7 +2716,7 @@ impl Loader<'_> {
                 Some(all)
             });
             let ride = own.get("path").filter(|_| tag != "textpath");
-            if ride.is_some() || casts.iter().any(Option::is_some) || flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
+            if ride.is_some() || casts.iter().any(Option::is_some) || flip.is_some() || fold.is_some() || side.is_some() || clip.is_some() || !moves.is_empty() || !style.tf.is_empty() || style.own.iter().any(Option::is_some) || crate::cloth::worn(&style.looks) || style.hidden != up.hidden || style.opacity < 1.0 || at != Affine::IDENTITY || tag == "use" || live.is_some() || own_life.is_some() || e.value().attr("join").is_some() || e.value().attr("data-thing").is_some() || e.value().attr("data-draw").is_some() || crate::alive::carried(e) || crate::physics::WORDS.iter().any(|k| own.contains_key(*k)) {
                 group = Some(out.groups.len());
                 self.wish(e, self.nodes.len(), group, &name);
                 chain.push(out.groups.len());
@@ -2850,8 +2852,9 @@ impl Loader<'_> {
                     if let Some(id) = own.get("id") {
                         out.ids.push((format!("#{id}"), out.pieces.len()));
                     }
-                    let word = (tag == "text").then(|| (e.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "), 100.0 / Self::letters(&style, &own).1));
+                    let word = (tag == "text").then(|| (e.text().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "), 100.0 / Self::letters(&style, &own).1)).or_else(|| Some((own.get("data-pf-says")?.clone(), 100.0 / own.get("data-pf-size")?.parse::<f64>().ok()?)));
                     let (fill, stroke) = (inks[0].first().map_or(fill, |i| i.1), inks[1].first().map_or(stroke, |i| i.1));
+                    let stroke = if own.contains_key("data-pf-says") && stroke == Ink::None { Ink::Current } else { stroke };
                     let inks = inks.iter().any(|i| !i.is_empty()).then(|| Box::new(inks));
                     let dash = own.get("data-pf-dash").cloned();
                     let slide = (dash.is_some() || own.contains_key("data-pf-slide")).then(|| Attrs::from([("dash".to_string(), dash.unwrap_or_default()), ("slide".to_string(), own.get("data-pf-slide").cloned().unwrap_or("0".into()))])).map(|m| Live::still(&m, &["dash", "slide"]));
@@ -5397,6 +5400,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     src = crate::sets::expand(&src, &mut bad);
     src = crate::palm::expand(&src, &mut bad);
     src = crate::someone::expand(&src, &mut bad);
+    src = crate::pen::expand(&src, &mut bad);
     src = crate::things::expand(&src, &mut bad);
     src = crate::icons::expand(&src);
     src = crate::marks::expand(&close_tags(&src));

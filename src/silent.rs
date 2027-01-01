@@ -17,8 +17,9 @@ const CSS: &str = "align-content align-items align-self animation animation-dela
 const SKIP: [&str; 14] = ["moves", "world", "mark", "let", "source", "expect", "camera", "set", "script", "style", "story", "note", "title", "mood"];
 const STILL: [&str; 5] = ["row", "backdrop", "meter", "phone", "browser"];
 
-const OWN: [(&str, &str); 44] = [
+const OWN: [(&str, &str); 45] = [
     ("hand", crate::hands::OWN),
+    ("write", crate::pen::OWN),
     ("person", crate::people::OWN),
     ("film", "width height fps feel grain shutter alive loop brand dir voice sound for loud needs beat"),
     ("scene", "duration enter camera gravity src"),
@@ -340,7 +341,7 @@ pub fn read(src: &str, path: &Path) -> Vec<Problem> {
         let decls = source::decls(&files[t.file].1, t.attrs.iter().find(|a| a.name == "style").map_or(0..0, |a| a.value.clone()));
         let moves = decls.iter().any(|d| d.name.starts_with("animation"));
         for d in decls {
-            if flat && d.name == "filter" && files[t.file].1[d.value.clone()].trim() != "none" {
+            if flat && d.name == "filter" && files[t.file].1[d.value.clone()].trim() != "none" && !crate::cloth::NAMES.iter().any(|n| files[t.file].1[d.value.clone()].contains(&format!("{n}("))) {
                 tell(format!("filter in the style of a <{name}> inside <svg> does nothing. {}", if files[t.file].1[d.value.clone()].contains("shadow") || files[t.file].1[d.value.clone()].contains("glow") { "Write shadow=\"0 12 30 #0006\" or glow=\"40 #ffb347\" on it" } else { "Put it on the whole <svg>, or give this part an <svg> of its own" }));
             }
             if let Some(m) = idle(&d.name, &files[t.file].1[d.value.clone()]).filter(|_| (name != "pre" || d.name != "white-space") && (d.name != "filter" || !moves)) {
