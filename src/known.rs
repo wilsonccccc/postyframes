@@ -48,7 +48,7 @@ pub const THING: [&str; 42] = ["screen", "screen-start", "screen-skip", "screen-
 const READY: [Row; 3] = [("name", Free), ("colors", Free), ("float", Flag)];
 const MESH: [Row; 3] = [("shape", Free), ("size", Size), ("night", Flag)];
 const MOVES: [Row; 2] = [("name", Free), ("values", Free)];
-const SHAPED: [(Row, &str); 48] = [
+const SHAPED: [(Row, &str); 50] = [
     (("round", Plain), "box cut sweep body"),
     (("tube", Number), "torus pipe rope chain"),
     (("arc", Plain), "torus"),
@@ -65,6 +65,8 @@ const SHAPED: [(Row, &str); 48] = [
     (("bend", Live), "leaf limb"),
     (("long", Plain), "limb"),
     (("tip", Free), "limb"),
+    (("end", Plain), "limb"),
+    (("stretch", Flag), "limb"),
     (("d", Free), "cut pressed"),
     (("deep", Plain), "pressed"),
     (("ink", Colour), "pressed"),

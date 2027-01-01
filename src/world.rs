@@ -3953,7 +3953,7 @@ fn built(e: scraper::ElementRef, dir: &Path, long: f64, wide: f32, texts: &[Lett
                         made
                     }
                     "limb" => {
-                        let (l, skin) = limb::Limb::read(g("path"), g("long"), g("bend"), g("size").unwrap_or("0.24 0.18"), g("tip")).map_err(|x| format!("{place} {x}"))?;
+                        let (l, skin) = limb::Limb::read(g("path"), g("long"), g("bend"), g("size").unwrap_or("0.24 0.18"), g("tip"), g("end"), g("stretch").is_some()).map_err(|x| format!("{place} {x}"))?;
                         let made = l.mesh(skin);
                         limb = Some(l);
                         made

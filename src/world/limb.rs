@@ -21,10 +21,12 @@ pub struct Limb {
     ends: [End; 2],
     way: Vec<Num>,
     asked: Option<f32>,
+    loose: bool,
     long: f32,
     thick: [f32; 3],
     cuts: Vec<f32>,
     tip: Option<f32>,
+    knob: Option<f32>,
 }
 
 fn apart(v: &str) -> Vec<&str> {
@@ -44,13 +46,23 @@ fn apart(v: &str) -> Vec<&str> {
     out.into_iter().map(str::trim).filter(|p| !p.is_empty()).collect()
 }
 
+const BALL: usize = 24;
+
+fn knob() -> impl Iterator<Item = V3> {
+    (0..=BALL / 2).flat_map(|r| (0..=BALL).map(move |k| {
+        let (up, out) = (r as f32 / (BALL / 2) as f32 * std::f32::consts::PI).sin_cos();
+        let (s, c) = (k as f32 / BALL as f32 * std::f32::consts::TAU).sin_cos();
+        [c * up, -out, -s * up]
+    }))
+}
+
 fn soft(k: f32) -> f32 {
     let k = k.clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
 
 impl Limb {
-    pub fn read(path: Option<&str>, long: Option<&str>, bend: Option<&str>, size: &str, tip: Option<&str>) -> Result<(Limb, Option<V3>), String> {
+    pub fn read(path: Option<&str>, long: Option<&str>, bend: Option<&str>, size: &str, tip: Option<&str>, end: Option<&str>, loose: bool) -> Result<(Limb, Option<V3>), String> {
         let points = apart(path.unwrap_or(""));
         let [a, b] = points[..] else { return Err(format!("needs path= with two points, it has {}: {TOLD}", points.len())) };
         let place = |v: &str| {
@@ -71,8 +83,9 @@ impl Limb {
             [a, b, c] => Some([a, b, c]),
             _ => None,
         }.ok_or(format!("size=\"{size}\" is how thick a limb is, in units: at its start and at its end, like size=\"0.3 0.2\", or with the joint between them, size=\"0.3 0.22 0.2\""))?.map(|v| v / 2.0);
+        let knob = end.map(|v| v.trim().parse::<f32>().ok().filter(|v| *v > 0.0).map(|v| v / 2.0).ok_or(format!("end=\"{v}\" is how wide the ball at the far end is, a hand or a shoe, in units, like end=\"0.25\""))).transpose()?;
         let asked = long.map(|v| v.trim().parse::<f32>().ok().filter(|v| *v > 0.0).ok_or(format!("long=\"{v}\" is the length of the stretched limb, in units, like long=\"1.2\""))).transpose()?;
-        let mut it = Limb { ends, way, asked, long: asked.unwrap_or(1.0), thick, cuts: vec![], tip: None };
+        let mut it = Limb { ends, way, asked, loose, long: asked.unwrap_or(1.0), thick, cuts: vec![], tip: None, knob };
         let skin = tip.map(|v| {
             let mut parts = v.split_whitespace();
             let c = parts.next().unwrap_or("");
@@ -114,7 +127,10 @@ impl Limb {
     fn fits(&mut self, film: f64) -> Result<(), String> {
         let far = |t: f64| { let [a, b] = self.reach(t); dot(sub(b, a), sub(b, a)).sqrt() };
         let (at, most) = (0..=(film.clamp(0.0, 3600.0) * 30.0) as usize).map(|k| k as f64 / 30.0).map(|t| (t, far(t))).fold((0.0, 0.0), |m, x| if x.1 > m.1 { x } else { m });
-        if let Some(own) = self.asked.filter(|v| v * 1.005 < most) {
+        if let Some(own) = self.asked.filter(|v| v * if self.loose { 1.35 } else { 1.005 } < most) {
+            if self.loose {
+                return Err(format!("cannot reach that far: at {at:.2} s its two ends are {most:.2} apart and it reaches {:.2}. Bring the body nearer with pos, give the place nearer, or make the figure larger with size", own * 1.35));
+            }
             return Err(format!("long=\"{own}\" is too short: at {at:.2} s the two ends are {most:.2} apart. Use long=\"{:.2}\" or more, or let the ends stay nearer to each other", most * 1.02));
         }
         self.long = self.asked.unwrap_or((most * 1.06).max(1e-3));
@@ -185,19 +201,27 @@ impl Limb {
                 nor.push(norm(add(mul(d, out), mul(*w, lean))));
             }
         }
+        if let Some(wide) = self.knob {
+            let b = self.reach(t)[1];
+            for n in knob() {
+                pos.push(add(b, mul(n, wide)));
+                nor.push(n);
+            }
+        }
         (pos, nor)
     }
 
     pub fn bulk(&self, t: f64) -> (V3, V3) {
-        self.rings(t).iter().fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), (p, w, r)| {
-            let wide = w.map(|v| r * (1.0 - v * v).max(0.0).sqrt() + FIRM * r);
+        let ball = self.knob.map(|w| (self.reach(t)[1], [0.0; 3], w));
+        self.rings(t).iter().copied().chain(ball).fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), (p, w, r)| {
+            let wide = w.map(|v: f32| r * (1.0 - v * v).max(0.0).sqrt() + FIRM * r);
             ([0, 1, 2].map(|i| lo[i].min(p[i] - wide[i])), [0, 1, 2].map(|i| hi[i].max(p[i] + wide[i])))
         })
     }
 
     pub fn mesh(&self, skin: Option<V3>) -> Mesh {
         let (pos, nor) = self.bend(0.0);
-        let rows = pos.len() / (ROUND + 1);
+        let rows = CAP * 2 + self.cuts.len();
         let n = ROUND as u32 + 1;
         let (mut tri, mut tri_mat) = (vec![], vec![]);
         for r in 0..rows - 1 {
@@ -206,6 +230,17 @@ impl Limb {
                 let (a, b) = (r as u32 * n + k, r as u32 * n + k + 1);
                 tri.extend([[a, b, b + n], [a, b + n, a + n]]);
                 tri_mat.extend([far as u16; 2]);
+            }
+        }
+        if self.knob.is_some() {
+            let from = (rows * (ROUND + 1)) as u32;
+            let n = BALL as u32 + 1;
+            for r in 0..BALL as u32 / 2 {
+                for k in 0..BALL as u32 {
+                    let (a, b) = (from + r * n + k, from + r * n + k + 1);
+                    tri.extend([[a, b, b + n], [a, b + n, a + n]]);
+                    tri_mat.extend([self.tip.is_some() as u16; 2]);
+                }
             }
         }
         let uv = (0..pos.len()).map(|i| [(i % n as usize) as f32 / ROUND as f32, (i / n as usize) as f32 / (rows - 1) as f32]).collect();
@@ -263,7 +298,7 @@ mod tests {
     use super::*;
 
     fn limb(path: &str, long: Option<&str>, bend: &str) -> Limb {
-        let (mut l, _) = Limb::read(Some(path), long, Some(bend), "0.3 0.2", Some("#c98a63 0.55")).unwrap();
+        let (mut l, _) = Limb::read(Some(path), long, Some(bend), "0.3 0.2", Some("#c98a63 0.55"), Some("0.3"), false).unwrap();
         l.fits(4.0).unwrap();
         l
     }

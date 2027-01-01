@@ -5383,6 +5383,7 @@ fn build(src: &str, raw: &str, path: &Path, wide: bool, mut bad: Vec<(String, St
     src = crate::alive::expand(&src);
     src = crate::sets::expand(&src, &mut bad);
     src = crate::palm::expand(&src, &mut bad);
+    src = crate::someone::expand(&src, &mut bad);
     src = crate::things::expand(&src, &mut bad);
     src = crate::icons::expand(&src);
     src = crate::marks::expand(&close_tags(&src));
