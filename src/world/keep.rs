@@ -72,8 +72,17 @@ pub struct Pulled {
     holds: bool,
 }
 
+const MOST_STILL: usize = 2_000_000;
+
+#[derive(Default)]
+struct Still {
+    all: HashMap<usize, std::sync::Arc<Vec<Tri>>>,
+    many: usize,
+}
+
 #[derive(Default)]
 struct Cache {
+    still: std::sync::Arc<Mutex<Still>>,
     tris: Mutex<HashMap<(u64, usize), std::sync::Arc<Vec<Tri>>>>,
     corners: Mutex<HashMap<u64, std::sync::Arc<Vec<[V3; 8]>>>>,
 }
@@ -398,9 +407,18 @@ impl World {
         let stamp = (t * 1000.0).round() as u64;
         let mut out = vec![];
         let mut want = pick.to_vec();
+        let rests: Vec<bool> = if cache.is_some() { (0..pick.len()).map(|k| pick[k] && !self.shy[k] && self.rests(k)).collect() } else { vec![] };
+        if let Some(c) = cache.and_then(|c| c.still.lock().ok()) {
+            for k in (0..rests.len()).filter(|k| rests[*k]) {
+                if let Some(x) = c.all.get(&k) {
+                    out.push((k, x.clone()));
+                    want[k] = false;
+                }
+            }
+        }
         if let Some(c) = cache.and_then(|c| c.tris.lock().ok()) {
-            for k in (0..pick.len()).filter(|k| pick[*k]) {
-                if let Some(x) = c.get(&(stamp, k)) {
+            for k in 0..pick.len() {
+                if let Some(x) = c.get(&(stamp, k)).filter(|_| want[k]) {
                     out.push((k, x.clone()));
                     want[k] = false;
                 }
@@ -412,11 +430,23 @@ impl World {
                 made[l.who].push(Tri { p: l.p, mat: l.mat });
             }
             let made: Vec<_> = made.into_iter().enumerate().filter(|(k, _)| want[*k]).map(|(k, m)| (k, std::sync::Arc::new(m))).collect();
+            let (calm, rest): (Vec<_>, Vec<_>) = made.iter().cloned().partition(|(k, m)| !m.is_empty() && rests.get(*k) == Some(&true));
+            let mut over = vec![];
+            if let Some(mut c) = cache.and_then(|c| c.still.lock().ok()) {
+                for (k, m) in calm {
+                    if c.many + m.len() > MOST_STILL {
+                        over.push((k, m));
+                    } else if c.all.insert(k, m.clone()).is_none() {
+                        c.many += m.len();
+                    }
+                }
+            }
             if let Some(mut c) = cache.and_then(|c| c.tris.lock().ok()) {
-                made.iter().for_each(|(k, m)| { c.insert((stamp, *k), m.clone()); });
+                rest.into_iter().chain(over).for_each(|(k, m)| { c.insert((stamp, k), m); });
             }
             out.extend(made);
         }
+        out.sort_by_key(|x| x.0);
         out
     }
 
@@ -529,6 +559,7 @@ impl World {
         let n = (long * RATE).ceil() as usize + 1;
         let mut need = [(); 4].map(|_| vec![0.0f32; n]);
         let blank = Twist { keep: Some(Keep::default()), ..tw.clone() };
+        let still: std::sync::Arc<Mutex<Still>> = Default::default();
         let found: Vec<Vec<(usize, f32)>> = (0..n).into_par_iter().map(|i| {
             let t = i as f64 / RATE;
             if !on(t) {
@@ -544,7 +575,7 @@ impl World {
                 if !near {
                     return None;
                 }
-                let cache: Cache = Default::default();
+                let cache = Cache { still: still.clone(), ..Default::default() };
                 let bad = |q: f32| {
                     let mut k = Keep::default();
                     k.0[side] = vec![q];
@@ -1170,6 +1201,47 @@ fn searched(head: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_stands_still_is_cut_into_triangles_once_for_all_moments() {
+        let page = scraper::Html::parse_fragment(r##"<world camera="0 2 8" look="0 1 0"><group pos="1 0 {t}"><mesh shape="box" size="1 2 1"></mesh></group><mesh shape="sphere" size="1" pos="0 1 0"></mesh><mesh shape="cylinder" size="1 1 1" opacity="{t - 1}"></mesh></world>"##);
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let pick = vec![true; w.things.len()];
+        let flat = |all: &[(usize, std::sync::Arc<Vec<Tri>>)]| all.iter().map(|(k, x)| (*k, x.iter().map(|t| (t.p, t.mat)).collect::<Vec<_>>())).collect::<Vec<_>>();
+        let seen: Vec<_> = [0.3, 1.7, 2.4].into_iter().map(|t| {
+            let cache = Cache { still: still.clone(), ..Default::default() };
+            let all = w.tris(t, &pick, Some(&cache));
+            assert_eq!(flat(&all), flat(&w.tris(t, &pick, None)), "at {t}");
+            assert_eq!(flat(&all), flat(&w.tris(t, &pick, Some(&cache))), "again at {t}");
+            all
+        }).collect();
+        let same = |a: usize, b: usize, k: usize| std::sync::Arc::ptr_eq(&seen[a][k].1, &seen[b][k].1);
+        let moves = w.things.iter().position(|th| !th.inside.is_empty()).unwrap();
+        for k in 0..w.things.len() {
+            assert_eq!(same(1, 2, k), k != moves, "thing {k}");
+        }
+        assert!(seen[0].iter().filter(|x| x.1.is_empty()).count() == 1 && seen[1].iter().all(|x| !x.1.is_empty()), "a hidden thing is asked again when it shows");
+    }
+
+    #[test]
+    fn a_still_thing_that_hides_from_the_words_is_asked_at_every_moment() {
+        let page = scraper::Html::parse_fragment(r##"<world camera="0 1 8" look="0 1 0"><mesh shape="sphere" size="1" pos="0 1 0" avoid="words"></mesh><mesh shape="box" size="1" pos="3 1 0"></mesh></world>"##);
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let mut w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        w.said = vec![Said { t: 0.5, who: 0, size: 0.1, boxes: vec![[0.3, 0.3, 0.7, 0.7]] }];
+        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let many = |t: f64, cached: bool| {
+            let cache = Cache { still: still.clone(), ..Default::default() };
+            w.tris(t, &[true, true], cached.then_some(&cache)).iter().map(|x| x.1.len()).collect::<Vec<_>>()
+        };
+        for t in [2.0, 0.5, 2.0] {
+            let plain = many(t, false);
+            assert_eq!(plain[0] == 0, t == 0.5, "{plain:?} at {t}");
+            assert_eq!(many(t, true), plain, "at {t}");
+        }
+    }
 
     #[test]
     fn the_corners_of_a_moment_are_worked_out_once_and_stay_exact() {
