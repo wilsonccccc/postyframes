@@ -8,8 +8,7 @@ pub struct Heat {
 }
 
 pub fn heat(said: Option<&str>, who: usize) -> Result<Option<Heat>, String> {
-    let part = |v: &str| v.rsplit(' ').next().and_then(|n| n.parse::<f32>().ok()).filter(|n| *n >= 0.0 && *n < 1.0).map(|n| format!("{}{{{n}}}", &v[..v.rfind(' ').map_or(0, |i| i + 1)]));
-    let Some(said) = said.map(str::trim).and_then(|v| if v.contains('{') { Some(v.to_string()) } else { part(v) }) else { return Ok(None) };
+    let Some(said) = said.map(str::trim).filter(|v| v.contains('{')) else { return Ok(None) };
     let (ink, much) = said.split_at(said.find('{').unwrap_or(0));
     let like = "glow=\"{ramp(t, 1, 2)}\" is how much it glows, from 0 to 1, and glow=\"#ff6a1f {ramp(t, 1, 2)}\" also gives the colour of the glow";
     let color = Some(ink.trim()).filter(|v| !v.is_empty()).map(|v| colour(v).map_err(|m| format!("glow: {m}. {like}"))).transpose()?;

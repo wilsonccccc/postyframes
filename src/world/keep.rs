@@ -487,6 +487,27 @@ impl World {
         th.ground || th.endless || th.sea.is_some() || (th.coarse && share > 0.1 && !self.thin(who)) || (share >= 0.45 && matches!(th.kind, "box" | "plane" | "mountain" | "panes" | "sweep" | "curtain" | "hills" | "woods"))
     }
 
+    fn panels(&self, frames: &[Option<([f32; 4], f32)>]) -> Vec<usize> {
+        type Row = ((&'static str, [i32; 3]), V3, usize, [f32; 4]);
+        let clip = |b: &[f32; 4]| [b[0].max(0.0), b[1].max(0.0), b[2].min(1.0), b[3].min(1.0)];
+        let area = |b: &[f32; 4]| (b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0);
+        let mut rows: Vec<Row> = self.things.iter().enumerate().filter_map(|(k, th)| {
+            let kind = ["box", "plane"].into_iter().find(|n| *n == th.kind)?;
+            let mat = th.mesh.mats.first().filter(|m| !th.ground && !th.coarse && m.texture.is_none() && !m.glow && m.alpha > 0.95)?;
+            let b = clip(&frames[k].as_ref()?.0);
+            let (lo, hi) = self.bulk[k];
+            let size = std::array::from_fn(|i| (((hi[i] - lo[i]) * th.scale[i].at(0.0) * th.size.as_ref().map_or(1.0, |s| s[i].at(0.0))).abs() * 50.0).round() as i32);
+            (area(&b) > 0.0).then(|| ((kind, size), mat.color.map(|c| c.max(0.0).sqrt()), k, b))
+        }).collect();
+        rows.sort_by_key(|r| r.0);
+        rows.chunk_by(|a, b| a.0 == b.0).filter(|g| g.len() > 2).filter(|g| {
+            let all = union(&g.iter().map(|r| r.3).collect::<Vec<_>>());
+            let sum: f32 = g.iter().map(|r| area(&r.3)).sum::<f32>() / area(&all).max(1e-6);
+            let alike = g.iter().all(|r| (0..3).all(|c| (r.1[c] - g[0].1[c]).abs() < 0.12));
+            area(&all) >= 0.45 && (0.85..1.15).contains(&sum) && alike
+        }).flat_map(|g| g.iter().map(|r| r.2)).collect()
+    }
+
     fn hits(&self, s: &Said, tw: &Twist, cache: Option<&Cache>, loose: bool) -> (Vec<Hit>, Grid, Vec<bool>) {
         let v = self.view_by(s.t, 1000, (1000.0 / self.wide).round() as usize, tw);
         let known = self.all_corners(s.t, cache);
@@ -506,6 +527,10 @@ impl World {
             calm[k] = self.calm(k, &frames[k]);
             let behind = frames[k].is_none() && c.iter().all(|p| dot(sub(*p, v.eye), v.fwd) < 0.05);
             pick[k] = !behind && frames[k].is_none_or(|b| meets(&b.0, &zone)) && !(calm[k] && (th.mesh.tri.len() > 6000 || loose)) && !(loose && (th.coarse || th.emit.is_some() || th.flame.is_some())) && !(th.emit.is_some() && tw.avoid.contains(&k));
+        }
+        for k in self.panels(&frames) {
+            pick[k] &= calm[k] || !loose;
+            calm[k] = true;
         }
         if loose {
             for k in (0..pick.len()).filter(|k| self.things[*k].inside.is_empty()) {

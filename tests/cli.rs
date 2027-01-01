@@ -2725,6 +2725,12 @@ fn a_shape_changes_its_colour_by_a_formula() {
     let either = r##"<g fill="{t < 2 ? '#ff0000' : '#0000ff'}"><rect width="100" height="100"/></g>"##;
     near(&at(either, "1"), 50, 50, [255, 0, 0]);
     near(&at(either, "3"), 50, 50, [0, 0, 255]);
+    let page = r##"<film width="200" height="200"><scene duration="4s"><div id="box" style="position: absolute; left: 0px; top: 0px; width: 200px; height: 200px"></div><script>function c(a){ return a ? '#00ff00' : '#000000' } document.getElementById('box').style.background = c(1);</script></scene></film>"##;
+    std::fs::write(&f, page).unwrap();
+    let out = d.join("s.png");
+    let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "1", "-o", out.to_str().unwrap(), "--big"]);
+    assert!(code == 0, "{text}");
+    near(&image::open(out).unwrap().to_rgb8(), 100, 100, [0, 255, 0]);
     let rows = at(r##"<repeat n="2" as="k"><rect x="{k*100}" width="100" height="100" fill="{k < 1 ? '#ff0000' : '#0000ff'}"/></repeat>"##, "1");
     near(&rows, 50, 50, [255, 0, 0]);
     near(&rows, 150, 50, [0, 0, 255]);
@@ -2732,22 +2738,20 @@ fn a_shape_changes_its_colour_by_a_formula() {
 }
 
 #[test]
-fn a_plain_number_says_how_much_a_thing_glows() {
+fn a_plain_number_on_glow_changes_nothing_and_the_warning_writes_the_fix() {
     let d = temp("partglow");
     let f = d.join("f.html");
     let light = |glow: &str| {
         std::fs::write(&f, format!(r##"<film width="200" height="200"><scene duration="2s" style="padding: 0px"><world camera="0 0 4" look="0 0 0" light="night"><mesh shape="sphere" size="2" color="#ff6a1f" {glow}/></world></scene></film>"##)).unwrap();
-        let (_, said) = run(&["check", f.to_str().unwrap()]);
-        assert!(!said.contains("the number does nothing"), "{said}");
+        let said = run(&["check", f.to_str().unwrap()]).1;
         let out = d.join("o.png");
         let (code, text) = run(&["still", f.to_str().unwrap(), "--at", "1", "-o", out.to_str().unwrap(), "--big"]);
         assert!(code == 0, "{text}");
-        let i = image::open(out).unwrap().to_rgb8();
-        i.get_pixel(100, 130).0.iter().map(|v| *v as i32).sum::<i32>()
+        (said, image::open(out).unwrap().to_rgb8().get_pixel(100, 130).0.iter().map(|v| *v as i32).sum::<i32>())
     };
-    let (none, some, full) = (light(""), light(r#"glow="0.4""#), light("glow"));
-    assert!(none + 30 < some && some + 30 < full, "{none} {some} {full}");
-    assert_eq!(some, light(r#"glow="{0.4}""#));
+    let (full, plain, part) = (light("glow"), light(r#"glow="0.4""#), light(r#"glow="{0.4}""#));
+    assert!(plain.1 == full.1 && plain.0.contains(r#"Write glow="{0.4}" for that strength"#), "{plain:?}");
+    assert!(part.1 + 30 < full.1 && !part.0.contains("the number does nothing"), "{part:?} {}", full.1);
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -3583,6 +3587,24 @@ fn a_comparison_in_a_formula_keeps_the_next_element() {
     let plain = shot("{t &lt; 1 ? 1 : 0}");
     assert!(shot("{t < 1 ? 1 : 0}") == plain);
     assert!(shot("{1 > t ? 1 : 0}") == plain);
+}
+
+#[test]
+fn a_wall_of_equal_panels_is_a_ground_for_words_and_what_hangs_on_it_is_named() {
+    let d = temp("panels");
+    let f = d.join("f.html");
+    let told = |second: &str, more: &str| {
+        let wall = format!(r##"<repeat n="5" as="i"><repeat n="5" as="j"><mesh shape="box" size="1.96 1.96 0.3" pos="{{i*2 - 4}} {{j*2 - 4}} 0" color="{{(i + j) % 2 > 0.5 ? '#4a5168' : '{second}'}}"/></repeat></repeat>"##);
+        std::fs::write(&f, format!(r##"<film width="540" height="540" fps="10"><scene duration="2s"><world camera="{{0.3*t}} 0 8" look="0 0 0" style="position: absolute; inset: 0px">{wall}{more}</world><h1 style="position: absolute; left: 60px; top: 90px; width: 420px; font-size: 64px; color: #fff; text-align: center">Cold brew</h1></scene></film>"##)).unwrap();
+        run(&["check", f.to_str().unwrap()]).1.lines().filter(|l| l.contains("words-over-3d")).collect::<Vec<_>>().join("\n")
+    };
+    let plain = told("#42485e", "");
+    assert!(plain.is_empty(), "{plain}");
+    let hold = told("#42485e", r##"<mesh id="hold" shape="sphere" size="1.3" pos="0 1.55 0.4" color="#ff7b29"/>"##);
+    assert!(hold.contains("#hold") && !hold.contains("the box"), "{hold}");
+    let loud = told("#f2f2f2", "");
+    assert!(loud.contains("the box"), "{loud}");
+    let _ = std::fs::remove_dir_all(d);
 }
 
 #[test]
