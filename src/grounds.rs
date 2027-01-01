@@ -391,6 +391,23 @@ pub fn lay(text: String, path: &Path, place: Option<&str>) -> (String, String) {
     (text, said)
 }
 
+pub fn hand_over(text: String, path: &Path) -> String {
+    let Some(new) = held(&text) else { return text };
+    let (Some(had), Some(now)) = (wrong(&text, path), wrong(&new, path)) else { return text };
+    if now.iter().all(|c| had.iter().any(|h| h.0 == c.0)) { new } else { text }
+}
+
+fn held(text: &str) -> Option<String> {
+    let close = tags(text, "scene").into_iter().find(|t| value(&text[t.0..t.1], "id") == Some("close") && value(&text[t.0..t.1], "enter") == Some("cut"))?;
+    let ending = close.1 + text[close.1..].find("    <ending ").filter(|n| text[close.1 + n..].contains("join=\"#"))?;
+    let last = tags(text, "h1").into_iter().rfind(|t| t.0 < close.0 && value(&text[t.0..t.1], "class") == Some("word"))?;
+    if value(&text[last.0..last.1], "until").is_some() {
+        return None;
+    }
+    let words = text[last.1..].split("</h1>").next()?;
+    Some(format!("{}    <h1 class=\"word\" fit=\"{}\" until=\"0.36s\">{words}</h1>\n{}", &text[..ending], value(&text[last.0..last.1], "fit").unwrap_or("3"), &text[ending..]))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
