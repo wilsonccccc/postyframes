@@ -92,6 +92,7 @@ pub fn find(film: &Film, file: &str, src: Option<&str>, wishes: &str, sheet: boo
     list.extend(crate::clear::beaded(film));
     list.extend(crate::clear::sheets(film));
     list.extend(crate::clear::flips(film));
+    list.extend(crate::clear::misses(film));
     list.extend(crate::clear::grounded(film));
     let extra = list.len();
     let (kept, broken) = crate::expect::answers(film);

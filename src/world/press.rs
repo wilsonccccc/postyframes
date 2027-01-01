@@ -1,5 +1,5 @@
 use super::{dot, norm, mul, add, cross, sub, smooth, Lit, Mesh, V3, World};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const N: usize = 80;
 const TICK: f64 = 1.0 / 30.0;
@@ -12,6 +12,7 @@ pub struct Press {
     sign: f32,
     soft: f32,
     seen: Mutex<Vec<(u64, Arc<Vec<f32>>)>>,
+    base: OnceLock<Option<Arc<Ground>>>,
 }
 
 pub struct Field {
@@ -220,17 +221,45 @@ impl World {
         self.placed_raw(t, self.alone(t, false, &|k| who.contains(&k), None))
     }
 
-    fn touch(&self, p: &Press, t: f64) -> Arc<Vec<f32>> {
-        if let Some(f) = p.seen.lock().ok().and_then(|s| s.iter().find(|s| s.0 == t.to_bits()).map(|s| s.1.clone())) {
-            return f;
+    fn under(&self, p: &Press, t: f64) -> Option<Arc<Ground>> {
+        let made = || ground(&self.shape_of(&p.who, t), p.axis, p.sign).map(Arc::new);
+        if p.who.iter().all(|k| self.steady(&self.things[*k])) { p.base.get_or_init(made).clone() } else { made() }
+    }
+
+    fn apart(&self, p: &Press, t: f64) -> bool {
+        let plain = |k: &usize| {
+            let th = &self.things[*k];
+            let grows = th.live.is_some() || th.shows.is_some() || th.sea.is_some() || th.flame.is_some() || th.jets.is_some() || th.emit.is_some() || th.fur.is_some() || th.weave.is_some();
+            let bends = th.rig.is_some() || th.figure.is_some() || th.wave.is_some() || th.sway.is_some() || th.flow.is_some() || th.bend.is_some() || th.palm.is_some();
+            !grows && !bends
+        };
+        if !p.who.iter().chain(&p.by).all(plain) {
+            return false;
         }
-        let made = Arc::new(ground(&self.shape_of(&p.who, t), p.axis, p.sign).map_or(vec![0.0; N * N], |g| {
+        let at = self.at_all(t);
+        let body = |who: &[usize]| who.iter().flat_map(|k| self.corners(*k, t, &at)).fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi): (V3, V3), p| ([0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))));
+        let (a, b) = (body(&p.who), body(&p.by));
+        (0..3).any(|i| {
+            let spare = 0.05 * (a.1[i] - a.0[i]).abs().max((b.1[i] - b.0[i]).abs());
+            a.0[i] - b.1[i] > spare || b.0[i] - a.1[i] > spare
+        })
+    }
+
+    fn met(&self, p: &Press, t: f64) -> Vec<f32> {
+        self.under(p, t).map_or(vec![0.0; N * N], |g| {
             let by = self.shape_of(&p.by, t);
             let (mut front, mut rear) = (vec![f32::MIN; N * N], vec![f32::MAX; N * N]);
             lay(&by, p.axis, p.sign, g.lo, g.cell, &mut front, f32::max);
             lay(&by, p.axis, p.sign, g.lo, g.cell, &mut rear, f32::min);
             (0..N * N).map(|i| if front[i] > g.top[i] && rear[i] < g.back[i] { (front[i] - g.top[i]).min((g.back[i] - g.top[i]) * 0.88) } else { 0.0 }).collect()
-        }));
+        })
+    }
+
+    fn touch(&self, p: &Press, t: f64) -> Arc<Vec<f32>> {
+        if let Some(f) = p.seen.lock().ok().and_then(|s| s.iter().find(|s| s.0 == t.to_bits()).map(|s| s.1.clone())) {
+            return f;
+        }
+        let made = Arc::new(if self.apart(p, t) { vec![0.0; N * N] } else { self.met(p, t) });
         if let Ok(mut s) = p.seen.lock() {
             if s.len() >= 96 {
                 s.remove(0);
@@ -241,9 +270,7 @@ impl World {
     }
 
     fn field(&self, p: &Press, t: f64) -> Option<Field> {
-        let g = ground(&self.shape_of(&p.who, t), p.axis, p.sign)?;
         let mut touch = self.touch(p, t).to_vec();
-        let ends = [g.top.iter().copied().fold(f32::MAX, f32::min), g.back.iter().copied().fold(f32::MIN, f32::max)];
         let rest = 0.12 + 0.55 * p.soft as f64;
         let mut k = (t / TICK).floor();
         while k >= 0.0 && t - k * TICK < rest {
@@ -252,6 +279,11 @@ impl World {
             self.touch(p, k * TICK).iter().zip(&mut touch).for_each(|(a, b)| *b = b.max(a * left));
             k -= 1.0;
         }
+        if touch.iter().all(|d| *d <= 0.0) {
+            return None;
+        }
+        let g = self.under(p, t)?;
+        let ends = [g.top.iter().copied().fold(f32::MAX, f32::min), g.back.iter().copied().fold(f32::MIN, f32::max)];
         for _ in 0..2 {
             let was = touch.clone();
             for y in 0..N {
@@ -272,7 +304,7 @@ impl World {
         let thick = g.top.iter().zip(&g.back).map(|(a, b)| b - a).sum::<f32>() / (N * N) as f32;
         deep.iter_mut().for_each(|d| *d -= 0.35 * sunk * (1.0 - *d / most).max(0.0));
         let mid = [0, 1].map(|c| g.lo[c] + g.cell[c] * N as f32 * 0.5);
-        Some(Field { axis: p.axis, sign: p.sign, lo: g.lo, cell: g.cell, deep, ends, top: g.top, back: g.back, mid, wider: 0.45 * (sunk / thick.max(1e-5)).min(0.5) })
+        Some(Field { axis: p.axis, sign: p.sign, lo: g.lo, cell: g.cell, deep, ends, top: g.top.clone(), back: g.back.clone(), mid, wider: 0.45 * (sunk / thick.max(1e-5)).min(0.5) })
     }
 
     pub(super) fn fields(&self, who: usize, t: f64) -> Vec<Field> {
@@ -334,7 +366,7 @@ impl World {
                 }
                 (t.dent, t.outer, t.grain, t.block) = (true, None, None, 0);
             }
-            self.presses.push(Press { who, by, axis, sign, soft, seen: Mutex::new(vec![]) });
+            self.presses.push(Press { who, by, axis, sign, soft, seen: Mutex::new(vec![]), base: OnceLock::new() });
         }
         Ok(())
     }
@@ -343,4 +375,36 @@ impl World {
 pub fn faced(p: [V3; 3], was: V3) -> V3 {
     let n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
     if dot(n, was) < 0.0 { mul(n, -1.0) } else { n }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_that_touches_is_ever_called_far_apart() {
+        let (mut quick, mut long) = (0, 0);
+        let bodies: Vec<String> = ["box", "sphere", "cylinder", "cone", "torus", "capsule"].iter().flat_map(|s| ["", r#"turn="{40*t} 20 {30*t}""#, r#"round="0.1""#, r#"flat"#, r#"surface="wood""#, r#"scale="1 {1 + 0.5*sin(t*4)} 1""#].map(|a| format!(r##"<mesh id="by" shape="{s}" size="0.6 0.9 0.5" pos="0.2 {{1.9 - 1.4*abs(sin(t*2))}} 0" {a}></mesh>"##)))
+            .chain([
+                r##"<mesh id="by" shape="box" size="0.5 {0.5 + 0.9*abs(sin(t*2))} 0.5" pos="0 1.6 0"></mesh>"##.into(),
+                r##"<mesh id="by" shape="limb" path="0.3 2.4 0, 0 {1.9 - 1.3*abs(sin(t*2))} 0" size="0.3" end="0.2 0.2 0.4"></mesh>"##.into(),
+                r##"<group id="by" pos="0 {1.9 - 1.4*abs(sin(t*2))} 0" turn="0 0 {60*t}" scale="1.3"><mesh shape="box" size="0.4 0.9 0.4"></mesh><mesh shape="sphere" size="0.5" pos="0.5 0 0"></mesh></group>"##.into(),
+            ]).collect();
+        for body in &bodies {
+            let page = scraper::Html::parse_fragment(&format!(r##"<world camera="0 2 8" look="0 1 0"><mesh id="on" shape="box" size="3 1 2" pos="0 0.5 0"></mesh>{}<press on="#on" by="#by"></press></world>"##, body));
+            let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+            let w = super::super::read(e, std::path::Path::new("."), 3.0, (900, 600, 30.0), &[]).unwrap_or_else(|m| panic!("{body}: {m}"));
+            let p = &w.presses[0];
+            for k in 0..45 {
+                let t = k as f64 / 15.0;
+                if w.apart(p, t) {
+                    quick += 1;
+                    assert!(w.met(p, t).iter().all(|d| *d == 0.0), "{body} at {t}");
+                } else {
+                    long += 1;
+                }
+            }
+        }
+        assert!(quick > 200 && long > 400, "{quick} {long}");
+    }
 }
