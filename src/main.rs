@@ -90,6 +90,7 @@ mod fonts;
 mod parts;
 mod palm;
 mod someone;
+mod strew;
 mod people;
 mod hands;
 mod outline;

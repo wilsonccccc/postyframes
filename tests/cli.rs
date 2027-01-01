@@ -21031,6 +21031,38 @@ fn a_joint_that_would_jump_to_the_other_side_is_named_with_a_side_that_works() {
 }
 
 #[test]
+fn copies_are_spread_over_a_place_in_a_world_and_in_a_drawing() {
+    let dir = temp("spread");
+    let file = dir.join("f.html");
+    let out = dir.join("f.png");
+    let world = |inner: &str| format!(r##"<film width="600" height="600" fps="30"><scene duration="2s"><world light="day" background="#ffffff" camera="0 9 0.01" look="0 0 0" style="position:absolute; inset:0px"><mesh shape="plane" size="60 1 60" color="#ffffff"/>{inner}</world></scene></film>"##);
+    let red = |film: String| {
+        std::fs::write(&file, film).unwrap();
+        let (code, text) = run(&["still", file.to_str().unwrap(), "--at", "1", "--big", "-o", out.to_str().unwrap()]);
+        assert_eq!(code, 0, "{text}");
+        let px = image::open(&out).unwrap().to_rgb8();
+        let hit = |x0: u32, x1: u32, y0: u32, y1: u32| (x0..x1).flat_map(|x| (y0..y1).map(move |y| (x, y))).filter(|(x, y)| { let p = px.get_pixel(*x, *y); p[0] > 120 && p[1] < 80 }).count();
+        [hit(0, 300, 0, 300), hit(300, 600, 0, 300), hit(0, 300, 300, 600), hit(300, 600, 300, 600), hit(270, 330, 270, 330)]
+    };
+    let ball = r##"<mesh shape="sphere" size="0.4" pos="0 0.2 0" color="#e01010"/>"##;
+    let floor = red(world(&format!(r##"<repeat n="30" over="floor 5 5" clear="1.2" apart="0.5">{ball}</repeat>"##)));
+    assert!(floor[..4].iter().all(|n| *n > 800) && floor[4] == 0, "{floor:?}");
+    let flat = red(r##"<film width="600" height="600"><scene duration="2s" style="padding:0px"><svg width="600" height="600" viewBox="0 0 600 600" style="position:absolute; left:0px; top:0px"><repeat n="30" as="i" over="area 0 0 600 600" clear="120" sizes="0.8 1.2"><circle cx="0" cy="0" r="14" fill="#e01010"/></repeat></svg></scene></film>"##.into());
+    assert!(flat[..4].iter().all(|n| *n > 1000) && flat[4] == 0, "{flat:?}");
+    for (inner, say) in [
+        (r##"<repeat n="90" over="floor 4 4" apart="1"><mesh shape="box"/></repeat>"##, "fit there that far from each other"),
+        (r##"<repeat n="9" over="roof 4 4"><mesh shape="box"/></repeat>"##, "is not known"),
+        (r##"<repeat n="9" apart="2"><mesh shape="box"/></repeat>"##, "needs over="),
+        (r##"<repeat n="9" over="ball 2" clear="1"><mesh shape="box"/></repeat>"##, "on a floor, a wall or an area"),
+        (r##"<repeat over="ball 2"><mesh shape="box"/></repeat>"##, "needs n="),
+    ] {
+        std::fs::write(&file, world(inner)).unwrap();
+        let (code, text) = run(&["check", file.to_str().unwrap()]);
+        assert!(code != 0 && text.contains(say), "{inner}\n{text}");
+    }
+}
+
+#[test]
 fn a_glowing_part_that_has_shrunk_away_gives_no_light_and_a_row_of_beads_is_named() {
     let d = temp("beads");
     let f = d.join("f.html");
