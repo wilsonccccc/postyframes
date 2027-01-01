@@ -4124,6 +4124,18 @@ fn a_named_object_that_touches_the_words_is_warned() {
 }
 
 #[test]
+fn words_on_the_solid_part_of_a_fading_band_are_free_of_the_things_behind_it() {
+    let d = temp("fading3d");
+    let f = d.join("f.html");
+    for (band, warned) in [("#262a3a 70%, #262a3a00", false), ("#262a3a00, #262a3a 70%", true), ("#262a3a 20%, #262a3a00", true), ("#262a3a, #262a3a 70%, #262a3a00", false)] {
+        std::fs::write(&f, format!(r##"<film width="540" height="960" fps="10"><scene duration="2s" style="padding:0px"><world light="soft" camera="0 1.4 6" look="0 1.4 0" style="position:absolute; inset:0px"><mesh id="crate" shape="box" size="0.7 0.7 0.7" pos="0 2.4 0" turn="20 30 10" color="#ff7b29"/></world><div style="position:absolute; left:0px; top:0px; width:540px; height:500px; background:linear-gradient({band})"></div><h1 style="position:absolute; left:60px; top:180px; width:420px; font-size:60px; color:#fff">Fall all you like</h1></scene></film>"##)).unwrap();
+        let (_, text) = run(&["check", f.to_str().unwrap()]);
+        assert_eq!(text.contains("words-over-3d"), warned, "{band}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_film_size_in_one_word_is_explained() {
     let d = temp("filmsize");
     let f = d.join("f.html");
@@ -8546,6 +8558,8 @@ fn the_graphics_chip_and_the_processor_draw_the_same_picture() {
         ("real-glass", r#"light="soft""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d2c4"/><mesh shape="box" size="0.6 2 0.6" pos="-0.6 1 -1.4" color="#e4572e"/><mesh shape="sphere" size="1.4" pos="0 0.7 0" color="#ffffff" glass/>"##.to_string()),
         ("filmed", r#"light="product""#, r##"<mesh shape="plane" size="30 1 30" color="#d9d6d0"/><mesh shape="box" size="1.2 0.8 0.8" pos="-1.3 0.4 0" color="#c99a62" surface="wood"/><mesh shape="sphere" size="1" pos="0 0.5 0" color="#efece6" surface="marble"/><mesh shape="sphere" size="0.8" pos="1.1 0.4 0" color="#222224" surface="rubber"/><mesh shape="sphere" size="0.6" pos="0.6 0.3 1.2" color="#dca184" surface="skin"/><mesh shape="cylinder" size="0.7 0.9 0.7" pos="-0.7 0.45 1.2" color="#c9ccd2" metal="1" surface="brushed"/>"##.to_string()),
         ("cloth", r#"light="product" finish="filmed""#, r##"<mesh shape="box" size="1.2 0.9 0.9" pos="-1.4 0.45 0" round="0.12" color="#8a4b2a" surface="leather"/><mesh shape="box" size="1.2 0.9 0.9" pos="0 0.45 0" round="0.12" color="#cfc3ae" surface="fabric"/><mesh shape="cylinder" size="1.1 0.8 1.1" pos="1.4 0.4 0" color="#8d9094" metal="1" surface="brushed"/><mesh shape="box" size="1 0.5 0.6" pos="-0.7 0.25 1.4" color="#a9713f" surface="wood"/><mesh shape="sphere" size="0.6" pos="0.7 0.3 1.4" color="#d9a07e" surface="skin"/>"##.to_string()),
+        ("points", r#"light="night" aa="3""#, r##"<mesh shape="sphere" size="1.1" pos="-1 0.9 0" color="#ffb040" glow/><mesh shape="torus" size="1.2" pos="0.9 0.8 0" turn="70 20 0" color="#d8b040" metal="1" shine="0.8"/><mesh shape="box" size="4 0.2 2" pos="0 0.1 0" color="#4a5a48" surface="grass"/>"##.to_string()),
+        ("points-glass", r#"light="day" aa="3""#, format!(r##"{ground}<mesh shape="sphere" size="0.5" pos="-0.9 1.9 0" color="#ffb040" glow/><mesh shape="sphere" size="1.4" pos="0.3 0.9 0.4" color="#cfe8ff" opacity="0.3" shine="0.95"/>"##)),
         ("fur", r#"light="day""#, format!(r##"{ground}<group pos="{{t*0.2}} 0 0" scale="{{1 + t*0.2}}"><mesh shape="sphere" size="1.6 1.4 1.5" pos="0 0.8 0" turn="0 {{t*40}} 0" color="#f8e6c6" fur="0.08" tones="#dcc19a #cfae84" bare="0.3 0.2 0.6 0.2"/></group>"##)),
     ];
     for (name, world, body) in films {

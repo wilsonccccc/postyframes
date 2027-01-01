@@ -1,5 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
+#pragma METAL fp math_mode(relaxed)
+
 
 typedef packed_float3 P3;
 
@@ -55,19 +57,19 @@ static float smooth(float a, float b, float x) {
     return k * k * (3.0f - 2.0f * k);
 }
 static float sq(float x) { return x * x; }
-static float power(float x, float k) { return x <= 1e-30f ? 0.0f : pow(x, k); }
+static float power(float x, float k) { return x <= 1e-30f ? 0.0f : fast::pow(x, k); }
 static float3 unit(float3 a) {
-    float l = sqrt(dot(a, a));
+    float l = fast::sqrt(dot(a, a));
     return l > 1e-9f ? a * (1.0f / l) : float3(0, 1, 0);
 }
-static float unroll(float c) { return c <= 0.75f ? c : 0.75f - 0.25f * log(1.0f - min((c - 0.75f) / 0.25f, 0.999f)); }
+static float unroll(float c) { return c <= 0.75f ? c : 0.75f - 0.25f * fast::log(1.0f - min((c - 0.75f) / 0.25f, 0.999f)); }
 static float3 unroll3(float3 c) { return float3(unroll(c.x), unroll(c.y), unroll(c.z)); }
 static float3 rich(float3 c) {
     float light = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
     c = max(light + (c - light) * 1.14f, 0.0f);
     float top = max(max(c.x, c.y), c.z), low = min(min(c.x, c.y), c.z);
     if (top <= 0.55f) return c;
-    float held = 0.55f + 0.33f * (1.0f - exp(-(top - 0.55f) / 0.33f));
+    float held = 0.55f + 0.33f * (1.0f - fast::exp(-(top - 0.55f) / 0.33f));
     return c * (1.0f + (held / top - 1.0f) * ((top - low) / top));
 }
 static float dice(int x, int y, int z) {
@@ -81,7 +83,7 @@ static float noise(float3 p) {
     f = f * f * (3.0f - 2.0f * f);
     int3 i = int3(b);
     uint3 h0 = uint3(i) * uint3(0x9E3779B1u, 0x85EBCA77u, 0xC2B2AE3Du);
-    uint3 h1 = uint3(i + 1) * uint3(0x9E3779B1u, 0x85EBCA77u, 0xC2B2AE3Du);
+    uint3 h1 = h0 + uint3(0x9E3779B1u, 0x85EBCA77u, 0xC2B2AE3Du);
     uint4 low = uint4(h0.x ^ h0.y, h1.x ^ h0.y, h0.x ^ h1.y, h1.x ^ h1.y);
     uint4 a = low ^ h0.z, c = low ^ h1.z;
     a = (a ^ (a >> 15)) * 0x2C1B3C6Du; a ^= a >> 13;
@@ -140,8 +142,8 @@ static float stitch(float3 q, float3 n) {
 
 static float fan(float3 groove, float3 n, float3 view, float3 light) {
     float3 mid = unit(light + view), lying = mid - n * dot(n, mid);
-    float reach = length(lying), k = dot(groove, lying) / max(reach, 1e-4f) / 0.3f;
-    return 1.0f + (exp(-min(k * k, 12.0f)) - 1.0f) * smooth(0.03f, 0.15f, reach);
+    float reach = fast::length(lying), k = dot(groove, lying) / max(reach, 1e-4f) / 0.3f;
+    return 1.0f + (fast::exp(-min(k * k, 12.0f)) - 1.0f) * smooth(0.03f, 0.15f, reach);
 }
 
 static float3 hide(float3 q) {
@@ -188,7 +190,7 @@ static float cracks(float3 q) {
         two = min(two, max(e, one));
         one = min(one, e);
     }
-    return 1.0f - (1.0f - smooth(-0.04f, 0.4f, sqrt(two) - sqrt(one))) * (0.68f + 0.32f * smooth(-0.5f, 0.4f, calm));
+    return 1.0f - (1.0f - smooth(-0.04f, 0.4f, fast::sqrt(two) - fast::sqrt(one))) * (0.68f + 0.32f * smooth(-0.5f, 0.4f, calm));
 }
 
 static uint scratched(uint along, float3 n) {
@@ -202,7 +204,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
     switch (th.skin) {
         case 0: {
             float warp = cloud(float3(l * 0.7f, a * 2.2f, c * 2.2f), 3, b * 2.2f);
-            float ring = sin((a * 1.7f + c * 2.3f + warp * 1.6f) * 9.0f) * fine(b, 4.0f);
+            float ring = fast::sin((a * 1.7f + c * 2.3f + warp * 1.6f) * 9.0f) * fine(b, 4.0f);
             float v = 0.9f + ring * 0.11f + warp * 0.22f + hair(float3(l * 3.0f, a * 55.0f, c * 55.0f), b, 55.0f) * 0.09f + close(float3(l, a, c), b);
             return float3(v, v * (0.985f + ring * 0.02f), v * (0.96f + ring * 0.03f));
         }
@@ -210,7 +212,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             float3 e = plank(q, b);
             float along = q.z * 0.9f + e.z * 17.0f;
             float warp = cloud(float3(q.x * 5.0f + e.z * 9.0f, e.z * 3.0f, along), 3, b * 5.0f);
-            float ring = sin((q.x * 6.0f + warp * 1.3f) * 7.0f) * fine(b, 7.0f);
+            float ring = fast::sin((q.x * 6.0f + warp * 1.3f) * 7.0f) * fine(b, 7.0f);
             float v = (0.95f + e.y * 0.13f + ring * 0.045f + warp * 0.1f + hair(float3(q.x * 70.0f, e.z, along * 3.0f), b, 70.0f) * 0.06f + close(float3(along, q.x, e.z), b)) * (0.62f + 0.38f * e.x);
             return float3(v, v * (0.985f + ring * 0.01f), v * (0.96f + e.y * 0.03f));
         }
@@ -221,7 +223,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 3: {
             float w = cloud(q * 1.6f, 5, b * 1.6f);
-            float vein = 1.0f - abs(sin((q.x * 1.3f + q.y * 2.1f + q.z * 0.9f + w * 3.4f) * 2.4f));
+            float vein = 1.0f - abs(fast::sin((q.x * 1.3f + q.y * 2.1f + q.z * 0.9f + w * 3.4f) * 2.4f));
             float v = sq(vein * sq(vein)) * vein;
             return float3(1.0f - v * 0.42f, 1.0f - v * 0.4f, 1.0f - v * 0.36f) + w * 0.06f;
         }
@@ -252,12 +254,12 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 8: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
-            float w = sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f);
+            float w = fast::sin(u.x * 180.0f) * fast::sin(u.y * 180.0f) * fine(b, 75.0f);
             return float3(0.96f + w * 0.09f + cloud(q * 3.0f, 3, b * 3.0f) * 0.1f);
         }
         case 19: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
-            return float3(0.99f + sin(u.x * 460.0f) * sin(u.y * 460.0f) * fine(b, 180.0f) * 0.08f + slub(u.x, u.y, b) + cloud(q * 3.0f, 3, b * 3.0f) * 0.05f);
+            return float3(0.99f + fast::sin(u.x * 460.0f) * fast::sin(u.y * 460.0f) * fine(b, 180.0f) * 0.08f + slub(u.x, u.y, b) + cloud(q * 3.0f, 3, b * 3.0f) * 0.05f);
         }
         case 20: {
             float k = fine(b, 76.0f);
@@ -275,7 +277,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
             return float3(0.97f + cloud(q * 2.0f, 3, b * 2.0f) * 0.22f + fold * 0.15f);
         }
         case 13: {
-            float r = length(q.xz);
+            float r = fast::length(q.xz);
             return float3(0.97f + hair(float3(r * 110.0f, q.y * 110.0f, 0.5f), b, 110.0f) * 0.16f + hair(float3(r * 26.0f, q.y * 26.0f, 7.5f), b, 26.0f) * 0.08f);
         }
         case 14: {
@@ -285,7 +287,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 15: {
             float sway = cloud(float3(l * 0.4f + 3.0f, a * 0.6f, c * 0.6f), 2, b);
-            float r = length(float2(a + 1.15f + sway * 0.5f, c + 0.2f + sway * 0.16f)) * 21.0f + cloud(float3(l * 1.1f, a * 4.0f, c * 4.0f), 2, b * 4.0f) * 0.35f;
+            float r = fast::length(float2(a + 1.15f + sway * 0.5f, c + 0.2f + sway * 0.16f)) * 21.0f + cloud(float3(l * 1.1f, a * 4.0f, c * 4.0f), 2, b * 4.0f) * 0.35f;
             r += cloud(float3(r * 0.45f, 7.3f, 3.1f), 1, 0.0f) * 1.1f;
             float year = floor(r), f = r - year, seen = fine(b, 22.0f);
             float late = smooth(0.42f, 0.93f, f) * (1.0f - smooth(0.93f, 1.0f, f)) * seen + 0.27f * (1.0f - seen);
@@ -294,8 +296,8 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 16: {
             float w = cloud(q * 1.1f, 5, b * 1.1f), u = cloud(q * 2.3f + float3(5.0f, 1.0f, 0.0f), 4, b * 2.3f);
-            float broad = 1.0f - abs(sin((q.x * 0.9f + q.y * 1.3f + q.z * 0.6f + w * 0.8f) * 2.7f));
-            float thin = 1.0f - abs(sin((q.y * 1.2f - q.x * 1.5f + q.z * 0.8f + w * 0.7f + u * 0.35f) * 3.4f));
+            float broad = 1.0f - abs(fast::sin((q.x * 0.9f + q.y * 1.3f + q.z * 0.6f + w * 0.8f) * 2.7f));
+            float thin = 1.0f - abs(fast::sin((q.y * 1.2f - q.x * 1.5f + q.z * 0.8f + w * 0.7f + u * 0.35f) * 3.4f));
             float v = broad * broad * broad * (0.3f + 0.5f * clamp(u + 0.5f, 0.0f, 1.0f)) * 0.42f + power(thin, 18.0f) * smooth(-0.3f, 0.3f, u) * 0.4f;
             return float3(1.0f - v + w * 0.05f, 1.0f - v * 0.96f + w * 0.05f, 1.0f - v * 0.88f + w * 0.04f);
         }
@@ -306,7 +308,7 @@ static float3 tinted(const device Thing &th, float3 p, float3 n, float blur) {
         }
         default: {
             float big = cloud(q * 2.2f, 5, b * 2.2f);
-            float v = 0.92f + big * 0.5f + sin(q.y * 9.0f + big * 4.0f) * fine(b, 3.0f) * 0.06f;
+            float v = 0.92f + big * 0.5f + fast::sin(q.y * 9.0f + big * 4.0f) * fine(b, 3.0f) * 0.06f;
             return float3(v, v * 0.985f, v * 0.97f);
         }
     }
@@ -342,11 +344,11 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
         }
         case 19: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
-            return sin(u.x * 460.0f) * sin(u.y * 460.0f) * fine(b, 180.0f) * 0.0006f + slub(u.x, u.y, b) * 0.004f;
+            return fast::sin(u.x * 460.0f) * fast::sin(u.y * 460.0f) * fine(b, 180.0f) * 0.0006f + slub(u.x, u.y, b) * 0.004f;
         }
         case 8: {
             float2 u = abs(n.y) > 0.7f ? q.xz : float2(q.x + q.z, q.y);
-            return sin(u.x * 180.0f) * sin(u.y * 180.0f) * fine(b, 75.0f) * 0.002f;
+            return fast::sin(u.x * 180.0f) * fast::sin(u.y * 180.0f) * fine(b, 75.0f) * 0.002f;
         }
         case 9: return cloud(q * 2.2f, 4, b * 2.2f) * 0.07f;
         case 10: { return stitch(q, n) * fine(b, 36.0f) * 0.012f; }
@@ -362,11 +364,11 @@ static float high(const device Thing &th, float3 p, float3 n, float blur) {
 static float rise(const device Thing &s, float x, float z, float t) {
     if (s.amp <= 0.0f) return 0.0f;
     float k = 6.28318530718f / s.wave;
-    float w = t * sqrt(9.8f * 6.28318530718f / s.wave) * 0.5f * s.speed;
+    float w = t * fast::sqrt(9.8f * 6.28318530718f / s.wave) * 0.5f * s.speed;
     float bend = noise(float3(x * 0.9f / s.wave, z * 0.25f / s.wave, t * 0.12f)) * 1.5f;
     float set = 0.8f + 0.35f * noise(float3(x * 0.45f / s.wave, (z * k - w) * 0.16f, 4.0f));
     float3 v = float3(k * z - w + bend, 1.9f * k * (0.9f * z + 0.44f * x) - 1.38f * w, 3.1f * k * (0.85f * z - 0.53f * x) - 1.76f * w);
-    float3 peak = 2.0f * exp(sin(v) - 1.0f) - 0.73f;
+    float3 peak = 2.0f * fast::exp(fast::sin(v) - 1.0f) - 0.73f;
     float h = 0.72f * set * peak.x + 0.2f * peak.y + 0.11f * peak.z;
     float calm = s.shore ? smooth(0.0f, s.wave * 1.1f, s.deep - z) : 1.0f;
     float far = smooth(s.deep * 1.6f, s.deep, -z);
@@ -432,8 +434,8 @@ static float star(float3 d, float many, float t) {
     if (next(h) > 0.28f * many) return 0.0f;
     float x = (i + 0.15f + 0.7f * next(h)) * size, y = (j + 0.15f + 0.7f * next(h)) * size;
     float big = sq(sq(next(h))), phase = next(h) * 6.28318530718f;
-    float away = sqrt(sq(u - x) + sq(v - y)) / max(1.0f / far, 1.0f), wide = 0.0009f + 0.0016f * big;
-    float blink = 0.86f + 0.14f * sin(t * (1.2f + 2.0f * big) + phase);
+    float away = fast::sqrt(sq(u - x) + sq(v - y)) / max(1.0f / far, 1.0f), wide = 0.0009f + 0.0016f * big;
+    float blink = 0.86f + 0.14f * fast::sin(t * (1.2f + 2.0f * big) + phase);
     return smooth(wide * 1.6f, wide * 0.4f, away) * (0.3f + 0.7f * big) * blink * smooth(0.0f, 0.18f, d.y);
 }
 static float3 far_stars(constant Scene &s, float3 d, float2 at) {
@@ -452,7 +454,7 @@ static float3 far_stars(constant Scene &s, float3 d, float2 at) {
         p[(axis + 2) % 3] = y;
         float crowd = 1.0f + 1.1f * noise(unit(p) * 2.6f), deep = dot(p, float3(s.fwd));
         if (luck > chance * s.stars * crowd || deep <= 0.0f) continue;
-        float k = s.f / deep, away = length(float2(dot(p, float3(s.right)), dot(p, float3(s.up))) * k - at);
+        float k = s.f / deep, away = fast::length(float2(dot(p, float3(s.right)), dot(p, float3(s.up))) * k - at);
         float wide = layer == 0 ? 0.0013f + 0.0006f * big : 0.0019f + 0.0021f * big * big, light = layer == 0 ? 0.05f + 0.3f * big * big * big : 0.35f + 0.65f * big;
         wide = max(wide, 1.6f / float(s.bh));
         sum += float3(0.72f + 0.28f * min(warm, 1.0f), 0.84f + 0.12f * (1.0f - abs(warm - 1.0f)), 1.0f - 0.34f * max(warm - 1.0f, 0.0f)) * smooth(wide * 1.5f, wide * 0.3f, away) * light;
@@ -517,11 +519,11 @@ static float4 around(thread const Kit &k, float3 p, float3 n) {
         d += float3(hump((a.y - y) / k.s.cell), hump((b.y - y) / k.s.cell / 2.0f), hump((c.y - y) / k.s.cell / 4.0f));
     }
     float shut = d.x * 0.75f + d.y * (0.2f + 0.5f * up) + d.z * 0.55f * smooth(0.05f, 1.0f, up), sum = m.w + f.w;
-    return float4(sum > 1e-5f ? (m.xyz + f.xyz) / sum : float3(0.0f), exp(-shut));
+    return float4(sum > 1e-5f ? (m.xyz + f.xyz) / sum : float3(0.0f), fast::exp(-shut));
 }
 static float between(thread const Kit &k, float3 p, float3 lamp) {
     float3 d = lamp - p;
-    float cell = k.s.cell, span = sqrt(dot(d, d)), end = span - cell * 9.0f;
+    float cell = k.s.cell, span = fast::sqrt(dot(d, d)), end = span - cell * 9.0f;
     if (end <= cell * 2.0f) return 1.0f;
     float step = end / 6.0f, far = smooth(3.5f, 6.5f, step / cell);
     float3 dir = d * (1.0f / span);
@@ -531,7 +533,7 @@ static float between(thread const Kit &k, float3 p, float3 lamp) {
         if (far < 1.0f) shut += wide(k, q, false).w * step / cell / 2.0f * (1.0f - far);
         if (far > 0.0f) shut += wide(k, q, true).w * step / cell / 4.0f * far;
     }
-    return exp(-shut * 2.2f * smooth(2.0f, 6.0f, end / cell));
+    return fast::exp(-shut * 2.2f * smooth(2.0f, 6.0f, end / cell));
 }
 static float4 mirror(thread const Kit &k, float3 p, float3 r) {
     float3 out = 0.0f;
@@ -540,7 +542,7 @@ static float4 mirror(thread const Kit &k, float3 p, float3 r) {
     for (int i = 0; i < 4; i++) {
         float4 v = wide(k, p + r * (k.s.cell * steps[i]), i > 1);
         if (v.w > 1e-4f) {
-            float a = left * (1.0f - exp(-v.w * 1.6f));
+            float a = left * (1.0f - fast::exp(-v.w * 1.6f));
             out += v.xyz / v.w * a;
             left -= a;
         }
@@ -655,7 +657,7 @@ static float sunny(thread const Kit &k, float3 p, float3 n) {
 static float inside(const device Lamp &l, float3 p) {
     if (!(l.flags & AIMED)) return 1.0f;
     float3 d = p - float3(l.p);
-    return smooth(l.out, l.full, dot(d, float3(l.aim)) / max(sqrt(dot(d, d)), 1e-5f));
+    return smooth(l.out, l.full, dot(d, float3(l.aim)) / max(fast::sqrt(dot(d, d)), 1e-5f));
 }
 static float cone_light(thread const Kit &k, const device Lamp &l, float3 p, float3 n) {
     float far = max(dot(p - float3(l.p), float3(l.dir)), 0.0f), px = far / l.k, bias = px * 3.0f + 0.004f;
@@ -679,20 +681,20 @@ static float veiled(thread const Kit &k, const device Lamp &l, float3 p, float3 
 }
 static float beam(const device Lamp &l, float3 eye, float3 d, float end) {
     if (!(l.flags & AIMED) || l.beam <= 0.0f) return 0.0f;
-    float span = sqrt(dot(d, d));
+    float span = fast::sqrt(dot(d, d));
     d *= 1.0f / span;
     end *= span;
     float3 v = eye - float3(l.p), a = l.aim;
     float mid = -dot(v, d), off = dot(v, v) - mid * mid, r2 = l.reach * l.reach;
     if (off >= r2) return 0.0f;
-    float half_way = sqrt(r2 - off), from = max(mid - half_way, 0.0f), to = min(mid + half_way, end);
+    float half_way = fast::sqrt(r2 - off), from = max(mid - half_way, 0.0f), to = min(mid + half_way, end);
     if (to <= from) return 0.0f;
     float c2 = l.out * l.out, da = dot(d, a), va = dot(v, a);
     float qa = da * da - c2, qb = 2.0f * (da * va - dot(d, v) * c2), qc = va * va - dot(v, v) * c2;
     float cuts[4] = {from, to, to, to};
     float root = qb * qb - 4.0f * qa * qc;
     if (root > 0.0f && abs(qa) > 1e-7f) {
-        float r = sqrt(root), x = (-qb - r) / (2.0f * qa), y = (-qb + r) / (2.0f * qa);
+        float r = fast::sqrt(root), x = (-qb - r) / (2.0f * qa), y = (-qb + r) / (2.0f * qa);
         cuts[1] = clamp(min(x, y), from, to);
         cuts[2] = clamp(max(x, y), from, to);
     }
@@ -703,7 +705,7 @@ static float beam(const device Lamp &l, float3 eye, float3 d, float end) {
         if (y - x < 1e-5f || (inside(l, float3(l.p) + m) <= 0.0f && dot(m, a) <= 0.0f)) continue;
         for (int i = 0; i < 8; i++) {
             float3 q = eye + d * (x + (y - x) * (float(i) + 0.5f) / 8.0f), o = q - float3(l.p);
-            float far = sqrt(dot(o, o)) / l.reach;
+            float far = fast::sqrt(dot(o, o)) / l.reach;
             sum += inside(l, q) * sq(max(1.0f - far * far, 0.0f)) / (0.25f + 5.0f * far) * (y - x) / 8.0f;
         }
     }
@@ -716,7 +718,7 @@ static float bar(float d, float w, float up, float tall) {
     d = d < -turn / 2.0f ? d + turn : d;
     d = d < -turn / 2.0f ? d + turn : d;
     float k = sq(d / w);
-    return k > 9.0f || (tall <= 0.0f && abs(up) > 0.95f) ? 0.0f : exp(-k);
+    return k > 9.0f || (tall <= 0.0f && abs(up) > 0.95f) ? 0.0f : fast::exp(-k);
 }
 static float3 studio(thread const Kit &kit, float3 r, float shine) {
     constant Scene &s = kit.s;
@@ -728,13 +730,13 @@ static float3 studio(thread const Kit &kit, float3 r, float shine) {
     if (!(s.flags & FILMED)) {
         k1 = smooth(0.9f - soft, 0.95f, ahead) * 3.2f;
     } else {
-        float3 a = float3(key.z, 0.0f, -key.x) / max(length(key.xz), 1e-4f);
+        float3 a = float3(key.z, 0.0f, -key.x) / max(fast::length(key.xz), 1e-4f);
         float x = dot(r, a), y = dot(r, cross(key, a)), e = 0.02f + 0.3f * blur;
         k1 = smooth(0.34f + e, 0.34f - e, abs(x)) * smooth(0.24f + e, 0.24f - e, abs(y)) * smooth(0.0f, 0.3f, ahead) * (3.0f + 2.5f * y);
     }
     float k2 = smooth(0.93f - soft, 0.97f, dot(r, float3(s.side))) * 1.6f;
     float far = sq((up - 0.5f) / (0.05f + 0.2f * blur));
-    float strip = far > 12.0f ? 0.0f : exp(-far) * smooth(0.75f, 0.35f, abs(r.x)) * 1.2f;
+    float strip = far > 12.0f ? 0.0f : fast::exp(-far) * smooth(0.75f, 0.35f, abs(r.x)) * 1.2f;
     float az = atan2(r.x, r.z) - s.home, tall = smooth(0.75f, 0.45f, abs(up)), w = 0.07f + 0.25f * blur, light = min(s.bright, 1.0f);
     float strips = (bar(az - 0.9f, w, up, tall) * 2.4f + bar(az + 1.7f, w, up, tall) * 1.4f + bar(az + 0.5f, w + 0.42f, up, tall) * 0.5f) * tall;
     float lift = 0.2f + 0.5f * power(max(up, 0.0f), 0.7f) + 0.35f * light;
@@ -789,11 +791,11 @@ static float3 pano(thread const Kit &kit, constant Air &a, float3 d, float blur)
 static float3 tex_sharp(thread const Kit &kit, const device Mat &m, const device Tri &fl, float2 uv, float3 e1, float3 e2, float3 n, float3 view, float px) {
     float3 g = cross(e1, e2);
     float area = max(dot(g, g), 1e-20f), facing = max(abs(dot(n, view)), 0.12f);
-    float3 lean = view - n * dot(n, view), way = lean * (px * (1.0f / facing - 1.0f) / max(sqrt(dot(lean, lean)), 1e-6f));
+    float3 lean = view - n * dot(n, view), way = lean * (px * (1.0f / facing - 1.0f) / max(fast::sqrt(dot(lean, lean)), 1e-6f));
     float2 a = float2(fl.uv[1]) - float2(fl.uv[0]), b = float2(fl.uv[2]) - float2(fl.uv[0]);
     float2 step = a * (dot(cross(way, e2), g) / area) + b * (dot(cross(e1, way), g) / area);
     float many = clamp(ceil(1.0f / facing - 0.05f), 1.0f, 8.0f);
-    float wide = 0.75f * sqrt(abs(a.x * b.y - a.y * b.x) * float(m.w * m.h) / max(sqrt(area), 1e-12f)) * px;
+    float wide = 0.75f * fast::sqrt(abs(a.x * b.y - a.y * b.x) * float(m.w * m.h) / max(fast::sqrt(area), 1e-12f)) * px;
     float3 sum = 0.0f;
     for (uint i = 0; i < uint(many); i++) {
         float k = (float(i) + 0.5f) / many - 0.5f;
@@ -802,7 +804,7 @@ static float3 tex_sharp(thread const Kit &kit, const device Mat &m, const device
     sum = sum / many * 0.995f;
     return float3(unroll(sum.x), unroll(sum.y), unroll(sum.z));
 }
-static float un_srgb(float c) { return unroll(c <= 0.04045f ? c / 12.92f : pow((c + 0.055f) / 1.055f, 2.4f)); }
+static float un_srgb(float c) { return unroll(c <= 0.04045f ? c / 12.92f : fast::pow((c + 0.055f) / 1.055f, 2.4f)); }
 static float4 pond_at(thread const Kit &kit, float2 uv) {
     float2 size = float2(kit.s.pond_w, kit.s.pond_h), g = clamp(uv * size - 0.5f, float2(0.0f), size - 1.001f);
     uint2 i = uint2(g), j = min(i + 1, uint2(kit.s.pond_w - 1, kit.s.pond_h - 1));
@@ -834,7 +836,7 @@ static float seam(const device Tri &fl, float3 k, bool bevel) {
     for (uint i = 0; i < 3; i++) {
         uint j = (i + 1) % 3;
         float2 d = abs(float2(fl.uv[j]) - float2(fl.uv[i]));
-        float far = length(float3(fl.p[j]) - float3(fl.p[i]));
+        float far = fast::length(float3(fl.p[j]) - float3(fl.p[i]));
         if (d.x > 0.5f && d.y < 0.5f) size.x = far;
         if (d.y > 0.5f && d.x < 0.5f) size.y = far;
     }
@@ -862,14 +864,14 @@ static Shaded aired(thread const Kit &kit, const device Thing &th, float3 wp, fl
     constant Scene &s = kit.s;
     float3 eye = s.eye, look = s.look, sky = s.air.sky;
     if ((th.flags & GROUND) && (th.flags & ENDLESS) && (!(s.flags & HAZE) || !(s.air.has & ZENITH)) && (s.air.has & BACK)) {
-        float span = max(length(eye - look), 0.5f), c = smooth(0.7f, 2.6f, length(wp.xz - look.xz) / span);
+        float span = max(fast::length(eye - look), 0.5f), c = smooth(0.7f, 2.6f, fast::length(wp.xz - look.xz) / span);
         float4 to = back_dir(kit, wp - eye);
         if (to.w > 0.0f) col += (to.xyz - col) * c;
         gloss *= 1.0f - c;
     }
     if (s.flags & HAZE) {
         float3 d = wp - eye;
-        float c = 1.0f - exp(-dot(d, d) / (s.haze * s.haze));
+        float c = 1.0f - fast::exp(-dot(d, d) / (s.haze * s.haze));
         float4 fog = back_dir(kit, d);
         col += ((fog.w > 0.0f ? fog.xyz : sky) - col) * c;
         gloss *= 1.0f - c;
@@ -895,15 +897,15 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     } else if (mat.flags & TEX) {
         float2 a = float2(fl.uv[1]) - float2(fl.uv[0]), b = float2(fl.uv[2]) - float2(fl.uv[0]);
         float3 area = cross(e1, e2);
-        float many = abs(a.x * b.y - a.y * b.x) * float(mat.w * mat.h) / max(sqrt(dot(area, area)), 1e-12f);
+        float many = abs(a.x * b.y - a.y * b.x) * float(mat.w * mat.h) / max(fast::sqrt(dot(area, area)), 1e-12f);
         float away = max(dot(wp - eye, float3(s.fwd)), 0.05f);
-        base = tex_seen(kit, mat, uv, 0.75f * sqrt(many) * 2.0f * away / (s.f * float(s.h)) / sqrt(max(abs(dot(n, view)), 0.12f)));
+        base = tex_seen(kit, mat, uv, 0.75f * fast::sqrt(many) * 2.0f * away / (s.f * float(s.h)) / fast::sqrt(max(abs(dot(n, view)), 0.12f)));
     }
     float3 smooth_n = n, across = 0.0f;
     if (th.flags & SKIN) {
         float3 q = mixed(fl.rest, k), r1 = float3(fl.rest[1]) - float3(fl.rest[0]), r2 = float3(fl.rest[2]) - float3(fl.rest[0]);
         float away = max(dot(wp - eye, float3(s.fwd)), 0.05f);
-        float rl = max(sqrt(dot(r1, r1)), 1e-9f), wl = max(sqrt(dot(e1, e1)), 1e-9f);
+        float rl = max(fast::sqrt(dot(r1, r1)), 1e-9f), wl = max(fast::sqrt(dot(e1, e1)), 1e-9f);
         float blur = 2.0f * away / (s.f * float(s.h)) * (rl / wl) / max(dot(n, view), 0.25f);
         float3 rn = unit(cross(r1, r2)), tint = tinted(th, q, rn, blur);
         float up_here = high(th, q, rn, blur);
@@ -927,7 +929,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         }
         if (th.skin == 13) {
             float3 o = float3(q.z, 0.0f, -q.x), g = t1 * dot(o, o1) + t2 * dot(o, o2);
-            g /= max(length(g), 1e-6f);
+            g /= max(fast::length(g), 1e-6f);
             if (filmed) across = cross(n, g);
             float one = fan(g, n, view, float3(s.air.sun)), two = fan(g, n, view, float3(s.fill));
             base = base * (0.48f + 0.85f * one + 0.4f * two) + (0.09f * one + 0.04f * two) * (1.0f - mat.metal);
@@ -965,23 +967,23 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
             col = (col + (float3(1.5f, 1.1f, 0.55f) - col) * core) * (1.0f - blue * 0.6f) + float3(0.02f, 0.06f, 0.25f) * blue;
         }
         float3 glare = 0.0f;
-        if ((mat.flags & SCREEN) && mat.metal > 0.0f) glare = studio(kit, n * (2.0f * dot(n, view)) - view, 0.97f) * (mat.metal * (0.3f + 0.7f * (0.05f + 0.95f * pow(1.0f - facing, 4.0f))));
+        if ((mat.flags & SCREEN) && mat.metal > 0.0f) glare = studio(kit, n * (2.0f * dot(n, view)) - view, 0.97f) * (mat.metal * (0.3f + 0.7f * (0.05f + 0.95f * fast::pow(1.0f - facing, 4.0f))));
         return aired(kit, th, wp, col, glare, facing);
     }
     float3 felt = float3(mat.rough, mat.metal, 1.0f);
     if (mat.feel | mat.bump) {
         float2 a = float2(fl.uv[1]) - float2(fl.uv[0]), b = float2(fl.uv[2]) - float2(fl.uv[0]);
         float3 area = cross(e1, e2);
-        float det = a.x * b.y - a.y * b.x, many = abs(det) / max(sqrt(dot(area, area)), 1e-12f);
-        float px = 0.75f * 2.0f * max(dot(wp - eye, float3(s.fwd)), 0.05f) / (s.f * float(s.h)) / sqrt(max(abs(dot(smooth_n, view)), 0.12f));
+        float det = a.x * b.y - a.y * b.x, many = abs(det) / max(fast::sqrt(dot(area, area)), 1e-12f);
+        float px = 0.75f * 2.0f * max(dot(wp - eye, float3(s.fwd)), 0.05f) / (s.f * float(s.h)) / fast::sqrt(max(abs(dot(smooth_n, view)), 0.12f));
         if (mat.feel) {
             const device Mat &x = kit.mats[mat.feel];
-            felt = tex_seen(kit, x, uv, px * sqrt(many * float(x.w * x.h)));
+            felt = tex_seen(kit, x, uv, px * fast::sqrt(many * float(x.w * x.h)));
         }
         if (mat.bump && abs(det) >= 1e-12f) {
             const device Mat &x = kit.mats[mat.bump];
-            float3 c = tex_seen(kit, x, uv, px * 1.5f * sqrt(many * float(x.w * x.h)));
-            felt.x = min(sqrt(sqrt(sq(sq(felt.x)) + (1.0f / clamp(dot(c, c), 0.05f, 1.0f) - 1.0f) * 2.0f)), 1.0f);
+            float3 c = tex_seen(kit, x, uv, px * 1.5f * fast::sqrt(many * float(x.w * x.h)));
+            felt.x = min(fast::sqrt(fast::sqrt(sq(sq(felt.x)) + (1.0f / clamp(dot(c, c), 0.05f, 1.0f) - 1.0f) * 2.0f)), 1.0f);
             float turn = det < 0.0f ? -1.0f : 1.0f;
             float3 way = (e1 * b.y - e2 * a.y) * turn, up = (e1 * b.x - e2 * a.x) * turn;
             n = unit(unit(way - n * dot(way, n)) * c.x + unit(up - n * dot(up, n)) * c.y + n * max(c.z, 0.05f));
@@ -1007,7 +1009,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float hemi = mist ? 0.8f : n.y * 0.5f + 0.5f;
     if ((s.flags & FLOOR) && !(th.flags & GROUND) && wp.y > s.floor - 0.01f) {
         float2 off = abs((wp.xz - float2(s.floor_mid)) / max(float2(s.floor_half), 1e-3f));
-        float c = 0.6f * exp(-(wp.y - s.floor) / (s.bands * 0.5f)) * smooth(1.2f, 1.0f, max(off.x, off.y));
+        float c = 0.6f * fast::exp(-(wp.y - s.floor) / (s.bands * 0.5f)) * smooth(1.2f, 1.0f, max(off.x, off.y));
         under += (float3(s.soil) * 1.25f - under) * c;
     }
     float beam = lit;
@@ -1028,7 +1030,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
     float away = 1.0f - facing, rim = away * away * away * (mat.rough > 1.0f ? 0.0f : 0.12f), pool = 1.0f;
     float edge5 = sq(sq(away)) * away;
     if (s.flags & SPOT) {
-        float d = length(wp.xz - look.xz), c = clamp((d - s.spot) / (0.8f * s.spot), 0.0f, 1.0f);
+        float d = fast::length(wp.xz - look.xz), c = clamp((d - s.spot) / (0.8f * s.spot), 0.0f, 1.0f);
         pool = 1.0f - c * c * (3.0f - 2.0f * c) * s.dim;
     }
     diff *= pool;
@@ -1047,7 +1049,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         if (bounce.y < 0.15f && (s.flags & FLOOR)) {
             float c = smooth(0.06f + 0.2f * (1.0f - shine), -0.05f - 0.2f * (1.0f - shine), bounce.y);
             float far = min(max(wp.y - s.floor, 0.0f) / max(-bounce.y, 0.02f) / s.bands, 6.0f);
-            env += (float3(s.soil) - env) * (c * exp(-far * 0.35f) * pool);
+            env += (float3(s.soil) - env) * (c * fast::exp(-far * 0.35f) * pool);
         }
         if ((s.flags & NOOK) && (metal > 0.0f || shine > 0.75f)) {
             float4 v = mirror(kit, wp + smooth_n * (s.cell * 1.5f), bounce);
@@ -1100,7 +1102,7 @@ static Shaded shade(thread const Kit &kit, uint id, float3 k) {
         float cone = inside(lamp, wp);
         if (cone <= 0.0f) continue;
         float3 to = float3(lamp.p) - wp;
-        float d = sqrt(dot(to, to)), q = d / lamp.reach;
+        float d = fast::sqrt(dot(to, to)), q = d / lamp.reach;
         if (q >= 1.0f) continue;
         float3 dir = to * (1.0f / max(d, 1e-4f)), c = lamp.c;
         bool aimed = lamp.flags & AIMED;
@@ -1174,17 +1176,27 @@ static uint taken(thread const uint *ids, uint a, uint all) {
 }
 
 static void coat(thread const Kit &kit, thread const uint *ids, uint a, uint2 at, texture2d<float, access::write> px) {
-    uint ss = kit.s.ss, all = ss * ss, id = ids[a], is = taken(ids, a, all);
+    uint ss = kit.s.ss, all = ss * ss, id = ids[a], is = taken(ids, a, all), full = (1u << all) - 1;
     float2 from = float2(at * ss) + float2(0.5f, 0.5f + float(kit.s.from * ss)), sum = 0.0f;
-    float n = 0.0f;
-    for (uint b = a; b < all; b++) {
-        if (is >> b & 1) {
-            sum += from + float2(b % ss, b / ss);
-            n += 1.0f;
+    bool one = is == full;
+    if (one) {
+        sum = from + (float(ss) - 1.0f) * 0.5f;
+    } else {
+        float n = 0.0f;
+        for (uint b = a; b < all; b++) {
+            if (is >> b & 1) {
+                sum += from + float2(b % ss, b / ss);
+                n += 1.0f;
+            }
         }
+        sum /= n;
     }
-    Shaded v = shade(kit, id, share(kit.tris[id], sum / n));
+    Shaded v = shade(kit, id, share(kit.tris[id], sum));
     float4 c = float4(v.col + v.gloss, 1.0f);
+    if (one && ss > 1 && !(kit.s.flags & CLEAR)) {
+        px.write(float4(c.xyz, 2.0f), at * ss);
+        return;
+    }
     for (uint b = a; b < all; b++) {
         if (is >> b & 1) px.write(c, at * ss + uint2(b % ss, b / ss));
     }
@@ -1193,21 +1205,30 @@ static void coat(thread const Kit &kit, thread const uint *ids, uint a, uint2 at
 kernel void paint(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]], texture2d<float, access::write> px [[texture(1)]], device atomic_uint *left [[buffer(20)]], uint2 at [[thread_position_in_grid]]) {
     KIT;
     uint ss = scene.ss, all = ss * ss, ids[16], done = 0, first = NONE;
-    for (uint a = 0; a < all; a++) ids[a] = vis.read(at * ss + uint2(a % ss, a / ss)).x;
+    bool same = true;
     for (uint a = 0; a < all; a++) {
-        if (done >> a & 1) continue;
-        if (ids[a] == NONE) {
-            px.write(float4(0.0f), at * ss + uint2(a % ss, a / ss));
-            continue;
+        ids[a] = vis.read(at * ss + uint2(a % ss, a / ss)).x;
+        same = same && ids[a] == ids[0];
+    }
+    if (same) {
+        if (ids[0] != NONE) first = 0;
+        else for (uint a = 0; a < (scene.flags & CLEAR ? all : 1); a++) px.write(float4(0.0f, 0.0f, 0.0f, scene.flags & CLEAR || ss == 1 ? 0.0f : 3.0f), at * ss + uint2(a % ss, a / ss));
+    } else {
+        for (uint a = 0; a < all; a++) {
+            if (done >> a & 1) continue;
+            if (ids[a] == NONE) {
+                px.write(float4(0.0f), at * ss + uint2(a % ss, a / ss));
+                continue;
+            }
+            done |= taken(ids, a, all);
+            if (first == NONE) {
+                first = a;
+                continue;
+            }
+            uint k = atomic_fetch_add_explicit(&left[3], 1, memory_order_relaxed);
+            if (k % 32 == 0) atomic_fetch_add_explicit(&left[0], 1, memory_order_relaxed);
+            atomic_store_explicit(&left[4 + k], at.x | at.y << 14 | a << 28, memory_order_relaxed);
         }
-        done |= taken(ids, a, all);
-        if (first == NONE) {
-            first = a;
-            continue;
-        }
-        uint k = atomic_fetch_add_explicit(&left[3], 1, memory_order_relaxed);
-        if (k % 32 == 0) atomic_fetch_add_explicit(&left[0], 1, memory_order_relaxed);
-        atomic_store_explicit(&left[4 + k], at.x | at.y << 14 | a << 28, memory_order_relaxed);
     }
     if (first != NONE) coat(kit, ids, first, at, px);
 }
@@ -1235,10 +1256,10 @@ static float3 behind(thread const Kit &kit, texture2d<float, access::read> solid
 static float veil(float facing, float deep) {
     float out = 1.0f + deep, off = max(1.0f - facing * facing, 0.0f) * out * out;
     if (off >= 1.0f) {
-        float k = (sqrt(off) - 1.0f) / deep;
-        return exp(-3.5f * k) * smooth(1.0f, 0.6f, k);
+        float k = (fast::sqrt(off) - 1.0f) / deep;
+        return fast::exp(-3.5f * k) * smooth(1.0f, 0.6f, k);
     }
-    return power((sqrt(out * out - off) - sqrt(1.0f - off)) / sqrt(out * out - 1.0f), 1.6f);
+    return power((fast::sqrt(out * out - off) - fast::sqrt(1.0f - off)) / fast::sqrt(out * out - 1.0f), 1.6f);
 }
 
 fragment Layers see_through(Corner c [[stage_in]], ALL_BUFFERS, texture2d<float, access::read> solids [[texture(0)]], Layers had) {
@@ -1340,15 +1361,19 @@ kernel void finish(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]]
     float2 from = float2(first) + float2(0.0f, float(scene.from * ss));
     float n = float(all);
     float4 acc = 0.0f, one = px.read(first);
-    bool bare = scene.stars <= 0.0f;
-    for (uint k = 0; k < all && bare; k++) bare = px.read(first + uint2(k % ss, k / ss)).w == 0.0f;
+    bool bare = scene.stars <= 0.0f, same = one.w > 1.5f, empty = one.w > 2.5f;
+    if (same) one.w = empty ? 0.0f : 1.0f;
+    if (same) bare = bare && empty;
+    else for (uint k = 0; k < all && bare; k++) bare = px.read(first + uint2(k % ss, k / ss)).w == 0.0f;
     if (bare) {
         float4 b = back_at(kit, from + float(ss) / 2.0f);
         if (b.w > 0.0f) acc = float4(b.xyz, 1.0f) * n;
+    } else if (same && !empty) {
+        acc = one * n;
     } else {
         for (uint k = 0; k < all; k++) {
             uint2 o = uint2(k % ss, k / ss);
-            float4 p = px.read(first + o);
+            float4 p = same ? one : px.read(first + o);
             if (p.w == 0.0f) {
                 float4 b = back_at(kit, from + float2(o) + 0.5f);
                 p = b.w > 0.0f ? float4(b.xyz, 1.0f) : float4(0.0f);
@@ -1394,7 +1419,7 @@ kernel void finish(ALL_BUFFERS, texture2d<uint, access::read> vis [[texture(0)]]
     float a = acc.w / n;
     uchar4 o = 0;
     if (a > 0.0f) {
-        uint3 i = uint3(sqrt(clamp(acc.xyz / n / a * 0.25f, 0.0f, 1.0f)) * 16384.0f + 0.5f);
+        uint3 i = uint3(fast::sqrt(clamp(acc.xyz / n / a * 0.25f, 0.0f, 1.0f)) * 16384.0f + 0.5f);
         o = uchar4(table[i.x], table[i.y], table[i.z], uchar(a * 255.0f + 0.5f));
     }
     out[row * scene.w + at.x] = o;

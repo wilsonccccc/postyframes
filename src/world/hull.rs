@@ -1,4 +1,4 @@
-use super::{Lit, V3, add, cross, dot, mul, norm, sub};
+use super::{Fixed, Lit, V3, World, add, cross, dot, joined, mul, norm, sub};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,11 +10,7 @@ const THICK: f64 = 1e-4;
 const LOOKS: usize = 4_000_000;
 const ALONE: usize = 50_000;
 const HANDS: usize = 8;
-
-pub(super) struct Hulls {
-    blocks: Vec<Block>,
-    of: Vec<Range<usize>>,
-}
+const PIECE: usize = 60_000;
 
 fn boxed<'a>(points: impl Iterator<Item = &'a V3>) -> [V3; 2] {
     points.fold([[f32::MAX; 3], [f32::MIN; 3]], |[lo, hi], p| [[0, 1, 2].map(|c| lo[c].min(p[c])), [0, 1, 2].map(|c| hi[c].max(p[c]))])
@@ -166,35 +162,101 @@ fn blocks(run: &[Lit], corners: &[V3], fan: &[[u32; 3]], covers: &dyn Fn(usize, 
     all
 }
 
-impl Hulls {
-    pub(super) fn new(lits: &[Lit], corners: &[V3], fan: &[[u32; 3]], spans: &[Range<usize>], covers: &(dyn Fn(usize, u16) -> bool + Sync)) -> Hulls {
-        let mut from = 0;
-        let runs: Vec<(usize, &[Lit])> = lits.chunk_by(|a, b| a.who == b.who).map(|run| {
-            from += run.len();
-            (from - run.len(), run)
-        }).collect();
+struct Piece {
+    runs: Vec<(usize, usize, Vec<Block>)>,
+    corners: Vec<V3>,
+    fan: Vec<[u32; 3]>,
+}
+
+impl World {
+    pub(super) fn still_parts(&self, t: f64) -> Fixed {
+        let firm: Vec<bool> = self.things.iter().map(|th| th.fur.is_none() && self.firm(th)).collect();
+        let many: Vec<usize> = self.things.iter().zip(&firm).map(|(th, f)| if *f { th.mesh.tri.len() } else { 0 }).collect();
+        let plain = self.presses.is_empty() && self.things.iter().zip(&firm).all(|(th, f)| !f || (th.remake.is_none() && th.bend.is_none()));
+        let all: usize = many.iter().sum();
+        let hands = if cfg!(target_arch = "wasm32") || !plain || all < ALONE { 1 } else { crate::room::cores(std::thread::available_parallelism().map_or(1, |n| n.get())).clamp(1, HANDS) };
+        if hands > 1 && let Some(made) = self.pieces(t, &firm, &many, hands, PIECE) {
+            return made;
+        }
+        let lits = self.moved(t, self.alone(t, false, &|who| firm[who], None));
+        let piece = self.still_piece(&lits, &Default::default());
+        self.still_whole(&firm, lits, vec![piece])
+    }
+
+    fn pieces(&self, t: f64, firm: &[bool], many: &[usize], hands: usize, most: usize) -> Option<Fixed> {
+        let all: usize = many.iter().sum();
+        let mut lits: Vec<Lit> = Vec::with_capacity(all);
+        let (mut parts, mut left, mut from) = (vec![], &mut lits.spare_capacity_mut()[..all], 0);
+        while from < many.len() {
+            let (mut to, mut sum) = (from, 0);
+            while to < many.len() && (to == from || sum + many[to] <= most) {
+                sum += many[to];
+                to += 1;
+            }
+            let (room, rest) = left.split_at_mut(sum);
+            parts.push(Mutex::new(Some((from..to, room))));
+            (left, from) = (rest, to);
+        }
         let (next, known) = (AtomicUsize::new(0), Mutex::new(HashMap::new()));
         let work = || {
             let mut made = vec![];
-            while let Some((from, run)) = runs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                made.push((run[0].who, *from, blocks(run, &corners[spans[run[0].who].clone()], &fan[*from..from + run.len()], covers, &known)));
+            loop {
+                let k = next.fetch_add(1, Ordering::Relaxed);
+                let Some(part) = parts.get(k) else { return Some(made) };
+                let (whos, room) = part.lock().ok()?.take()?;
+                let lits = self.moved(t, self.alone(t, false, &|who| whos.contains(&who) && firm[who], None));
+                if lits.len() != room.len() {
+                    return None;
+                }
+                made.push((k, self.still_piece(&lits, &known)));
+                room.iter_mut().zip(lits).for_each(|(to, l)| {
+                    to.write(l);
+                });
             }
-            made
         };
-        let hands = if cfg!(target_arch = "wasm32") || lits.len() < ALONE { 1 } else { crate::room::cores(std::thread::available_parallelism().map_or(1, |n| n.get())).clamp(1, HANDS) };
-        let mut all = if hands == 1 { work() } else { std::thread::scope(|s| (0..hands).map(|_| s.spawn(work)).collect::<Vec<_>>().into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()) };
-        all.sort_unstable_by_key(|m| m.1);
-        let mut own = Hulls { blocks: vec![], of: vec![0..0; spans.len()] };
-        for (who, from, made) in all {
-            let first = own.blocks.len();
-            own.blocks.extend(made.into_iter().map(|b| Block { lits: from + b.lits.start..from + b.lits.end, ..b }));
-            own.of[who] = first..own.blocks.len();
+        let made: Option<Vec<_>> = std::thread::scope(|s| (0..hands).map(|_| s.spawn(work)).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect());
+        let mut made: Vec<(usize, Piece)> = made?.into_iter().flatten().collect();
+        if made.len() != parts.len() {
+            return None;
+        }
+        drop(parts);
+        made.sort_unstable_by_key(|m| m.0);
+        unsafe { lits.set_len(all) };
+        Some(self.still_whole(firm, lits, made.into_iter().map(|m| m.1).collect()))
+    }
+
+    fn still_piece(&self, lits: &[Lit], known: &Mutex<HashMap<u64, bool>>) -> Piece {
+        let mut own = Piece { runs: vec![], corners: vec![], fan: Vec::with_capacity(lits.len()) };
+        for run in lits.chunk_by(|a, b| a.who == b.who) {
+            let (from, first) = (own.corners.len(), own.fan.len());
+            joined(run, &mut own.corners, &mut own.fan);
+            let made = blocks(run, &own.corners[from..], &own.fan[first..], &|who, mat| self.covers(who, mat), known);
+            own.runs.push((run[0].who, own.corners.len() - from, made));
         }
         own
     }
 
-    pub(super) fn of(&self, who: usize) -> &[Block] {
-        &self.blocks[self.of[who].clone()]
+    fn still_whole(&self, firm: &[bool], lits: Vec<Lit>, made: Vec<Piece>) -> Fixed {
+        let empty = || vec![0..0; firm.len()];
+        let mut f = Fixed { parts: firm.iter().map(|f| f.then_some(0..0)).collect(), corners: vec![], fan: Vec::with_capacity(lits.len()), spans: empty(), boxes: vec![], hulls: vec![], of: empty(), lits };
+        let mut from = 0;
+        for piece in made {
+            let mut start = f.corners.len();
+            f.corners.extend(piece.corners);
+            f.fan.extend(piece.fan);
+            for (who, corners, blocks) in piece.runs {
+                let first = f.hulls.len();
+                let many: usize = blocks.iter().map(|b| b.lits.len()).sum();
+                f.hulls.extend(blocks.into_iter().map(|b| Block { lits: from + b.lits.start..from + b.lits.end, ..b }));
+                f.parts[who] = Some(from..from + many);
+                f.spans[who] = start..start + corners;
+                f.of[who] = first..f.hulls.len();
+                from += many;
+                start += corners;
+            }
+        }
+        f.boxes = f.spans.iter().map(|s| boxed(f.corners[s.clone()].iter())).collect();
+        f
     }
 }
 
@@ -224,9 +286,8 @@ mod tests {
     fn sides(tris: &[[V3; 3]], covers: bool) -> Vec<f32> {
         let lits = lits(tris);
         let (mut corners, mut fan) = (vec![], vec![]);
-        super::super::joined(&lits, &mut corners, &mut fan);
-        let all = corners.len();
-        Hulls::new(&lits, &corners, &fan, std::slice::from_ref(&(0..all)), &|_, _| covers).blocks.iter().map(|b| b.out).collect()
+        joined(&lits, &mut corners, &mut fan);
+        blocks(&lits, &corners, &fan, &|_, _| covers, &Default::default()).iter().map(|b| b.out).collect()
     }
 
     #[test]
@@ -242,6 +303,23 @@ mod tests {
         assert_eq!(sides(&prism(&square, &caps, 0.00001), true), [0.0], "a sheet has no inside");
         let crossed = prism(&[[0.0, 0.0], [3.0, 2.0], [3.0, 0.0], [0.0, 1.0]], &[[0, 1, 2], [0, 2, 3]], 1.0);
         assert_eq!(sides(&crossed, true), [0.0], "a body that crosses itself has a part turned inside out");
+    }
+
+    #[test]
+    fn still_things_stand_the_same_whether_one_hand_or_many_set_them_up() {
+        let many: String = (0..70).map(|i| format!(r#"<mesh shape="{}" size="0.5" pos="{} {} 0" turn="{} 20 0"></mesh>"#, ["sphere", "torus", "box"][i % 3], i % 9, i / 9, i * 7)).collect();
+        let page = scraper::Html::parse_fragment(&format!("<world camera=\"0 2 8\">{many}<group pos=\"1 0 0\" turn=\"0 30 0\"><mesh shape=\"cone\"></mesh></group></world>"));
+        let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
+        let w = super::super::read(e, std::path::Path::new("."), 3.0, (360, 200, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
+        let firm = vec![true; w.things.len()];
+        let count: Vec<usize> = w.things.iter().map(|th| th.mesh.tri.len()).collect();
+        let lits = w.moved(0.0, w.alone(0.0, false, &|_| true, None));
+        let one = w.still_whole(&firm, lits.clone(), vec![w.still_piece(&lits, &Default::default())]);
+        let split = w.pieces(0.0, &firm, &count, 4, 500).expect("the count of triangles is known");
+        assert!(count.iter().sum::<usize>() > 5000 && one.hulls.len() > 70, "{} {}", count.iter().sum::<usize>(), one.hulls.len());
+        let told = |f: &Fixed| format!("{:?} {:?} {:?} {:?} {:?}", f.parts, f.spans, f.boxes, f.of, f.hulls.iter().map(|b| (b.lits.clone(), b.corners.clone(), b.size, b.out)).collect::<Vec<_>>());
+        assert!(one.corners == split.corners && one.fan == split.fan && told(&one) == told(&split));
+        assert!(one.lits.iter().zip(&split.lits).all(|(a, b)| (a.p, a.rest, a.n, a.uv, a.who, a.mat) == (b.p, b.rest, b.n, b.uv, b.who, b.mat)) && one.lits.len() == split.lits.len());
     }
 
     #[test]

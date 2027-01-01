@@ -109,7 +109,11 @@ fn near(film: &Film, (i, j): (usize, usize), t: f64, facts: &[Fact], all: bool) 
             if node.quiet || f.ink.is_empty() || f.buried.is_some() {
                 return None;
             }
-            let card = (f.solid && f.opacity > 0.9) || facts.iter().any(|p| p.scene == i && p.node != j && p.order > stage.order && p.order < f.order && p.solid && p.opacity > 0.9 && f.ink.iter().all(|r| { let c = r.intersect(p.rect); c.width().max(0.0) * c.height().max(0.0) > r.area() * 0.95 }));
+            let covers = |p: &Fact| {
+                let part = || if p.solid { Some(p.rect) } else { opaque(p.rect, &s.nodes[p.node].style.fills) };
+                p.scene == i && p.node != j && p.order > stage.order && p.order < f.order && p.opacity > 0.9 && part().is_some_and(|part| f.ink.iter().all(|r| { let c = r.intersect(part); c.width().max(0.0) * c.height().max(0.0) > r.area() * 0.95 }))
+            };
+            let card = (f.solid && f.opacity > 0.9) || facts.iter().any(covers);
             if card {
                 return None;
             }
@@ -124,6 +128,28 @@ fn near(film: &Film, (i, j): (usize, usize), t: f64, facts: &[Fact], all: bool) 
             let boxes = boxes.iter().map(|r| [((r.x0 - place.x0) / place.width()) as f32, ((r.y0 - place.y0) / place.height()) as f32, ((r.x1 - place.x0) / place.width()) as f32, ((r.y1 - place.y0) / place.height()) as f32]).collect();
             Some((f.node, Said { t, who: 0, size: (size / place.height()).max(0.005) as f32, boxes }))
         }).collect()
+}
+
+fn opaque(r: Rect, fills: &[crate::style::Fill]) -> Option<Rect> {
+    fills.iter().filter_map(|f| {
+        let crate::style::Fill::Linear(way, stops) = f else { return None };
+        let way = way.rem_euclid(360.0);
+        let side = [0.0, 90.0, 180.0, 270.0].iter().position(|a| (way - a).abs() < 0.5)?;
+        let full = |c: &(f32, vello_cpu::peniko::Color)| c.1.components[3] > 0.9;
+        let (first, last) = (stops.iter().position(full)?, stops.iter().rposition(full)?);
+        if !stops[first..=last].iter().all(full) {
+            return None;
+        }
+        let from = if first == 0 { 0.0 } else { stops[first].0.clamp(0.0, 1.0) as f64 };
+        let to = if last + 1 == stops.len() { 1.0 } else { stops[last].0.clamp(0.0, 1.0) as f64 };
+        let (w, h) = (r.width(), r.height());
+        Some(match side {
+            0 => Rect::new(r.x0, r.y1 - h * to, r.x1, r.y1 - h * from),
+            1 => Rect::new(r.x0 + w * from, r.y0, r.x0 + w * to, r.y1),
+            2 => Rect::new(r.x0, r.y0 + h * from, r.x1, r.y0 + h * to),
+            _ => Rect::new(r.x1 - w * to, r.y0, r.x1 - w * from, r.y1),
+        })
+    }).max_by(|a, b| a.area().total_cmp(&b.area()))
 }
 
 fn named(found: Vec<Vec<(usize, Said)>>) -> (Vec<Said>, Vec<usize>) {

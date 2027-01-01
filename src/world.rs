@@ -4673,7 +4673,8 @@ struct Fixed {
     fan: Vec<[u32; 3]>,
     spans: Vec<std::ops::Range<usize>>,
     boxes: Vec<[V3; 2]>,
-    hulls: hull::Hulls,
+    hulls: Vec<hull::Block>,
+    of: Vec<std::ops::Range<usize>>,
 }
 
 fn boxed(points: &[V3]) -> [V3; 2] {
@@ -5036,23 +5037,7 @@ impl World {
             let all = self.worn(t, false, None, false);
             return if furry { self.haired(t, all, fades) } else { all };
         }
-        let fixed = self.fixed.get_or_init(|| {
-            let firm: Vec<bool> = self.things.iter().map(|th| th.fur.is_none() && self.firm(th)).collect();
-            let lits = self.moved(t, self.alone(t, false, &|who| firm[who], None));
-            let (mut corners, mut fan, mut spans) = (vec![], Vec::with_capacity(lits.len()), vec![0..0; firm.len()]);
-            let mut parts: Vec<Option<std::ops::Range<usize>>> = firm.iter().map(|f| f.then_some(0..0)).collect();
-            let mut from = 0;
-            for run in lits.chunk_by(|a, b| a.who == b.who) {
-                parts[run[0].who] = Some(from..from + run.len());
-                from += run.len();
-                let start = corners.len();
-                joined(run, &mut corners, &mut fan);
-                spans[run[0].who] = start..corners.len();
-            }
-            let boxes = spans.iter().map(|s| boxed(&corners[s.clone()])).collect();
-            let hulls = hull::Hulls::new(&lits, &corners, &fan, &spans, &|who, mat| self.covers(who, mat));
-            Fixed { lits, parts, corners, fan, spans, boxes, hulls }
-        });
+        let fixed = self.fixed.get_or_init(|| self.still_parts(t));
         let all = self.laid(t, false, Some(fixed), &|who| fades[who] > 0.0 && self.things[who].fur.is_none());
         let all = self.warm(t, false, None, fades, all);
         if furry { self.haired(t, all, fades) } else { all }
@@ -5719,7 +5704,7 @@ impl World {
                     }
                     let who = f.lits[r.start].who;
                     let corners = &f.corners[f.spans[who].clone()];
-                    for b in f.hulls.of(who) {
+                    for b in &f.hulls[f.of[who].clone()] {
                         if outside(&b.size) {
                             continue;
                         }
