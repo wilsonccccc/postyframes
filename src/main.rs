@@ -1861,6 +1861,11 @@ fn run() -> Result<bool, String> {
             }
             Ok((text_out, solid))
         };
+        let cores = room::cores(std::thread::available_parallelism().map_or(1, |n| n.get()));
+        let lanes = if jobs.len() > 1 { beside::lanes(jobs.len(), cores, room::asked().or_else(room::free)) } else { 1 };
+        if lanes < 2 {
+            world::chip::ahead();
+        }
         if let Some(note) = beside::asked() {
             for (pick, out) in &jobs {
                 std::fs::write(&note, one(*pick, out)?.0).map_err(|e| e.to_string())?;
@@ -1870,8 +1875,6 @@ fn run() -> Result<bool, String> {
         let told = asked::told(file, &text, &jobs)?;
         print!("{told}");
         let earlier = lessons::earlier(&jobs.iter().map(|j| j.1.clone()).collect::<Vec<_>>());
-        let cores = room::cores(std::thread::available_parallelism().map_or(1, |n| n.get()));
-        let lanes = if jobs.len() > 1 { beside::lanes(jobs.len(), cores, room::asked().or_else(room::free)) } else { 1 };
         let mut solid = false;
         if lanes > 1 {
             beat::count("writing the drafts", 0, jobs.len());

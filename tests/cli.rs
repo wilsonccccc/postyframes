@@ -8885,6 +8885,19 @@ fn the_second_process_is_not_seen_from_outside() {
 }
 
 #[test]
+fn drafts_in_3d_written_one_after_another_never_meet_themselves() {
+    let d = temp("way-draft");
+    let film = |n: usize, name: &str| format!("## Film {n}: \"{name}\", square 1080x1080, 8 s\nSeen: A lamp shines on a workbench. The camera goes around the lamp in 3D, then a wrench falls beside it.\nWords: \"Always on\", \"{name}\"\nColours: #e8503a, #9db89a, #f5f3ee\n\n");
+    std::fs::write(d.join("brief.md"), film(1, "Bobstead") + &film(2, "Lumo")).unwrap();
+    let mut run = forced(&d, "", "home", &["start", "brief.md"]);
+    run.env("PF_CORES", "2");
+    let (code, text, said) = ended(run);
+    assert!(code == Some(0) && text.matches("Wrote film1.html").count() == 1 && text.matches("Wrote film2.html").count() == 1, "{text} {said}");
+    assert!(std::fs::read_to_string(d.join("film2.html")).unwrap().contains("<world"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn a_crash_in_3d_that_only_a_script_makes_is_caught_too() {
     let d = temp("way-late");
     let (f, o) = solid_film(&d, "film");
