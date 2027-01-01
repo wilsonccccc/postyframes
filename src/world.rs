@@ -5595,7 +5595,7 @@ impl World {
                 let reach = l.reach.at(t).max(0.01);
                 let aim = l.cone.as_ref().zip(to).map(|((_, cone, beam), to)| {
                     let half = (cone.at(t) / 2.0).clamp(1.0, 80.0).to_radians();
-                    (norm(sub(to, p)), half.cos(), (half * 0.72).cos(), beam.at(t).max(0.0))
+                    (norm(sub(to, p)), half.cos(), (half * 0.72).cos(), beam.at(t).max(0.0) * lamps::AIR.get())
                 });
                 let shade = aim.filter(|_| self.shadows).map(|a| ConeShadow::new(casters.clone(), p, a.0, a.1.acos(), reach));
                 let color = l.tint.and_then(|k| tints[k]).map_or(l.color, |x| x.0);

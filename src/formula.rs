@@ -432,7 +432,11 @@ fn either(inner: &str) -> Option<String> {
     let bare = |v: &str| {
         let v = v.trim();
         let own = ['\'', '"'].into_iter().find_map(|q| v.strip_prefix(q)?.strip_suffix(q)).unwrap_or(v);
-        (own.starts_with('#') && crate::style::color(own).is_ok()).then(|| own.to_string())
+        if own.starts_with('#') {
+            return crate::style::color(own).is_ok().then(|| own.to_string());
+        }
+        let c = crate::style::color(Some(own).filter(|o| o.len() < v.len())?).ok()?.to_rgba8();
+        (c.a == 255).then(|| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b))
     };
     Some(format!("{} {} {{{} ? 1 : 0}}", bare(no)?, bare(yes)?, when.trim()))
 }
@@ -617,6 +621,7 @@ mod tests {
         let page = format!(r#"<a fill="{{k > 1 ? '#fff' : '#000'}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"#);
         assert_eq!(hued(&page), format!(r##"<a fill="#000 #fff {{k > 1 ? 1 : 0}}"/>{script}<a x="{{k > 1 ? 2 : 3}}" d="M{{k}} 0"/>"##));
         assert_eq!(hued(script), script);
+        assert_eq!(hued(r#"<a fill="{t > 1 ? 'red' : 'blue'}" b="{t > 1 ? 'on' : 'off'}"/>"#), r##"<a fill="#0000ff #ff0000 {t > 1 ? 1 : 0}" b="{t > 1 ? 'on' : 'off'}"/>"##);
     }
 
     #[test]
