@@ -12,7 +12,7 @@ const ALONE: usize = 50_000;
 const HANDS: usize = 8;
 const PIECE: usize = 60_000;
 
-fn boxed<'a>(points: impl Iterator<Item = &'a V3>) -> [V3; 2] {
+pub(super) fn boxed<'a>(points: impl Iterator<Item = &'a V3>) -> [V3; 2] {
     points.fold([[f32::MAX; 3], [f32::MIN; 3]], |[lo, hi], p| [[0, 1, 2].map(|c| lo[c].min(p[c])), [0, 1, 2].map(|c| hi[c].max(p[c]))])
 }
 
