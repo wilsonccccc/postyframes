@@ -284,6 +284,7 @@ Ask, in words and numbers
 See
   look    a.html b.html -o look.png     check films and show them all in one picture
   sheet   film.html -o sheet.png    the 12 moments that matter in one picture, each with its time and a fact
+                                    --at 0,1,2.5,4: the moments you choose, in one picture
                                     --around 3.2 --over 1: 8 pictures of one movement and the path of what moves (--on '#cup' follows it)
   still   film.html --at 2.5 -o a.png   one picture. Several: --at 1,2.5,4 (960 px on the long side; --big for every pixel)
                                     --on '#cup' or --on 'Order by 11': only that, at full size. --marks: what check found, as numbered boxes
