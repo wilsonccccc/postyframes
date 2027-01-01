@@ -80,9 +80,17 @@ struct Still {
     many: usize,
 }
 
+type Shared = std::sync::Arc<Mutex<Still>>;
+
+impl Cache {
+    fn with(still: &Shared) -> Cache {
+        Cache { still: still.clone(), ..Default::default() }
+    }
+}
+
 #[derive(Default)]
 struct Cache {
-    still: std::sync::Arc<Mutex<Still>>,
+    still: Shared,
     tris: Mutex<HashMap<(u64, usize), std::sync::Arc<Vec<Tri>>>>,
     corners: Mutex<HashMap<u64, std::sync::Arc<Vec<[V3; 8]>>>>,
 }
@@ -268,9 +276,10 @@ impl World {
         });
         let times: Vec<&Said> = said.iter().filter(|s| (s.t / 0.2).fract() < 0.51 || said.len() < 40).collect();
         let mut gone: BTreeSet<usize> = BTreeSet::new();
+        let still = Shared::default();
         for _ in 0..4 {
             let tw = Twist { gone: gone.iter().flat_map(|p| pieces[p].2.iter().copied()).collect(), ..Default::default() };
-            let met: BTreeSet<usize> = times.par_iter().flat_map_iter(|s| self.hits(s, &tw, None, false).0.into_iter().filter(|h| h.letters > 0.06).map(|h| h.who)).collect();
+            let met: BTreeSet<usize> = times.par_iter().flat_map_iter(|s| self.hits(s, &tw, Some(&Cache::with(&still)), false).0.into_iter().filter(|h| h.letters > 0.06).map(|h| h.who)).collect();
             let more: Vec<usize> = pieces.iter().filter(|(p, x)| !gone.contains(p) && x.2.iter().any(|k| met.contains(k))).map(|(p, _)| *p).collect();
             if more.is_empty() {
                 break;
@@ -407,7 +416,10 @@ impl World {
         let stamp = (t * 1000.0).round() as u64;
         let mut out = vec![];
         let mut want = pick.to_vec();
-        let rests: Vec<bool> = if cache.is_some() { (0..pick.len()).map(|k| pick[k] && !self.shy[k] && self.rests(k)).collect() } else { vec![] };
+        let rests: Vec<bool> = cache.map_or(vec![], |_| {
+            let fades = self.fades(t);
+            (0..pick.len()).map(|k| pick[k] && fades[k] > 0.0 && self.rests(k)).collect()
+        });
         if let Some(c) = cache.and_then(|c| c.still.lock().ok()) {
             for k in (0..rests.len()).filter(|k| rests[*k]) {
                 if let Some(x) = c.all.get(&k) {
@@ -559,7 +571,7 @@ impl World {
         let n = (long * RATE).ceil() as usize + 1;
         let mut need = [(); 4].map(|_| vec![0.0f32; n]);
         let blank = Twist { keep: Some(Keep::default()), ..tw.clone() };
-        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let still: Shared = Default::default();
         let found: Vec<Vec<(usize, f32)>> = (0..n).into_par_iter().map(|i| {
             let t = i as f64 / RATE;
             if !on(t) {
@@ -575,7 +587,7 @@ impl World {
                 if !near {
                     return None;
                 }
-                let cache = Cache { still: still.clone(), ..Default::default() };
+                let cache = Cache::with(&still);
                 let bad = |q: f32| {
                     let mut k = Keep::default();
                     k.0[side] = vec![q];
@@ -772,7 +784,8 @@ impl World {
     }
 
     pub fn faults(&self, said: &[Said], step: f64, tw: &Twist) -> Vec<Fault> {
-        let all: Vec<Vec<Hit>> = said.par_iter().map(|s| self.hits(s, tw, None, false).0).collect();
+        let still = Shared::default();
+        let all: Vec<Vec<Hit>> = said.par_iter().map(|s| self.hits(s, tw, Some(&Cache::with(&still)), false).0).collect();
         let mut keyed: BTreeMap<(usize, String), Vec<(f64, f32, Vec<&Hit>)>> = BTreeMap::new();
         for (s, hits) in said.iter().zip(&all) {
             for h in hits {
@@ -1207,11 +1220,11 @@ mod tests {
         let page = scraper::Html::parse_fragment(r##"<world camera="0 2 8" look="0 1 0"><group pos="1 0 {t}"><mesh shape="box" size="1 2 1"></mesh></group><mesh shape="sphere" size="1" pos="0 1 0"></mesh><mesh shape="cylinder" size="1 1 1" opacity="{t - 1}"></mesh></world>"##);
         let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
         let w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
-        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let still: Shared = Default::default();
         let pick = vec![true; w.things.len()];
         let flat = |all: &[(usize, std::sync::Arc<Vec<Tri>>)]| all.iter().map(|(k, x)| (*k, x.iter().map(|t| (t.p, t.mat)).collect::<Vec<_>>())).collect::<Vec<_>>();
         let seen: Vec<_> = [0.3, 1.7, 2.4].into_iter().map(|t| {
-            let cache = Cache { still: still.clone(), ..Default::default() };
+            let cache = Cache::with(&still);
             let all = w.tris(t, &pick, Some(&cache));
             assert_eq!(flat(&all), flat(&w.tris(t, &pick, None)), "at {t}");
             assert_eq!(flat(&all), flat(&w.tris(t, &pick, Some(&cache))), "again at {t}");
@@ -1231,9 +1244,9 @@ mod tests {
         let e = page.root_element().descendants().filter_map(scraper::ElementRef::wrap).find(|e| e.value().name() == "world").unwrap();
         let mut w = read(e, Path::new("."), 3.0, (1620, 1080, 30.0), &[]).unwrap_or_else(|m| panic!("{m}"));
         w.said = vec![Said { t: 0.5, who: 0, size: 0.1, boxes: vec![[0.3, 0.3, 0.7, 0.7]] }];
-        let still: std::sync::Arc<Mutex<Still>> = Default::default();
+        let still: Shared = Default::default();
         let many = |t: f64, cached: bool| {
-            let cache = Cache { still: still.clone(), ..Default::default() };
+            let cache = Cache::with(&still);
             w.tris(t, &[true, true], cached.then_some(&cache)).iter().map(|x| x.1.len()).collect::<Vec<_>>()
         };
         for t in [2.0, 0.5, 2.0] {
@@ -1241,6 +1254,14 @@ mod tests {
             assert_eq!(plain[0] == 0, t == 0.5, "{plain:?} at {t}");
             assert_eq!(many(t, true), plain, "at {t}");
         }
+        let cut = |t: f64| w.tris(t, &[true, true], Some(&Cache::with(&still)))[0].1.clone();
+        assert!(std::sync::Arc::ptr_eq(&cut(2.0), &cut(1.6)), "seen twice, cut once");
+        let times = [0.5, 1.4, 1.6, 2.0].map(|t| Said { t, who: 0, size: 0.1, boxes: vec![[0.3, 0.3, 0.9, 0.9]] });
+        w.said.clear();
+        let each: Vec<Vec<(usize, f32)>> = times.iter().map(|s| w.hits(s, &Twist::default(), None, false).0.iter().map(|h| (h.who, h.letters)).collect()).collect();
+        let shared = Shared::default();
+        let stored: Vec<Vec<(usize, f32)>> = times.iter().map(|s| w.hits(s, &Twist::default(), Some(&Cache::with(&shared)), false).0.iter().map(|h| (h.who, h.letters)).collect()).collect();
+        assert!(each == stored && !each[0].is_empty(), "{each:?} {stored:?}");
     }
 
     #[test]
